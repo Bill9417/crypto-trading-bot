@@ -134,6 +134,15 @@ def record(sig: dict, source: str, store: dict = None,
         # cannot be measured against the trades it declines unless those
         # trades carry the field too.
         "tunnel": sig.get("tunnel"),
+        # What KIND of setup this was. A bounce (the level held) and a break
+        # (the close cleared it) are different trades — the indicator draws
+        # them as different shapes — and averaging them is an expectancy for
+        # neither. Stored here because record() copies a FIXED set of fields:
+        # anything consider() returns and this list omits is gone, and the
+        # first 217 live rows lost exactly this.
+        "signal_kind": sig.get("signal_kind"),
+        "role": sig.get("role"),
+        "strength": sig.get("strength"),
         # Three states. "ceiling" for a signal whose overhead was never read
         # files it under a reading nobody took — which is how 199 live zone
         # trades ended up in that bucket.

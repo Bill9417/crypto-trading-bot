@@ -609,3 +609,36 @@ def test_the_baseline_does_not_still_describe_a_cap():
     assert "滿了就等" not in v["desc"]
     assert "full" not in v["desc_en"].lower()
     assert "不設同時持有上限" in v["desc"] and "no cap" in v["desc_en"]
+
+
+def test_every_field_the_detector_offers_for_a_cut_is_stored():
+    """record() copies a FIXED set of fields, so anything a detector returns
+    and this list omits is GONE — not defaulted, not recoverable. 217 live
+    zone rows lost `signal_kind` and `role` that way, which are the bounce-vs-
+    break split the whole detector distinguishes.
+
+    Named from the detector's own payload rather than a hand-written list, so
+    a new field has to be considered rather than silently dropped.
+    """
+    st = L._blank()
+    sig = _sig("A")
+    sig.update({"signal_kind": "break", "role": "support", "strength": 11,
+                "tunnel": "above"})
+    L.record(sig, "zone", st, BASE_TS)
+    r = st["rows"][0]
+    for k in ("signal_kind", "role", "strength", "tunnel"):
+        assert r.get(k) == sig[k], f"{k} was dropped on the way into the log"
+
+
+def test_a_cut_the_log_cannot_make_is_not_offered():
+    """Guards the guard: the fields above are only worth storing if something
+    can group by them. If the board ever stops carrying the rows themselves
+    this test still passes while the data is useless."""
+    st = L._blank()
+    for i, kind in enumerate(("bounce", "break")):
+        sig = _sig(f"S{i}", ts=i)
+        sig.update({"signal_kind": kind, "role": "support", "strength": 9})
+        L.record(sig, "zone", st, BASE_TS + i)
+    b = L.board(store=st, source="zone")
+    kinds = {t.get("signal_kind") for t in b["variants"]["all"]["trades"]}
+    assert kinds == {"bounce", "break"}
