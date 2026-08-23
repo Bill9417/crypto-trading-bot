@@ -1108,7 +1108,10 @@ def build_dashboard_summary(scan_data=None):
 
     rsi_values = [safe_float(s.get("rsi"), None) for s in signals if s.get("rsi") not in (None, "")]
     rsi_values = [r for r in rsi_values if r is not None]
-    avg_rsi = round(sum(rsi_values) / len(rsi_values), 1) if rsi_values else 0.0
+    # None, not 0.0. An RSI of 0 is the most oversold reading that exists, and
+    # printing it for "we have no readings" puts the strongest bearish number
+    # on the dashboard precisely when the scan came back empty.
+    avg_rsi = round(sum(rsi_values) / len(rsi_values), 1) if rsi_values else None
     overbought_count = sum(1 for r in rsi_values if r >= RSI_UPPER_THRESHOLD)
     oversold_count = sum(1 for r in rsi_values if r <= RSI_LOWER_THRESHOLD)
 
@@ -5307,7 +5310,8 @@ def build_briefing():
         alt_tone = "longs dominate — strong breadth"
     else:
         alt_tone = "mixed breadth"
-    out["alts"] = {"longs": longs, "shorts": shorts, "avg_rsi": sig.get("avg_rsi", 0),
+    out["alts"] = {"longs": longs, "shorts": shorts,
+                   "avg_rsi": sig.get("avg_rsi"),
                    "bias": sig.get("bias", "Balanced"), "tone": alt_tone}
 
     # Overall verdict from regime + equity tone.

@@ -4998,7 +4998,7 @@
                 const a = d.alts || {};
                 rows.push('<div class="brief-row"><div class="brief-tag">ALT</div><div class="brief-main">' +
                     escB(a.tone || '') + ' · <span class="brief-up">' + (a.longs || 0) + ' long</span> / ' +
-                    '<span class="brief-down">' + (a.shorts || 0) + ' short</span> · RSI ' + (a.avg_rsi || 0) +
+                    '<span class="brief-down">' + (a.shorts || 0) + ' short</span> · RSI ' + (a.avg_rsi==null ? '—' : a.avg_rsi) +
                     '</div></div>');
 
                 let html = rows.join('');

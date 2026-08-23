@@ -476,7 +476,13 @@ def tick(client) -> int:
                   and (sig.get("score") or 100) <= 100 - config.STRATEGY2_LIVE_MIN_SCORE))
         evaluated[key] = {**res, "base": sig.get("base"), "score": sig.get("score"),
                           "direction": sig.get("direction"), "hc": hc,
-                          "premium": bool(sig.get("premium")),
+                          # NOT bool(): bool(None) writes "this was not a
+                          # premium signal" for one that was never evaluated
+                          # for the tier, and those rows then land in the
+                          # plain half of the very ⭐-vs-rest comparison this
+                          # field exists to enable. Same trap as full_setup.
+                          "premium": (None if sig.get("premium") is None
+                                      else bool(sig["premium"])),
                           "sig_ts": sig.get("ts"), "eval_ts": now}
         _accumulate(state, evaluated[key])
         done += 1

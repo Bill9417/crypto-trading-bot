@@ -179,7 +179,16 @@ def settle(row: dict, candles: list, now_ts: float,
                  "stop_pct": round(risk / entry * 100, 4),
                  "bar_ts": bar}
         import strategy4_outcomes as S4O
-        done = S4O.settle(trade, rows, now_ts, track_hours=TRACK_HOURS)
+        # The scanner records a signal a median 222s after its bar closes, so
+        # the bar right after it was already running when the trade came into
+        # existence and cannot fill it. Without this the flip book has the
+        # same phantom exits the trade log had: 22 of 157 there, all losses,
+        # carrying 99% of the negative R.
+        ft = row.get("fired_ts")
+        done = S4O.settle(
+            trade, rows, now_ts, track_hours=TRACK_HOURS,
+            not_before_ms=(int(ft * 1000)
+                           if isinstance(ft, (int, float)) and ft > 0 else None))
         if done:
             bracket = {k: done[k] for k in
                        ("sl", "tp", "stop_pct", "outcome", "exit_price",

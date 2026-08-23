@@ -471,3 +471,19 @@ def test_the_card_is_registered_and_grouped():
     import dashboard_layout as D
     assert "vegas" in D.CARD_IDS
     D.assert_groups_cover_every_card()
+
+
+def test_the_flip_book_does_not_fill_on_a_bar_that_predates_the_signal():
+    """Same defect the trade log had — 22 of 157 phantom exits there, all
+    losses, carrying 99% of its negative R. This book calls settle directly
+    rather than through flip_outcomes, so the fix had to be repeated and a
+    test has to say so."""
+    import os
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "vegas_outcomes.py"), encoding="utf-8") as f:
+        src = f.read()
+    call = src[src.index("done = S4O.settle("):]
+    call = call[:call.index("\n\n")]
+    assert "not_before_ms=" in call, "this book still fills on the signal's own bar"
+    assert 'row.get("fired_ts")' in src, \
+        "the record time is not what it keys on"

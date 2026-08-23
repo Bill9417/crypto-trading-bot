@@ -138,7 +138,11 @@ def _sightings() -> dict:
                                       "crowd_radar_state.json"), encoding="utf-8"))
         for r in (d.get("recent") or [])[:60]:
             base = (r.get("symbol") or r.get("base") or "").replace("USDT", "")
-            note(base, "oi", f"持倉 {r.get('oi_pct', 0):+.1f}%")
+            oi = r.get("oi_pct")
+            # Same fabricated zero as top_picks: "持倉 +0.0%" is a reading,
+            # and an absent one must not be rendered as a flat one.
+            if isinstance(oi, (int, float)):
+                note(base, "oi", f"持倉 {oi:+.1f}%")
     except Exception:  # noqa: BLE001
         pass
 

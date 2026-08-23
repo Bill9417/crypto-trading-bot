@@ -147,7 +147,12 @@ def collect(now: float = None) -> dict:
             continue
         zh = OI_BULL.get(st) or OI_BEAR.get(st)
         pct = r.get("pctile")
-        why = (f"OI 異常 · {zh} · 持倉 {r.get('oi_pct', 0):+.1f}%"
+        # `or 0` here rendered "持倉 +0.0%" — open interest did not move — on a
+        # row whose entire reason for existing is that it moved abnormally.
+        # The clause is dropped when the reading is absent.
+        oi = r.get("oi_pct")
+        why = ("OI 異常 · " + zh
+               + (f" · 持倉 {oi:+.1f}%" if isinstance(oi, (int, float)) else "")
                + (f" · 前 {max(0.1, 100 - pct):.1f}%" if pct is not None else ""))
         add((r.get("symbol") or "").replace("USDT", ""), side, "oi", why,
             RECORD["oi"], r.get("ts"))
@@ -168,10 +173,17 @@ def collect(now: float = None) -> dict:
     for m in (_load("strategy2_signals.json").get("movers") or []):
         if not _fresh(m.get("ts"), "mover", now):
             continue
-        up = (m.get("chg_1h") or 0) >= 0
+        # A MISSING 1h change became `>= 0` became LONG. That is not a
+        # cosmetic default — it hands the row a direction nobody measured, on
+        # the one field that decides which way to trade. No reading, no row.
+        chg, vm = m.get("chg_1h"), m.get("vol_mult")
+        if not isinstance(chg, (int, float)):
+            continue
+        up = chg >= 0
         side = "long" if up else "short"
-        why = (f"動能 · 一小時 {m.get('chg_1h', 0):+.1f}% · "
-               f"成交量 {m.get('vol_mult', 0):.1f}× 平常")
+        why = (f"動能 · 一小時 {chg:+.1f}%"
+               + (f" · 成交量 {vm:.1f}× 平常"
+                  if isinstance(vm, (int, float)) and vm > 0 else ""))
         # Counted long, listed-not-counted short — see MOVER_SHORT_NOTE.
         add(m.get("base"), side, "mover", why, RECORD["mover"], m.get("ts"),
             counts=up)
