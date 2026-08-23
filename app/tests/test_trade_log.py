@@ -772,3 +772,71 @@ def test_the_caveats_are_not_styled_as_a_footnote():
     assert ".tl-warn {" in html
     warn = html[html.index(".tl-warn {"):html.index("}", html.index(".tl-warn {"))]
     assert "background" in warn and "border" in warn
+
+
+# ── a bar that predates the signal cannot fill it ───────────────────────────
+def test_no_fill_on_a_bar_that_opened_before_the_signal_was_recorded():
+    """The scanner records a signal a MEDIAN 222 SECONDS after the bar it read
+    closes — a quarter of the way into the next bar. Scoring a fill inside
+    that bar credits or debits price action from before the position existed.
+
+    Live this was not a rounding error: 22 of 157 settled trades exited on a
+    bar that opened before their own signal was recorded, ALL 22 were losses,
+    and they carried 99% of the book's negative R.
+    """
+    import strategy4_outcomes as S4O
+
+    bar_ts = 1_700_000_000_000
+    trade = {"entry": 100.0, "sl": 99.0, "tp": 102.0, "side": "long",
+             "bar_ts": bar_ts, "stop_pct": 1.0, "symbol": "A/USDT:USDT"}
+    # the bar right after the signal bar dives through the stop...
+    dive = [bar_ts + 900_000, 100.0, 100.1, 98.0, 98.5, 1]
+    # ...and the one after that runs to the target
+    # ...and the one after that runs to the target WITHOUT touching the stop —
+    # a bar spanning both is scored as the loss, so a careless fixture would
+    # read "sl" for the wrong reason and look like the fix had failed.
+    run = [bar_ts + 1_800_000, 99.6, 103.0, 99.5, 102.5, 1]
+    candles = [[bar_ts, 100, 100.2, 99.9, 100.0, 1], dive, run]
+    now = bar_ts / 1000 + 99_999
+
+    # recorded AT the close: the dive is fair game and stops it out
+    prompt = S4O.settle(trade, candles, now, not_before_ms=bar_ts + 900_000)
+    assert prompt and prompt["outcome"] == "sl"
+
+    # recorded 222s INTO that bar: the dive already happened, so it cannot
+    # fill, and the next bar's run to target is the first real chance
+    late = S4O.settle(trade, candles, now,
+                      not_before_ms=bar_ts + 900_000 + 222_000)
+    assert late and late["outcome"] == "tp", late
+
+
+def test_an_unknown_record_time_does_not_invent_one():
+    """None must leave the old behaviour rather than guessing a moment — a
+    back-filled or hand-written row has no wall clock to appeal to."""
+    import strategy4_outcomes as S4O
+
+    bar_ts = 1_700_000_000_000
+    trade = {"entry": 100.0, "sl": 99.0, "tp": 102.0, "side": "long",
+             "bar_ts": bar_ts, "stop_pct": 1.0}
+    candles = [[bar_ts, 100, 100.2, 99.9, 100.0, 1],
+               [bar_ts + 900_000, 100.0, 100.1, 98.0, 98.5, 1]]
+    got = S4O.settle(trade, candles, bar_ts / 1000 + 99_999, not_before_ms=None)
+    assert got and got["outcome"] == "sl"
+
+
+def test_the_books_pass_the_moment_the_trade_became_real():
+    """A parameter nothing passes is a parameter that does nothing."""
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for mod in ("trade_log.py", "flip_outcomes.py"):
+        with open(os.path.join(here, mod), encoding="utf-8") as f:
+            src = f.read()
+        assert "not_before_ms=_actionable(" in src, mod
+        assert "def _actionable(" in src, mod
+
+
+def test_actionable_reads_the_wall_clock_not_the_bar():
+    """fired_ts is when the SCANNER recorded it; bar_ts is the candle it read.
+    Using bar_ts would restore exactly the behaviour this replaces."""
+    assert L._actionable({"fired_ts": 1700.5, "bar_ts": 999_000}) == 1700500
+    assert L._actionable({"bar_ts": 999_000}) is None
+    assert L._actionable({"fired_ts": 0}) is None

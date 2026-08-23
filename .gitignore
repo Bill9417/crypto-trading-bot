@@ -133,3 +133,4 @@ vegas_state.json
 thrust_outcomes.json
 thrust_state.json
 liquidations_buffer.json.*.tmp
+btc_hourly.json

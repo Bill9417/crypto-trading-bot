@@ -148,7 +148,8 @@ def record(signals: list, store: dict = None, now_ts: float = None) -> int:
 
 # ── settlement (pure — this is the part worth testing) ──────────────────────
 def settle(trade: dict, candles: list, now_ts: float = None,
-           track_hours: float = TRACK_HOURS) -> dict:
+           track_hours: float = TRACK_HOURS,
+           not_before_ms: int = None) -> dict:
     """Walk the candles AFTER the signal bar and decide what happened.
 
     Returns {} while the trade is still live and undecided, otherwise the
@@ -179,7 +180,25 @@ def settle(trade: dict, candles: list, now_ts: float = None,
 
     # Strictly AFTER the signal bar: the setup is read at that bar's close, so
     # its own high and low already happened and cannot fill anything.
+    #
+    # `not_before_ms` is the second half of that idea and it was missing. The
+    # scanner does not record a signal at the bar's close — it records it a
+    # MEDIAN 222 SECONDS LATER, a quarter of the way into the next bar. That
+    # bar was therefore already in progress when the trade came into
+    # existence, and scoring a fill inside it credits or debits price action
+    # from before there was a position.
+    #
+    # Live, that was not a rounding error: 22 of 157 settled trades exited on
+    # a bar that opened before their own signal was recorded, ALL 22 were
+    # losses, and they carried 99% of the book's negative R. Passing the
+    # moment the trade became real drops them.
+    #
+    # Conservative in both directions — a win inside that bar is discarded
+    # too. 15m candles cannot say when inside a bar a level was touched, and
+    # the alternative is to guess.
     after = [c for c in (candles or []) if int(c[0]) > bar_ts]
+    if not_before_ms:
+        after = [c for c in after if int(c[0]) >= int(not_before_ms)]
 
     mae = mfe = 0.0
     for c in after:

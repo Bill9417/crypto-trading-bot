@@ -1002,6 +1002,17 @@ def main() -> None:
                 print(f"[vegas] settled {_vo['settled']} · {_vo['open']} open")
         except Exception as exc:  # noqa: BLE001
             print(f"[strategy2] vegas outcomes error: {exc}")
+        # ₿ What BTC was doing, hour by hour. Refreshed HERE and never from a
+        # web request: the /trades page must not wait on an exchange, and a
+        # page that fell back to "flat" on a failed fetch would assert a
+        # market condition nobody observed.
+        try:
+            import btc_context
+            _bc = btc_context.tick(client)
+            if _bc.get("fetched"):
+                print(f"[btc] context refreshed · {_bc['hours']} hours cached")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[btc] context error: {exc}")
         # 📒 The uncapped trade log — settles EVERY recorded signal, so the
         # variant replay has real outcomes for the trades each rule-set would
         # have taken rather than only for the ones that fit in 8 slots.

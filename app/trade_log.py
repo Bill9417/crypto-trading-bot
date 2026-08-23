@@ -31,6 +31,8 @@ import json
 import os
 import time
 
+import btc_context as BTC
+
 STORE_FILE = os.path.join(os.path.dirname(__file__), "trade_log.json")
 
 # The uncapped log is the point, so it is only pruned when it would grow
@@ -173,6 +175,15 @@ def open_rows(store: dict) -> list:
     return [r for r in store.get("rows") or [] if r.get("outcome") is None]
 
 
+def _actionable(row: dict):
+    """When this signal became real, in ms — the wall clock at RECORD time,
+    not the bar it was read from. A bar already in progress then cannot fill
+    it. None when unknown, which leaves the old behaviour rather than
+    inventing a moment."""
+    t = row.get("fired_ts")
+    return int(t * 1000) if isinstance(t, (int, float)) and t > 0 else None
+
+
 def evaluate(client=None, store: dict = None, now_ts: float = None,
              max_eval: int = None, path: str = None) -> dict:
     """Settle what has resolved, least-recently-checked first.
@@ -201,7 +212,8 @@ def evaluate(client=None, store: dict = None, now_ts: float = None,
             continue
         finally:
             time.sleep(PACE_SEC)
-        closed = S4O.settle(row, candles, now_ts, track_hours=TRACK_HOURS)
+        closed = S4O.settle(row, candles, now_ts, track_hours=TRACK_HOURS,
+                            not_before_ms=_actionable(row))
         if not closed:
             done["still_open"] += 1
             continue
@@ -499,6 +511,13 @@ def board(store: dict = None, limit: int = 500, source: str = None) -> dict:
            "open": sum(1 for r in rows if r.get("outcome") is None),
            "max_concurrent": MAX_CONCURRENT, "reference_cap": REFERENCE_CAP,
            "variants": {}}
+    # Read once. change_at() would otherwise re-open the cache file for every
+    # row of every variant.
+    _btc_store = BTC.load()
+
+    def _btc_at(row):
+        return BTC.change_at(row.get("fired_ts"), _btc_store)
+
     taken = {}
     for name, v in VARIANTS.items():
         res = replay(rows, keep=v["keep"])
@@ -508,6 +527,18 @@ def board(store: dict = None, limit: int = 500, source: str = None) -> dict:
             by_reason[r["skipped_because"]] = by_reason.get(
                 r["skipped_because"], 0) + 1
         taken[name] = {r["key"] for r in res["taken"]}
+        # Split by what BTC was doing that hour. The one positive hour in the
+        # first live book was the hour BTC rose 0.61% — a rule-set that only
+        # earns while the market rises is beta, not an edge, and with a few
+        # days of data it always looks like whichever way the market went.
+        btc = {}
+        for bkt in BTC.BUCKETS + ("unknown",):
+            members = [r for r in res["taken"]
+                       if BTC.bucket(_btc_at(r)) == bkt]
+            st_b = stats(members)
+            if st_b["n"] or bkt != "unknown":
+                btc[bkt] = {"n": st_b["n"], "exp": st_b["exp"],
+                            "wr": st_b["wr"], "open": st_b["open"]}
         # What a REFERENCE_CAP-sized book would have cost this rule-set. The
         # replay above is uncapped, so this is context on the same trades
         # rather than a different result.
@@ -520,6 +551,7 @@ def board(store: dict = None, limit: int = 500, source: str = None) -> dict:
             "stats": st,
             "skipped": by_reason,
             "would_miss_at_cap": would_miss,
+            "btc": btc,
             # Newest first — the list is read, not scrolled from the start.
             # Stamped here, not re-derived in JS: the pill on the page and
             # the rule that skipped a trade must be the same reading.

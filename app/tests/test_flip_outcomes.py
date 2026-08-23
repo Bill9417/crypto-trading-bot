@@ -14,6 +14,12 @@ import strategy4_outcomes as S4O
 BAR = 1_000_000_000_000
 M15 = 15 * 60 * 1000
 NOW = BAR / 1000 + 10 * 3600
+# When the SCANNER recorded the signal, which is not when we evaluate it and
+# not the bar it was read from. Production records a few minutes after the bar
+# closes (measured median: 222s); passing NOW for both, as these tests used to,
+# says the signal was recorded ten hours late — and a bar that opened before a
+# signal existed can no longer fill it, so nothing settled.
+RECORDED = BAR / 1000 + 900 + 222
 
 
 @pytest.fixture(autouse=True)
@@ -135,7 +141,7 @@ class _Client:
 
 def test_a_resolved_flip_moves_from_open_to_closed():
     store = F._blank()
-    F.record(sig(), store, NOW)
+    F.record(sig(), store, RECORDED)
     c = _Client([candle(1, high=103, low=101), candle(2, high=107, low=102)])
     done = F.evaluate_open(c, store, NOW)
     assert done["settled"] == 1
@@ -169,8 +175,8 @@ def test_every_open_flip_is_checked_within_one_rotation():
 
 def test_a_dead_symbol_does_not_stall_the_book():
     store = F._blank()
-    F.record(sig(), store, NOW)
-    F.record(sig(symbol="Y/USDT:USDT", base="Y", ts=BAR + 1), store, NOW)
+    F.record(sig(), store, RECORDED)
+    F.record(sig(symbol="Y/USDT:USDT", base="Y", ts=BAR + 1), store, RECORDED)
 
     class _Dead(_Client):
         def call(self, method, symbol, tf, since, limit):
@@ -179,7 +185,10 @@ def test_a_dead_symbol_does_not_stall_the_book():
                 raise RuntimeError("delisted")
             return self.candles
 
-    c = _Dead([candle(1, high=107, low=101)])
+    # candle(2), not candle(1): with a realistic 222s record latency the bar
+    # right after the signal was already running when the trade came into
+    # existence, so it cannot fill it.
+    c = _Dead([candle(2, high=107, low=101)])
     done = F.evaluate_open(c, store, NOW)
     assert done["errors"] == 1 and done["settled"] == 1
 

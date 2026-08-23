@@ -163,6 +163,15 @@ def record(sig: dict, store: dict = None, now_ts: float = None,
     return True
 
 
+def _actionable(row: dict):
+    """When this signal became real, in ms — the wall clock at RECORD time,
+    not the bar it was read from. A bar already in progress then cannot fill
+    it. None when unknown, which leaves the old behaviour rather than
+    inventing a moment."""
+    t = row.get("fired_ts")
+    return int(t * 1000) if isinstance(t, (int, float)) and t > 0 else None
+
+
 def evaluate_open(client=None, store: dict = None, now_ts: float = None,
                   max_eval: int = None) -> dict:
     """Settle what has resolved, least-recently-checked first.
@@ -192,7 +201,8 @@ def evaluate_open(client=None, store: dict = None, now_ts: float = None,
             continue
         finally:
             time.sleep(PACE_SEC)
-        closed = S4O.settle(trade, candles, now_ts, track_hours=TRACK_HOURS)
+        closed = S4O.settle(trade, candles, now_ts, track_hours=TRACK_HOURS,
+                            not_before_ms=_actionable(trade))
         if not closed:
             done["still_open"] += 1
             continue

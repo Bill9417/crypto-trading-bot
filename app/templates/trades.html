@@ -65,6 +65,13 @@
            100% in the biggest type on the page, with the reason it means
            nothing in grey underneath, has still told the reader to trade
            it. */
+        .tl-btc { display: grid; gap: 6px; margin-top: 8px;
+                  grid-template-columns: repeat(auto-fit, minmax(78px, 1fr)); }
+        .tl-btc-cell { background: rgba(255,255,255,.03); border-radius: 8px;
+                       padding: 5px 7px; border: 1px solid var(--wolf-border); }
+        .tl-btc-cell i { display: block; font-style: normal; font-size: .58rem;
+                         color: var(--wolf-muted); letter-spacing: .02em; }
+        .tl-btc-cell b { font-size: .74rem; font-variant-numeric: tabular-nums; }
         .tl-warn { font-size: .67rem; line-height: 1.6; margin-top: 6px;
                    padding: 6px 9px; border-radius: 8px;
                    color: #fcd34d; background: rgba(251,191,36,.09);
@@ -227,6 +234,21 @@
         '⚠️ No loss seen yet — which is not the same as not losing. '+st.n+
           ' straight wins is still consistent with a true loss rate as high '+
           'as '+st.max_loss_rate+'%, so no interval is shown'); },
+      btcTitle: function(){ return t(
+        '這個版本在 BTC 不漲的時候還賺嗎？',
+        'Does this version still earn when BTC is not rising?'); },
+      btcWhy: function(){ return t(
+        '只在 BTC 上漲時賺錢的規則是「跟著大盤」，不是優勢。'+
+          '按訊號當下那一小時的 BTC 漲跌拆開；±0.15% 以內算沒動。',
+        'A rule that only earns while BTC rises is beta, not an edge. Split '+
+          "by BTC's move over the hour each signal fired; inside ±0.15% "+
+          'counts as flat.'); },
+      btcBucket: function(k){ return t(
+        {up:'BTC 上漲', flat:'BTC 沒動', down:'BTC 下跌',
+         unknown:'沒對到時間'}[k] || k,
+        {up:'BTC rising', flat:'BTC flat', down:'BTC falling',
+         unknown:'hour not cached'}[k] || k); },
+      btcNone: function(){ return t('還沒遇到', 'not seen yet'); },
       oneSession: function(h){ return t(
         '⚠️ 全部來自同一段行情（'+h+' 小時內）—— 這是一段走勢，不是成績單',
         '⚠️ All of it is one stretch of market ('+h+'h) — that is a move, '+
@@ -372,6 +394,7 @@
           // sometimes reads its absence as a clean bill of health.
           (st.n ? '<div class="tl-vrow" style="opacity:.62">'+
              esc(T.sample(st))+'</div>' : '')+
+          btcRow(v.btc)+
           (st.max_loss_rate!=null ? '<div class="tl-warn">'+
              esc(T.noLoss(st))+'</div>' : '')+
           (st.n>1 && st.span_hours<48 ? '<div class="tl-warn">'+
@@ -380,6 +403,24 @@
             esc(T.capNote(v.would_miss_at_cap, (DATA&&DATA.reference_cap)||8))+
             '</div>' : '')+
           '</div>';
+    }
+
+    // The BTC split, on the card itself. A version that has never traded a
+    // falling hour cannot answer the question, and saying so is the answer.
+    function btcRow(btc){
+        if (!btc) return '';
+        var cells = ['up','flat','down','unknown'].map(function(k){
+            var d = btc[k];
+            if (!d || (!d.n && k === 'unknown')) return '';
+            var txt = d.n
+                ? ((d.exp>0?'+':'')+num(d.exp,2)+'R <span style="opacity:.6">'+
+                   d.n+'</span>')
+                : '<span style="opacity:.55">'+esc(T.btcNone())+'</span>';
+            var col = !d.n ? 'var(--wolf-muted)' : (d.exp>0?'#86efac':'#fca5a5');
+            return '<div class="tl-btc-cell"><i>'+esc(T.btcBucket(k))+
+                   '</i><b style="color:'+col+'">'+txt+'</b></div>';
+        }).join('');
+        return '<div class="tl-btc">'+cells+'</div>';
     }
 
     function rows(v){
