@@ -553,6 +553,17 @@ def scan_once(client, recent: list, last_alert: dict, pending: list) -> list:
                     trade_log.note(_zs, "zone")
                 except Exception as exc:  # noqa: BLE001
                     print(f"[tradelog] zone record failed: {exc}")
+                # 📦→🟣 REAL money, and only if ZONE_BYBIT_LIVE is set. AFTER
+                # the log, always: the record must contain the trade whether
+                # or not the account took it, or the thing being scored stops
+                # being the thing being traded.
+                try:
+                    import zone_bybit_exec
+                    _zx = zone_bybit_exec.consider(_zs)
+                    if _zx.get("ok"):
+                        print(f"[zone-exec] {_zs['base']} {_zx['reason']}")
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[zone-exec] error: {exc}")
                 print(f"[zone] {sym} {_zs['side']} at {_zs['kind']} "
                       f"{_zs['zone_bottom']:.6g}-{_zs['zone_top']:.6g} "
                       f"x{_zs['touches']}"
@@ -1006,6 +1017,16 @@ def main() -> None:
         # web request: the /trades page must not wait on an exchange, and a
         # page that fell back to "flat" on a failed fetch would assert a
         # market condition nobody observed.
+        # 🧹 Reconcile what the zone executor thinks it holds against the
+        # exchange. A hand-closed position otherwise leaves a row that blocks
+        # its symbol forever.
+        try:
+            import zone_bybit_exec
+            _zg = zone_bybit_exec.guardian_tick()
+            if _zg:
+                print(f"[zone-exec] guardian cleared {_zg} stale row(s)")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[zone-exec] guardian error: {exc}")
         try:
             import btc_context
             _bc = btc_context.tick(client)

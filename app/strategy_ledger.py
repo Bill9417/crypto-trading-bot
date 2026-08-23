@@ -26,7 +26,10 @@ GRACE_S = 900                   # exchange close time vs our own can differ
 # S4 joined 2026-08-19. Until then it placed real Bybit orders without
 # registering, so infer() filed every one of them as 手動交易 — the exact
 # misattribution this module was written to stop, on a live-money engine.
-STRATEGIES = ("S1", "S3", "S4")
+# ZONE added 2026-08-23. A strategy missing from here is not merely absent
+# from the report — record_open() warns and its closed trades fall into the
+# manual bucket, which is how the account's own P&L stops being attributable.
+STRATEGIES = ("S1", "S3", "S4", "ZONE")
 MANUAL = "manual"
 UNKNOWN = "unknown"
 
@@ -391,7 +394,7 @@ def report(trades: list, title: str = "📒 各策略實際損益（Bybit）") -
     if not stats:
         return f"{title}\n尚無已平倉的紀錄。"
     import tg_format
-    order = [k for k in ("S1", "S3", "S4", MANUAL) if k in stats]
+    order = [k for k in (*STRATEGIES, MANUAL) if k in stats]
     order += [k for k in stats if k not in order]
     rows = [("策略", "筆數", "淨損益", "勝率", "PF")]
     for k in order:
@@ -413,7 +416,7 @@ def report(trades: list, title: str = "📒 各策略實際損益（Bybit）") -
     # A strategy's P&L only measures the STRATEGY when the strategy also chose
     # the exit. Hand-closing a mirrored trade files the operator's decision
     # under the bot's name, so the mix has to be stated next to the number.
-    for strat in ("S1", "S3", "S4"):
+    for strat in STRATEGIES:
         iv = intervention_stats(strat)
         if iv["manual"]:
             lines.append(

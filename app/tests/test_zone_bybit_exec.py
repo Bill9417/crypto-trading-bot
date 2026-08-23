@@ -1,0 +1,237 @@
+"""📦→🟣 The zone rule on the REAL Bybit account.
+
+This is the only module in the repo that can lose money on a signal, so the
+tests are about what STOPS it, not about what it does.
+
+The evidence it runs on, at the time it was written: +1.622R over 14 settled
+trades, all wins, all from one 4.2-hour stretch, never having traded a falling
+BTC hour — against -0.171R net over 493 trades and ten days. That is why the
+first test is that it does not arm itself.
+"""
+import os
+
+import pytest
+
+import config
+import zone_bybit_exec as Z
+
+
+@pytest.fixture(autouse=True)
+def isolate(tmp_path, monkeypatch):
+    monkeypatch.setattr(Z, "STATE_FILE", str(tmp_path / "pos.json"))
+    monkeypatch.setattr(Z, "_tg", lambda *a, **k: None)
+    Z._unlisted_warned.clear()
+    yield
+
+
+def _sig(**kw):
+    base = {"symbol": "AAA/USDT:USDT", "base": "AAA", "side": "long",
+            "ts": 1_700_000_000_000, "blue_sky": True, "room_pct": None,
+            "plan": {"entry": 100.0, "sl": 99.0, "tp": 102.0,
+                     "stop_pct": 1.0, "rr": 2.0}}
+    base.update(kw)
+    return base
+
+
+# ── it does not arm itself ──────────────────────────────────────────────────
+def test_it_is_off_unless_explicitly_switched_on():
+    assert config.ZONE_BYBIT_LIVE is False
+    assert Z.enabled() is False
+
+
+def test_a_signal_it_would_take_is_declined_while_disarmed(monkeypatch):
+    monkeypatch.setattr(config, "ZONE_BYBIT_LIVE", False)
+    got = Z.consider(_sig())
+    assert Z.takes(_sig()) is True, "the fixture must be one it would take"
+    assert got["ok"] is False and got["reason"] == "disarmed"
+
+
+def test_the_master_switch_can_still_veto_it(monkeypatch):
+    """Two independent switches. ZONE_BYBIT_LIVE arms this strategy;
+    keys_present is the account itself."""
+    monkeypatch.setattr(config, "ZONE_BYBIT_LIVE", True)
+    monkeypatch.setattr(Z.X, "keys_present", lambda: False)
+    assert Z.enabled() is False
+
+
+# ── the rule is the card's rule ─────────────────────────────────────────────
+def test_the_live_rule_is_the_same_function_the_card_scores():
+    """Restating "clear overhead" here would be a second definition of the
+    strategy living next to the money — and the account would quietly trade
+    something the page no longer scores."""
+    src = open(Z.__file__, encoding="utf-8").read()
+    assert "trade_log.overhead(row)" in src
+    body = src[src.index("def takes"):src.index("def consider")]
+    # It may READ the raw fields to hand them over; it may not DECIDE on them.
+    for reimplements in ("room_pct >=", "room_pct <", "if blue_sky",
+                         'sig.get("blue_sky") is True'):
+        assert reimplements not in body, reimplements
+
+
+def test_it_declines_what_the_rule_declines():
+    import trade_log as L
+    blocked = _sig(blue_sky=False, room_pct=0.5)      # ceiling before the target
+    assert L.overhead({"blue_sky": False, "room_pct": 0.5,
+                       "entry": 100.0, "tp": 102.0}) == "blocked"
+    assert Z.takes(blocked) is False
+    assert Z.consider(blocked)["reason"] == "rule"
+
+
+def test_an_unmeasured_overhead_is_not_traded():
+    """"Might be clear" is not the rule. Trading it would put money on a
+    reading nobody took."""
+    assert Z.takes(_sig(blue_sky=None, room_pct=None)) is False
+
+
+# ── the guards ──────────────────────────────────────────────────────────────
+class _Client:
+    def __init__(self, markets=("AAA/USDT:USDT",), price=100.0):
+        self.markets = dict.fromkeys(markets, {})
+        self._price = price
+
+    def fetch_ticker(self, sym):
+        return {"last": self._price}
+
+    def fetch_balance(self):
+        return {"USDT": {"free": 10_000.0}}
+
+
+def _arm(monkeypatch, client=None, position=None, opened=None):
+    monkeypatch.setattr(config, "ZONE_BYBIT_LIVE", True)
+    monkeypatch.setattr(Z.X, "keys_present", lambda: True)
+    monkeypatch.setattr(Z.X, "is_live", lambda: True)
+    monkeypatch.setattr(Z.X, "client", lambda: client or _Client())
+    monkeypatch.setattr(Z.X, "get_position", lambda s, side=None: position)
+    monkeypatch.setattr(Z.X, "_market_limits", lambda s: (0.001, 0.001, 1.0))
+    calls = []
+
+    def _open(sym, d, price, sl, margin, lev):
+        calls.append({"sym": sym, "side": d, "price": price, "sl": sl,
+                      "margin": margin, "lev": lev})
+        return opened if opened is not None else {"ok": True, "qty": 2.0}
+    monkeypatch.setattr(Z.X, "open_flip", _open)
+    monkeypatch.setattr(Z, "_set_tp", lambda *a: "")
+    try:
+        import daily_risk
+        monkeypatch.setattr(daily_risk, "entry_blocked", lambda: "")
+    except Exception:  # noqa: BLE001
+        pass
+    return calls
+
+
+def test_a_coin_bybit_does_not_list_is_skipped(monkeypatch):
+    """"if that coin is exist" — asked for explicitly."""
+    _arm(monkeypatch, client=_Client(markets=("BBB/USDT:USDT",)))
+    assert Z.consider(_sig())["reason"] == "not on bybit"
+
+
+def test_the_order_value_is_what_was_asked_for(monkeypatch):
+    calls = _arm(monkeypatch)
+    assert Z.consider(_sig())["ok"] is True
+    assert config.ZONE_BYBIT_ORDER_USDT == 200.0
+    # open_flip takes MARGIN; notional = margin x leverage
+    got = calls[0]
+    assert got["margin"] * got["lev"] == pytest.approx(200.0)
+
+
+def test_the_same_ticker_on_a_different_asset_is_refused(monkeypatch):
+    """Binance ON was $0.2458 while Bybit's ON — a different token — was
+    $84.52. Sizing off the wrong one once asked for 344x the notional."""
+    calls = _arm(monkeypatch, client=_Client(price=8452.0))
+    assert Z.consider(_sig())["reason"] == "price divergence"
+    assert not calls, "an order was placed on a divergent quote"
+
+
+def test_an_untracked_position_is_never_merged_into(monkeypatch):
+    """The account also runs S1, S3 and manual trades. One-Way mode merges
+    positions, and the attached stop would then govern the merge."""
+    calls = _arm(monkeypatch, position={"contracts": 5})
+    assert Z.consider(_sig())["reason"] == "untracked position"
+    assert not calls
+
+
+def test_it_closes_only_what_it_opened(monkeypatch):
+    """The guardian drops rows whose position is gone. It must never issue a
+    reduce on a symbol it does not track."""
+    src = open(Z.__file__, encoding="utf-8").read()
+    assert "def guardian_tick" in src
+    g = src[src.index("def guardian_tick"):]
+    assert "create_order" not in g and "_reduce" not in g
+
+
+def test_the_concurrency_cap_holds(monkeypatch):
+    calls = _arm(monkeypatch,
+                 client=_Client(markets=("AAA/USDT:USDT", "CCC/USDT:USDT")))
+    monkeypatch.setattr(config, "ZONE_BYBIT_MAX_OPEN", 1)
+    assert Z.consider(_sig())["ok"] is True
+    assert Z.consider(_sig(symbol="CCC/USDT:USDT", base="CCC"))["reason"] == "at cap"
+    assert len(calls) == 1
+
+
+def test_the_same_symbol_is_not_opened_twice(monkeypatch):
+    calls = _arm(monkeypatch)
+    assert Z.consider(_sig())["ok"] is True
+    assert Z.consider(_sig())["reason"] == "already open"
+    assert len(calls) == 1
+
+
+def test_the_daily_loss_brake_blocks_entries(monkeypatch):
+    calls = _arm(monkeypatch)
+    import daily_risk
+    monkeypatch.setattr(daily_risk, "entry_blocked", lambda: "24h 淨虧損 -50 USDT")
+    assert Z.consider(_sig())["reason"] == "daily risk"
+    assert not calls
+
+
+def test_a_stop_and_a_target_both_rest_on_the_exchange(monkeypatch):
+    """If this process dies the position must still close itself."""
+    calls = _arm(monkeypatch)
+    tp = []
+    monkeypatch.setattr(Z, "_set_tp", lambda s, p, d: tp.append(p) or "")
+    assert Z.consider(_sig())["ok"] is True
+    assert calls[0]["sl"] == 99.0, "no stop went with the order"
+    assert tp == [102.0], "no target was placed"
+
+
+def test_an_exchange_error_never_breaks_the_sweep(monkeypatch):
+    _arm(monkeypatch)
+    monkeypatch.setattr(Z.X, "client", lambda: (_ for _ in ()).throw(
+        RuntimeError("bybit down")))
+    got = Z.consider(_sig())
+    assert got["ok"] is False and got["reason"].startswith("error")
+
+
+def test_it_never_publishes_size_to_the_group():
+    """executor.py once published margin, leverage and quantity to a joinable
+    topic. Order value is an account detail."""
+    src = open(Z.__file__, encoding="utf-8").read()
+    assert 'channel="trades"' in src
+    assert 'channel="alerts"' not in src
+
+
+def test_the_sweep_logs_the_trade_before_it_trades_it():
+    """The record must contain the signal whether or not the account took it,
+    or the thing being scored stops being the thing being traded."""
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "strategy2_scanner.py"), encoding="utf-8") as f:
+        src = f.read()
+    assert src.index('trade_log.note(_zs, "zone")') < src.index("zone_bybit_exec.consider")
+
+
+def test_the_ledger_knows_this_strategy():
+    """A strategy missing from strategy_ledger.STRATEGIES does not merely go
+    unreported — record_open warns and its closed trades fall into the MANUAL
+    bucket, which is how an account's P&L stops being attributable. That
+    account already mixes S1, S3 and hand trades."""
+    import strategy_ledger
+    assert "ZONE" in strategy_ledger.STRATEGIES
+    src = open(strategy_ledger.__file__, encoding="utf-8").read()
+    # The DEFINITION contains that substring, so it has to come out before
+    # asking whether anyone else repeats it. Three copies of this list is how
+    # S4 came to be missing from two of them.
+    # Drop the DEFINITION line itself — repr() would quote it differently
+    # from the source and match nothing.
+    rest = "\n".join(ln for ln in src.splitlines()
+                     if not ln.startswith("STRATEGIES ="))
+    assert '"S1", "S3", "S4"' not in rest, \
+        "the strategy list is hardcoded somewhere else too"

@@ -306,6 +306,24 @@ S1_BYBIT_ORDER_USDT = float(os.getenv("S1_BYBIT_ORDER_USDT", "100"))
 # change the loss at S1's stop (that's notional × stop distance); it only sets
 # how much margin each mirror position ties up on the ~235 USDT account.
 S1_BYBIT_LEVERAGE = int(os.getenv("S1_BYBIT_LEVERAGE", "10"))
+
+# ── 📦 供需區 → REAL Bybit ────────────────────────────────────────────────────
+# Asked for 2026-08-23: run the "跳過上方有壓" rule-set on the real account at a
+# fixed order value.
+#
+# OFF by default and it must stay that way until the evidence changes. What
+# that card showed when this was written: +1.622R over 14 settled trades, ALL
+# WINS, every one of them from a single 4.2-hour stretch, and it had never
+# traded a falling BTC hour. The same rule measured -0.171R NET over 493
+# trades across ten days and many regimes. A 100% win rate on 14 trades is
+# consistent with a true loss rate of 21%.
+ZONE_BYBIT_LIVE = _env_bool("ZONE_BYBIT_LIVE", False)
+ZONE_BYBIT_ORDER_USDT = float(os.getenv("ZONE_BYBIT_ORDER_USDT", "200"))
+ZONE_BYBIT_LEVERAGE = int(os.getenv("ZONE_BYBIT_LEVERAGE", "5"))
+# A real account cannot hold what an uncapped replay holds. The card's number
+# is computed with NO cap, so live results will differ from it by whatever the
+# cap declines — which is reported on the card as "若同時只持有 N 筆".
+ZONE_BYBIT_MAX_OPEN = int(os.getenv("ZONE_BYBIT_MAX_OPEN", "3"))
 # Binance deprecated ccxt's set_sandbox_mode for futures, so we point the USD-M
 # endpoints at the demo/testnet host directly. Options seen in the wild:
 #   demo-fapi.binance.com        → new "Demo Trading" (keys from demo.binance.com)
