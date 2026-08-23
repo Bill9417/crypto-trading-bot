@@ -171,9 +171,14 @@
           'only in which ones they decline.'); },
       since: function(since, logged, open, cap){ return t(
         '紀錄從 <b>'+since+'</b> 開始 · 共 '+logged+' 筆訊號（'+open+
-          ' 筆還沒結算）· 回放時最多同時持有 '+cap+' 筆',
+          ' 筆還沒結算）· '+(cap>0
+            ? '回放時最多同時持有 '+cap+' 筆'
+            : '回放<b>不設</b>同時持有上限 —— 每個版本都吃下它自己要的每一筆'),
         'Log starts <b>'+since+'</b> · '+logged+' signals ('+open+
-          ' still open) · replay holds at most '+cap+' at once'); },
+          ' still open) · '+(cap>0
+            ? 'replay holds at most '+cap+' at once'
+            : 'replay holds <b>no cap</b> — every version takes every signal '+
+              'its own rule accepts')); },
       warn: function(){ return t(
         '⚠️ 開始記錄之前被「沒空位」擋掉的訊號沒有結果，任何版本都算不出來。',
         '⚠️ Signals declined for lack of a slot BEFORE the log started have '+
@@ -190,6 +195,12 @@
           (ns?'\u3000· 沒空位 '+ns+' 筆':''),
         o+' open'+(f?'\u3000· '+f+' skipped by the rule':'')+
           (ns?'\u3000· '+ns+' had no slot':'')); },
+      // Capacity is real even when the replay does not enforce it. Reported
+      // so removing the cap does not quietly remove the fact.
+      capNote: function(n, cap){ return t(
+        '若同時只持有 '+cap+' 筆，這個版本會少做 '+n+' 筆',
+        'holding only '+cap+' at once would have cost this version '+n+
+          ' of these'); },
       empty: function(){ return t('這個版本還沒有交易', 'this version has no trades yet'); },
       holding: function(){ return t('持倉中', 'open'); },
       tp: function(){ return t('停利', 'Target'); },
@@ -280,7 +291,11 @@
           '</div>'+
           '<div class="tl-vrow">'+
             T.openRow(st.open||0, skip.filter||0, skip.no_slot||0)+
-          '</div></div>';
+          '</div>'+
+          (v.would_miss_at_cap ? '<div class="tl-vrow" style="opacity:.62">'+
+            esc(T.capNote(v.would_miss_at_cap, (DATA&&DATA.reference_cap)||8))+
+            '</div>' : '')+
+          '</div>';
     }
 
     function rows(v){

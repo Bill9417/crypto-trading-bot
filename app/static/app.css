@@ -212,13 +212,53 @@ body.has-sidebar { padding-left: var(--wsb-w); }
     box-shadow: 0 0 10px rgba(255, 210, 87, .55);
 }
 
-/* footer: live regime chips + session controls */
+/* footer: live regime chips + session controls.
+
+   PINNED, not merely last. .wsb scrolls (18 nav items is taller than a 900px
+   viewport), and while this sat in the scroll flow the regime chips and the
+   language/logout buttons lived BELOW THE FOLD — scrollHeight 1036 against a
+   900 client height, so the session controls were off-screen until you
+   scrolled the sidebar itself, and the corner they scrolled up to had nothing
+   terminating it.
+
+   Sticky needs an OPAQUE background: nav items now scroll underneath, and the
+   old rgba(0,0,0,.18) let them read straight through it. The colour is the
+   sidebar gradient's own bottom stop, so pinned and unpinned look identical
+   where they meet. */
 .wsb-foot {
-    flex: 0 0 auto; padding: 12px 12px 14px; border-top: 1px solid var(--wolf-border);
+    /* One number for the rule, because ::before below has to clear it. */
+    --foot-rule: 1px;
+    position: sticky; bottom: 0; z-index: 1;
+    flex: 0 0 auto; padding: 12px 12px calc(14px + env(safe-area-inset-bottom));
+    border-top: var(--foot-rule) solid var(--wolf-border);
     display: flex; flex-direction: column; gap: 6px;
-    background: rgba(0, 0, 0, .18);
+    background: linear-gradient(180deg,
+        rgba(11, 12, 17, .985), rgba(9, 10, 14, 1));
 }
-.wsb-foot .nav-regime { margin-left: 0; justify-content: flex-start; width: 100%; }
+/* A short fade above the pinned edge, so an item scrolling under it reads as
+   passing behind rather than being cut off at a hard line. */
+.wsb-foot::before {
+    content: ""; position: absolute; left: 0; right: 0; height: 18px;
+    /* NOT bottom:100%. An absolutely positioned child resolves against the
+       PADDING box, so 100% put the fade's bottom pixel exactly on the
+       border-top row — and a positioned pseudo paints above its parent's
+       border, so the fade erased the very hairline it exists to sit above.
+       Measured: the rule read (31,32,35) without it and (14,15,18) with it,
+       against an (11,12,16) background. Clear the rule explicitly. */
+    bottom: calc(100% + var(--foot-rule));
+    pointer-events: none;
+    background: linear-gradient(180deg, rgba(10, 11, 15, 0), rgba(10, 11, 15, .85));
+}
+/* box-sizing is content-box everywhere in this stylesheet, so `width: 100%`
+   PLUS the chip's own 22px of padding and 2px of border came to 228px inside a
+   204px content box. The overflow was then sheared flat by .wsb's
+   `overflow-x: hidden` — a pill with two rounded ends on the left and a
+   guillotined edge on the right, which is what "the corner looks strange"
+   was. */
+.wsb-foot .nav-regime {
+    box-sizing: border-box; width: 100%;
+    margin-left: 0; justify-content: flex-start;
+}
 .wsb-actions { display: flex; gap: 6px; margin-top: 4px; }
 .wsb-act {
     flex: 1 1 0; text-align: center; text-decoration: none; cursor: pointer;

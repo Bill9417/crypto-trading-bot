@@ -547,3 +547,65 @@ def test_the_page_lands_on_a_tab_that_has_trades_in_it():
     assert "if (!PICKED && !srcs[SOURCE])" in html
     assert "if (tab) PICKED = true;" in html, \
         "clicking a tab does not stop the auto-pick overriding it"
+
+
+# ── capacity ────────────────────────────────────────────────────────────────
+def test_take_everything_actually_takes_everything():
+    """"全部進場" declining 10 signals for want of a slot was not taking
+    everything, which is the one thing its name promises."""
+    assert L.MAX_CONCURRENT == 0, "the default replay is capped again"
+    rows = [_row(f"S{i}", "blue", i, None) for i in range(40)]
+    res = L.replay(rows, keep=L.VARIANTS["all"]["keep"])
+    assert len(res["taken"]) == 40 and res["skipped"] == []
+
+
+def test_no_variant_is_capped_so_a_difference_is_the_rule():
+    """A cap made the rule-sets differ in TWO ways at once — the filter AND
+    which trades the book had room for — so a gap between two cards could not
+    be attributed to the rule being compared."""
+    rows = []
+    for i in range(30):
+        r = _row(f"S{i}", "blue" if i % 2 else "ceiling", i, None)
+        r["side"], r["tunnel"], r["stop_pct"] = "long", "above", 2.0
+        rows.append(r)
+    b = L.board(store={"rows": rows, "since": 0.0})
+    for name, v in b["variants"].items():
+        assert not v["skipped"].get("no_slot"), f"{name} was capped"
+
+
+def test_the_capacity_cost_is_still_reported():
+    """Removing the cap must not quietly remove the fact that capacity is
+    real — every variant says what a REFERENCE_CAP-sized book would have cost
+    it, measured on its own trades."""
+    rows = [_row(f"S{i}", "blue" if i % 2 else "ceiling", i, None)
+            for i in range(20)]
+    b = L.board(store={"rows": rows, "since": 0.0})
+    assert b["reference_cap"] == L.REFERENCE_CAP
+    assert b["variants"]["all"]["would_miss_at_cap"] == 20 - L.REFERENCE_CAP
+    # ...and it must be measured on THIS variant's own trades. A rule that
+    # takes half as many needs half as much room, so computing the cost over
+    # the unfiltered book would overstate it for every filtered rule-set.
+    blue = b["variants"]["blue_only"]
+    assert blue["stats"]["open"] == 10, "the fixture stopped filtering"
+    assert blue["would_miss_at_cap"] == 10 - L.REFERENCE_CAP
+    assert blue["would_miss_at_cap"] < b["variants"]["all"]["would_miss_at_cap"]
+
+
+def test_the_page_says_there_is_no_cap_rather_than_printing_zero():
+    """"最多同時持有 0 筆" reads as "you may hold nothing"."""
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "templates", "trades.html"),
+              encoding="utf-8") as f:
+        html = f.read()
+    assert "不設</b>同時持有上限" in html and "no cap" in html
+    assert "capNote" in html, "the capacity cost is not shown anywhere"
+
+
+def test_the_baseline_does_not_still_describe_a_cap():
+    """"滿了就等" / "when the book is full, wait" described behaviour that was
+    removed. A card whose prose contradicts its own numbers is worse than one
+    with no prose."""
+    v = L.VARIANTS["all"]
+    assert "滿了就等" not in v["desc"]
+    assert "full" not in v["desc_en"].lower()
+    assert "不設同時持有上限" in v["desc"] and "no cap" in v["desc_en"]

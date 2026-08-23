@@ -43,7 +43,21 @@ TIMEFRAME = "15m"
 
 # Default capacity for a replay. Same 8 the live books use — the number a 25
 # USDT account could plausibly carry — and overridable per variant.
-MAX_CONCURRENT = int(os.getenv("TRADELOG_MAX_CONCURRENT", "8"))
+# NO CAP by default (0 disables it), changed 2026-08-23. "全部進場" that
+# declined 10 signals for want of a slot was not taking everything, which is
+# the one thing its name promises.
+#
+# The deeper reason is that a cap made the four rule-sets differ in TWO ways
+# at once — the filter AND which trades the book happened to have room for —
+# so a difference between two cards could not be attributed to the rule. What
+# is measured here is the rule's per-trade expectancy; how many you can hold
+# at once is a separate question, and it is reported below rather than baked
+# into the answer.
+MAX_CONCURRENT = int(os.getenv("TRADELOG_MAX_CONCURRENT", "0"))
+# Not a filter — a yardstick. Every variant also reports how many of its own
+# trades a book this size would have had to decline, so removing the cap does
+# not quietly remove the fact that capacity is real.
+REFERENCE_CAP = int(os.getenv("TRADELOG_REFERENCE_CAP", "8"))
 # The stop-distance band Type 3 keeps. Deliberately read from strategy4's
 # long-standing gate rather than re-derived here, so it cannot be quietly
 # retuned to whatever this log's winners happen to have.
@@ -243,9 +257,9 @@ VARIANTS = {
     "all": {
         "label": "全部進場",
         "label_en": "Take every setup",
-        "desc": "訊號來就進，滿了就等 —— 現在紀錄的做法",
-        "desc_en": "Take every signal; when the book is full, wait. "
-                   "This is what is recorded today.",
+        "desc": "每一筆訊號都進，不設同時持有上限 —— 其他版本的比較基準",
+        "desc_en": "Every signal, with no cap on how many run at once — "
+                   "the baseline the other versions are measured against.",
         "keep": lambda r: True,
     },
     "blue_only": {
@@ -442,7 +456,7 @@ def board(store: dict = None, limit: int = 500, source: str = None) -> dict:
     out = {"since": store.get("since"), "logged": len(rows),
            "source": source, "sources": sources(store),
            "open": sum(1 for r in rows if r.get("outcome") is None),
-           "max_concurrent": MAX_CONCURRENT,
+           "max_concurrent": MAX_CONCURRENT, "reference_cap": REFERENCE_CAP,
            "variants": {}}
     taken = {}
     for name, v in VARIANTS.items():
@@ -453,11 +467,18 @@ def board(store: dict = None, limit: int = 500, source: str = None) -> dict:
             by_reason[r["skipped_because"]] = by_reason.get(
                 r["skipped_because"], 0) + 1
         taken[name] = {r["key"] for r in res["taken"]}
+        # What a REFERENCE_CAP-sized book would have cost this rule-set. The
+        # replay above is uncapped, so this is context on the same trades
+        # rather than a different result.
+        capped = replay(rows, keep=v["keep"], max_concurrent=REFERENCE_CAP)
+        would_miss = sum(1 for r in capped["skipped"]
+                         if r["skipped_because"] == "no_slot")
         out["variants"][name] = {
             "label": v["label"], "label_en": v["label_en"],
             "desc": v["desc"], "desc_en": v["desc_en"],
             "stats": st,
             "skipped": by_reason,
+            "would_miss_at_cap": would_miss,
             # Newest first — the list is read, not scrolled from the start.
             # Stamped here, not re-derived in JS: the pill on the page and
             # the rule that skipped a trade must be the same reading.
