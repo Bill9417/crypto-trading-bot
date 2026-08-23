@@ -38,7 +38,12 @@ STORE_FILE = os.path.join(os.path.dirname(__file__), "trade_log.json")
 # The uncapped log is the point, so it is only pruned when it would grow
 # unreasonably — and it prunes the OLDEST settled rows, never the open ones.
 KEEP = int(os.getenv("TRADELOG_KEEP", "4000"))
-MAX_EVAL_PER_TICK = int(os.getenv("TRADELOG_EVAL_PER_TICK", "14"))
+# Sized to the OPEN BOOK, not to a habit. Uncapping the log took the book from
+# 8 open rows to 237 and this stayed at 14, so a full pass needed 17 ticks —
+# about 90 minutes — and the page showed 持倉 for trades that had closed. The
+# same shape as the threshold that outgrew a fetch literal and cost three days
+# of silent zero signals.
+MAX_EVAL_PER_TICK = int(os.getenv("TRADELOG_EVAL_PER_TICK", "60"))
 PACE_SEC = float(os.getenv("TRADELOG_PACE_SEC", "0.2"))
 TRACK_HOURS = float(os.getenv("TRADELOG_TRACK_HOURS", "48"))
 TIMEFRAME = "15m"
@@ -184,6 +189,86 @@ def _actionable(row: dict):
     return int(t * 1000) if isinstance(t, (int, float)) and t > 0 else None
 
 
+def _in_check_order(pending: list, client) -> list:
+    """Which open rows to look at first.
+
+    Round-robin by age alone cannot keep up. Uncapping the log took the open
+    book from 8 rows to 237, and the eval budget was sized for the old number
+    — so a full pass took 17 ticks, about an hour and a half, and /trades
+    showed 持倉 for trades that had stopped out long before.
+
+    One fetch_tickers (Binance has no multi-symbol endpoint; five symbols cost
+    the same as five hundred) puts the rows whose CURRENT price already sits
+    beyond a level at the front. It is a PRIORITY, not a filter: a wick can
+    cross a level and come back, so nothing is skipped — the rest keep
+    rotating oldest-first behind them.
+    """
+    by_age = sorted(pending,
+                    key=lambda r: (r.get("checked_ts") or 0, r.get("bar_ts") or 0))
+    try:
+        tk = client.call("fetch_tickers") or {}
+    except Exception:  # noqa: BLE001 — priority is an optimisation, not a gate
+        return by_age
+    if not tk:
+        return by_age
+
+    def resolved_on_price(r):
+        t = tk.get(r.get("symbol")) or {}
+        px = t.get("last") or t.get("close")
+        sl, tp = r.get("sl"), r.get("tp")
+        if not px or not sl or not tp:
+            return 0
+        px = float(px)
+        if (r.get("side") or "long") == "long":
+            return 1 if (px <= sl or px >= tp) else 0
+        return 1 if (px >= sl or px <= tp) else 0
+
+    return sorted(by_age, key=lambda r: -resolved_on_price(r))
+
+
+def _partial_window(row: dict, client, now_ts: float):
+    """Settle inside the bar that was already running when the signal fired.
+
+    `not_before_ms` drops that bar because part of it happened before the
+    trade existed — which is right, and throws away the part that happened
+    AFTER. Measured, 14% of trades resolved in exactly that window, so
+    excluding it is not conservative, it is wrong 14% of the time: the trade
+    rides on and can settle at the opposite outcome.
+
+    So the window is read at 1-MINUTE resolution instead of guessed at. One
+    extra call per row, ONCE in its life (only on the first look), covering
+    from the moment the signal was recorded to the close of that bar.
+    """
+    fired = row.get("fired_ts")
+    bar_ts = row.get("bar_ts")
+    if not fired or not bar_ts:
+        return None
+    tf_sec = 15 * 60
+    entry_bar_close = int(bar_ts) // 1000 + tf_sec
+    partial_close = entry_bar_close + tf_sec     # end of the bar in progress
+    if fired >= partial_close or now_ts < partial_close:
+        # Either nothing was in progress, or that bar has not finished yet —
+        # in which case there is nothing settled to find and the next tick
+        # will look again.
+        return None
+    try:
+        mins = client.call("fetch_ohlcv", row["symbol"], "1m",
+                           int(fired // 60 * 60) * 1000, 20)
+    except Exception:  # noqa: BLE001
+        return None
+    finally:
+        time.sleep(PACE_SEC)
+    usable = [c for c in (mins or [])
+              if int(c[0]) // 1000 >= int(fired) and int(c[0]) // 1000 < partial_close]
+    if not usable:
+        return None
+    import strategy4_outcomes as S4O
+    # bar_ts is moved to just before the window so settle() does not discard
+    # it as the signal's own bar; the rows themselves are untouched.
+    probe = {**row, "bar_ts": (int(fired) - 60) * 1000}
+    return S4O.settle(probe, usable, now_ts, track_hours=TRACK_HOURS)
+
+
 def evaluate(client=None, store: dict = None, now_ts: float = None,
              max_eval: int = None, path: str = None) -> dict:
     """Settle what has resolved, least-recently-checked first.
@@ -199,10 +284,10 @@ def evaluate(client=None, store: dict = None, now_ts: float = None,
     done = {"settled": 0, "still_open": 0, "errors": 0}
     if client is None:
         return done
-    pending = sorted(open_rows(store),
-                     key=lambda r: (r.get("checked_ts") or 0, r.get("bar_ts") or 0))
+    pending = _in_check_order(open_rows(store), client)
     need = int(TRACK_HOURS * 60 / 15) + 5
     for row in pending[:max_eval]:
+        first_look = not row.get("checked_ts")
         row["checked_ts"] = now_ts          # stamped before the call can fail
         try:
             candles = client.call("fetch_ohlcv", row["symbol"], TIMEFRAME,
@@ -214,6 +299,9 @@ def evaluate(client=None, store: dict = None, now_ts: float = None,
             time.sleep(PACE_SEC)
         closed = S4O.settle(row, candles, now_ts, track_hours=TRACK_HOURS,
                             not_before_ms=_actionable(row))
+        if not closed and first_look:
+            # The window `not_before_ms` throws away — see _partial_window().
+            closed = _partial_window(row, client, now_ts)
         if not closed:
             done["still_open"] += 1
             continue

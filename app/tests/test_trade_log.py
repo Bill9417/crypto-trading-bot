@@ -840,3 +840,171 @@ def test_actionable_reads_the_wall_clock_not_the_bar():
     assert L._actionable({"fired_ts": 1700.5, "bar_ts": 999_000}) == 1700500
     assert L._actionable({"bar_ts": 999_000}) is None
     assert L._actionable({"fired_ts": 0}) is None
+
+
+# ── settling keeps up, and settles the right window ─────────────────────────
+class _Tickers:
+    """A client whose fetch_tickers reports one symbol already past its stop."""
+    def __init__(self, past=(), ohlcv=None, fail_tickers=False):
+        self.past, self.ohlcv, self.fail = set(past), ohlcv or [], fail_tickers
+        self.asked = []
+
+    def call(self, method, *a):
+        self.asked.append((method, a[0] if a else None))
+        if method == "fetch_tickers":
+            if self.fail:
+                raise RuntimeError("rate limited")
+            return {s: {"last": 1.0 if s in self.past else 10.0}
+                    for s in ("A/USDT:USDT", "B/USDT:USDT", "C/USDT:USDT")}
+        return self.ohlcv
+
+
+def _open(key, sym, checked=0.0):
+    r = _row(key, "blue", BASE_TS, None, None, None)
+    r["symbol"] = sym
+    r["checked_ts"] = checked
+    return r
+
+
+def test_a_row_the_price_has_already_passed_is_checked_first():
+    """Round-robin by age alone could not keep up: uncapping the log took the
+    open book from 8 rows to 237 while the budget stayed at 14, so a full pass
+    took ~90 minutes and the page showed 持倉 for trades that had closed."""
+    rows = [_open("A", "A/USDT:USDT", checked=1.0),   # freshest — normally last
+            _open("B", "B/USDT:USDT", checked=0.0),
+            _open("C", "C/USDT:USDT", checked=0.5)]
+    rows[0]["sl"] = 9.0                                # price 1.0 is below it
+    order = L._in_check_order(rows, _Tickers(past=("A/USDT:USDT",)))
+    assert order[0]["key"] == "A", "the resolved row was not prioritised"
+
+
+def test_priority_is_an_ordering_not_a_filter():
+    """A wick can cross a level and come back, so a row the current price has
+    NOT passed may still have resolved. Nothing may be dropped."""
+    rows = [_open(k, f"{k}/USDT:USDT") for k in ("A", "B", "C")]
+    order = L._in_check_order(rows, _Tickers(past=("A/USDT:USDT",)))
+    assert len(order) == len(rows)
+    assert {r["key"] for r in order} == {"A", "B", "C"}
+
+
+def test_a_failed_ticker_call_falls_back_to_age_order():
+    """Priority is an optimisation. If it becomes a gate, a rate-limited tick
+    settles nothing at all."""
+    rows = [_open("A", "A/USDT:USDT", checked=9.0),
+            _open("B", "B/USDT:USDT", checked=1.0)]
+    order = L._in_check_order(rows, _Tickers(fail_tickers=True))
+    assert [r["key"] for r in order] == ["B", "A"]
+
+
+def test_the_budget_covers_the_open_book_in_a_few_ticks():
+    """A budget sized for the old capped book is how the page fell 90 minutes
+    behind reality."""
+    assert L.MAX_EVAL_PER_TICK >= 50
+
+
+def test_the_window_the_signal_was_recorded_inside_is_read_at_one_minute():
+    """`not_before_ms` drops the bar that was already running when the signal
+    fired — right, because part of it predates the trade, and wrong about the
+    part that does not. 14% of trades resolved in exactly that window, so
+    excluding it lets them ride on and settle at the opposite outcome.
+
+    Here the stop is touched INSIDE that window, after the signal existed.
+    """
+    bar_ts = 1_700_000_000_000
+    fired = bar_ts / 1000 + 900 + 170          # 170s into the next bar
+    row = {"symbol": "A/USDT:USDT", "side": "long", "entry": 100.0,
+           "sl": 99.0, "tp": 102.0, "stop_pct": 1.0,
+           "bar_ts": bar_ts, "fired_ts": fired}
+    minute = int(fired // 60 * 60)
+    mins = [[(minute + i * 60) * 1000, 100.0, 100.2,
+             98.5 if i == 3 else 99.8, 99.9, 1] for i in range(12)]
+    got = L._partial_window(row, _Tickers(ohlcv=mins), fired + 99_999)
+    assert got and got["outcome"] == "sl", got
+
+
+def test_the_partial_window_is_not_read_before_that_bar_closes():
+    """Reading it early settles on a bar still forming.
+
+    The minute candles here DO resolve it — an empty list would make this pass
+    whether or not the guard exists.
+    """
+    bar_ts = 1_700_000_000_000
+    fired = bar_ts / 1000 + 900 + 170
+    row = {"symbol": "A/USDT:USDT", "side": "long", "entry": 100.0,
+           "sl": 99.0, "tp": 102.0, "stop_pct": 1.0,
+           "bar_ts": bar_ts, "fired_ts": fired}
+    minute = int(fired // 60 * 60)
+    mins = [[(minute + i * 60) * 1000, 100.0, 100.2,
+             98.5 if i == 2 else 99.8, 99.9, 1] for i in range(6)]
+    early = L._partial_window(row, _Tickers(ohlcv=mins), fired + 60)
+    assert early is None, "settled on a bar that had not closed"
+    # ...and the same data DOES settle once that bar is behind us
+    late = L._partial_window(row, _Tickers(ohlcv=mins), fired + 99_999)
+    assert late and late["outcome"] == "sl"
+
+
+def test_the_partial_window_never_reaches_back_before_the_signal():
+    """The whole reason the bar was excluded. A minute before fired_ts must
+    not be able to fill the trade."""
+    bar_ts = 1_700_000_000_000
+    fired = bar_ts / 1000 + 900 + 170
+    row = {"symbol": "A/USDT:USDT", "side": "long", "entry": 100.0,
+           "sl": 99.0, "tp": 102.0, "bar_ts": bar_ts, "fired_ts": fired}
+    minute = int(fired // 60 * 60)
+    # the dive happens BEFORE the signal was recorded
+    mins = [[(minute - 300 + i * 60) * 1000, 100.0, 100.2,
+             98.0 if i == 0 else 99.8, 99.9, 1] for i in range(4)]
+    assert L._partial_window(row, _Tickers(ohlcv=mins), fired + 99_999) is None
+
+
+class _TwoTimeframes:
+    """15m candles that never resolve; 1m candles that do — so only a settle
+    path which actually consults the partial window can close this row."""
+    def __init__(self, fired):
+        minute = int(fired // 60 * 60)
+        self.m15 = [[1_700_000_000_000 + i * 900_000, 100.0, 100.2, 99.8,
+                     100.0, 1] for i in range(6)]
+        self.m1 = [[(minute + i * 60) * 1000, 100.0, 100.2,
+                    98.5 if i == 3 else 99.9, 99.9, 1] for i in range(12)]
+        self.saw = []
+
+    def call(self, method, *a):
+        if method == "fetch_tickers":
+            return {}
+        self.saw.append(a[1])
+        return self.m1 if a[1] == "1m" else self.m15
+
+
+def test_evaluate_actually_consults_the_partial_window():
+    """The unit test above can pass while nothing calls it. This settles a row
+    end to end through evaluate(), where the ONLY resolving data is in the
+    minute candles."""
+    bar_ts = 1_700_000_000_000
+    fired = bar_ts / 1000 + 900 + 170
+    row = {"key": "K", "source": "zone", "symbol": "A/USDT:USDT", "base": "A",
+           "side": "long", "entry": 100.0, "sl": 99.0, "tp": 102.0,
+           "stop_pct": 1.0, "blue_sky": True, "room_pct": None,
+           "bar_ts": bar_ts, "fired_ts": fired, "outcome": None,
+           "exit_price": None, "exit_ts": None, "r": None, "r_gross": None,
+           "cost_r": None}
+    store = {"rows": [row], "since": fired}
+    c = _TwoTimeframes(fired)
+    done = L.evaluate(c, store, now_ts=fired + 99_999)
+    assert "1m" in c.saw, "the partial window was never fetched"
+    assert done["settled"] == 1, done
+    assert store["rows"][0]["outcome"] == "sl"
+
+
+def test_the_partial_window_is_read_once_not_every_tick():
+    """One extra call per row for its whole life. Re-reading it on every tick
+    would double the settle cost of a book that is already behind."""
+    bar_ts = 1_700_000_000_000
+    fired = bar_ts / 1000 + 900 + 170
+    row = {"key": "K", "source": "zone", "symbol": "A/USDT:USDT", "base": "A",
+           "side": "long", "entry": 100.0, "sl": 99.0, "tp": 102.0,
+           "stop_pct": 1.0, "bar_ts": bar_ts, "fired_ts": fired,
+           "outcome": None, "checked_ts": fired + 10, "r": None}
+    store = {"rows": [row], "since": fired}
+    c = _TwoTimeframes(fired)
+    L.evaluate(c, store, now_ts=fired + 99_999)
+    assert "1m" not in c.saw, "a row already looked at re-read the window"
