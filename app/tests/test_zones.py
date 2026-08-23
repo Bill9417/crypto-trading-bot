@@ -622,3 +622,36 @@ def test_collect_returns_the_same_signals_as_reading_bar_by_bar():
                    for i in range(1, len(bars))) if evs]
     assert one_pass == bar_by_bar
     assert one_pass, "guard: the fixture must produce something to compare"
+
+
+def test_the_scanner_only_reads_keys_consider_actually_returns():
+    """The scanner's zone block is wrapped in `except Exception`, so a key
+    that stopped being returned would not raise — it would print one error
+    line and SWALLOW EVERY ZONE SIGNAL, which looks exactly like a quiet
+    market. That is the shape that cost three days of silence when a
+    threshold in one module outgrew a fetch literal in another.
+
+    Checked against a real payload rather than a hand-written list, so
+    renaming a field in consider() fails here instead of at 3am.
+    """
+    import re
+
+    here = os.path.dirname(os.path.abspath(zones.__file__))
+    with open(os.path.join(here, "strategy2_scanner.py"), encoding="utf-8") as f:
+        src = f.read()
+    # Sliced to the block's OWN error line, not the first `except Exception`
+    # after it — there is a NESTED try around the trade_log call, and stopping
+    # at that one cut the slice before the log line the test is about.
+    start = src.index("_zs = zones.consider(")
+    block = src[start:src.index('f"[zone] {sym} error', start)]
+    used = set(re.findall(r"""_zs\[['"]([A-Za-z_0-9]+)['"]\]""", block))
+    used |= set(re.findall(r"""_zs\.get\(['"]([A-Za-z_0-9]+)['"]""", block))
+    assert used, "the scanner block regex matched nothing"
+
+    bars = _held()
+    fires = _fires(bars)
+    assert fires, "the fixture stopped firing, so there is no payload to check"
+    payload = zones.consider("Q/USDT:USDT", bars[:fires[0][0] + 2], {}, 1.0)
+    assert payload, "consider() declined its own fixture"
+    missing = sorted(k for k in used if k not in payload)
+    assert not missing, f"the scanner reads keys consider() does not return: {missing}"
