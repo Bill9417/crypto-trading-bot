@@ -216,6 +216,22 @@ def _env_bool(name: str, default: bool) -> bool:
 LINE_LIFECYCLE_NOTICE = _env_bool("LINE_LIFECYCLE_NOTICE", False)
 
 LIVE_TRADING = _env_bool("LIVE_TRADING", False)   # master switch — False = dry-run
+# ── and a SECOND switch for Binance specifically ─────────────────────────────
+# Added 2026-08-23. Every engine on this stack has its own arm flag —
+# STRATEGY2_LIVE, STRATEGY3_LIVE, S4_EXEC, S1_BYBIT_MIRROR, ZONE_BYBIT_LIVE —
+# except the Binance executor, which was gated by LIVE_TRADING ALONE.
+#
+# That asymmetry is a trap. Arming a strategy on BYBIT requires LIVE_TRADING,
+# because strategy3_exec.open_flip is dry without it — and flipping it also
+# armed real Binance orders from the S1 bot, on a different exchange, for a
+# strategy whose walk-forward is NEGATIVE (-0.097R/trade, 2 of 6 folds
+# profitable). The running bot recorded exec="binance", so the halt that was
+# supposed to cover this was not in effect.
+#
+# LIVE_TRADING now means "real orders are PERMITTED". Which venue and which
+# engine still needs saying, here as everywhere else. Default False keeps the
+# behaviour that was actually running.
+BINANCE_LIVE = _env_bool("BINANCE_LIVE", False)
 USE_TESTNET = _env_bool("USE_TESTNET", True)       # route to Binance testnet when live
 BINANCE_API_KEY = os.getenv("BINANCE_API_KEY", "")
 BINANCE_API_SECRET = os.getenv("BINANCE_API_SECRET", "")

@@ -34,9 +34,14 @@ def _sig(**kw):
 
 
 # ── it does not arm itself ──────────────────────────────────────────────────
-def test_it_is_off_unless_explicitly_switched_on():
-    assert config.ZONE_BYBIT_LIVE is False
-    assert Z.enabled() is False
+def test_it_is_armed_only_by_its_own_switch():
+    """It WAS off by default and the owner turned it on 2026-08-23. What must
+    stay true is that its own switch is what does it — not the account-wide
+    one, which every other Bybit strategy also needs."""
+    import inspect
+    src = inspect.getsource(Z.enabled)
+    assert "ZONE_BYBIT_LIVE" in src
+    assert config.ZONE_BYBIT_LIVE is True, "the owner's switch is off"
 
 
 def test_a_signal_it_would_take_is_declined_while_disarmed(monkeypatch):

@@ -26,6 +26,7 @@ import ccxt
 
 from config import (
     LIVE_TRADING,
+    BINANCE_LIVE,
     USE_TESTNET,
     BINANCE_API_KEY,
     BINANCE_API_SECRET,
@@ -92,9 +93,15 @@ def _keys_present() -> bool:
 
 
 def is_live() -> bool:
-    """True only when live trading is switched on, keys exist, and no safety
-    halt is active."""
-    return bool(LIVE_TRADING) and _keys_present() and not _safety_halt
+    """True only when live trading is switched on FOR BINANCE, keys exist, and
+    no safety halt is active.
+
+    BINANCE_LIVE is the second switch, and it is not redundant: LIVE_TRADING
+    has to be true for any Bybit strategy to leave dry-run, and while this
+    module read that alone, arming Bybit armed Binance too.
+    """
+    return (bool(LIVE_TRADING) and bool(BINANCE_LIVE)
+            and _keys_present() and not _safety_halt)
 
 
 def halt_live_trading(reason: str) -> None:

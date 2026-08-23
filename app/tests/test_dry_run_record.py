@@ -128,13 +128,22 @@ def test_a_wrapper_does_not_write_into_the_book_it_borrows(tmp_path,
     assert len(VO.load()["open"]) == 0, "the wrapper wrote into the wrong book"
 
 
-# ── nothing is armed ─────────────────────────────────────────────────────────
+# ── exactly one thing is armed ───────────────────────────────────────────────
+# 2026-08-23: the owner armed 供需區 "跳過上方有壓" on the real Bybit account at
+# 200 USDT and asked that everything else stay dry.
+#
+# LIVE_TRADING is now "real orders are PERMITTED" rather than "S1 trades
+# Binance" — a Bybit strategy cannot leave dry-run without it, and while the
+# Binance executor read it alone, arming Bybit armed Binance too. BINANCE_LIVE
+# is the switch that used to be missing, and it is the one that keeps S1 dry.
 LIVE_SWITCHES = {
-    "LIVE_TRADING": "false",        # S1 — Binance orders
+    "LIVE_TRADING": "true",         # orders permitted — venue gated below
+    "BINANCE_LIVE": "false",        # S1 / S2 -> Binance orders
     "STRATEGY2_LIVE": "false",      # S2 as the live engine
     "STRATEGY3_LIVE": "false",      # S3 — Bybit flag-flip
     "S4_EXEC": "off",               # S4 — Bybit perp orders
     "S1_BYBIT_MIRROR": "false",     # the S1 -> Bybit mirror
+    "ZONE_BYBIT_LIVE": "true",      # ← the one that IS armed, on purpose
 }
 
 

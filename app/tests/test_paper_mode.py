@@ -1,13 +1,18 @@
-"""💸 Paper mode — strategies run, nothing spends.
+"""💸 Paper mode — and the ONE exception to it.
 
 2026-08-20: the owner moved the balance to a different Bybit account and asked
-for the engines to keep running so results still accumulate. The Bybit account
-this bot holds keys for was verified empty (0.086 USDT, zero open positions),
-so nothing was stranded.
+for the engines to keep running so results still accumulate.
 
-The point of this file is that ONE flag is not enough. s1_bybit_mirror.enabled()
-checks its own switch and the API keys and never consults LIVE_TRADING, so the
-master switch alone would have left the S1 mirror armed against a live account.
+2026-08-23: the owner armed exactly one of them — 供需區 "跳過上方有壓" on the
+real Bybit account at 200 USDT — and asked that everything else stay dry. So
+this file no longer asserts that nothing is armed. It asserts WHICH ONE is,
+which is the stronger claim: any OTHER path coming live now fails here.
+
+The point survives intact, and it is why the list is exhaustive rather than a
+spot check: ONE flag is not enough. s1_bybit_mirror.enabled() consults its own
+switch and the API keys and never LIVE_TRADING. The Binance executor read
+LIVE_TRADING ALONE until BINANCE_LIVE was added — and since a Bybit strategy
+cannot leave dry-run without LIVE_TRADING, arming Bybit armed Binance.
 """
 import os
 import re
@@ -23,30 +28,91 @@ def _env(key):
     return (m.group(1).strip() if m else None)
 
 
-def test_every_order_path_is_disarmed():
+def _armed() -> dict:
     import copy_engine
     import executor
     import s1_bybit_mirror
+    import strategy3_exec
     import strategy4_exec
-    armed = {
-        "LIVE_TRADING (master)": bool(config.LIVE_TRADING),
+    import zone_bybit_exec
+    return {
         "S1 / Binance": bool(executor.is_live()),
-        "S1 mirror / Bybit": bool(s1_bybit_mirror.enabled()),
+        "S1 mirror / Bybit": bool(s1_bybit_mirror.enabled()
+                                  and strategy3_exec.is_live()),
         "S4 / Bybit": bool(strategy4_exec.enabled()),
-        "S3 / Bybit": bool(config.STRATEGY3_LIVE),
+        "S3 / Bybit": bool(config.STRATEGY3_LIVE and strategy3_exec.is_live()),
         "S2": bool(config.STRATEGY2_LIVE),
         "copy followers": bool(copy_engine.live()),
+        "供需區 / Bybit": bool(zone_bybit_exec.enabled()
+                                and strategy3_exec.is_live()),
     }
-    on = [k for k, v in armed.items() if v]
-    assert not on, f"live order paths still armed: {on}"
 
-    # Also at the .env level. strategy4_exec.enabled() needs BOTH its own
-    # switch and the master one, so with LIVE_TRADING off it reports disarmed
-    # even if S4_EXEC were flipped back — true, and not what we want to rely
-    # on: two switches off is the state, one switch off is an accident away.
-    for key in ("LIVE_TRADING", "STRATEGY3_LIVE", "S1_BYBIT_MIRROR"):
-        assert _env(key) in ("false", "0", "no", "off"), f"{key} is {_env(key)}"
-    assert _env("S4_EXEC") not in ("bybit",), "S4_EXEC still names a venue"
+
+ARMED_ON_PURPOSE = {"供需區 / Bybit"}
+
+
+def test_only_the_strategy_that_was_armed_on_purpose_is_armed():
+    on = {k for k, v in _armed().items() if v}
+    assert on == ARMED_ON_PURPOSE, (
+        f"armed: {sorted(on)} — expected exactly {sorted(ARMED_ON_PURPOSE)}")
+
+
+def test_arming_bybit_does_not_arm_binance():
+    """The trap this file exists for. LIVE_TRADING has to be true for ANY
+    Bybit strategy to leave dry-run, and the Binance executor read that switch
+    alone — so the running bot, which recorded exec="binance", would have
+    started placing real Binance orders for a strategy whose walk-forward is
+    negative."""
+    import executor
+    assert config.LIVE_TRADING is True, "the premise of this test is gone"
+    assert config.BINANCE_LIVE is False
+    assert executor.is_live() is False, "Binance is armed"
+
+
+def test_the_binance_gate_is_a_second_switch_not_a_rename(monkeypatch):
+    """If BINANCE_LIVE simply REPLACED LIVE_TRADING, the two would still be
+    welded together — just in the other direction.
+
+    Checked by flipping the switches, not by reading the source: a source
+    check passed against a version that had dropped LIVE_TRADING entirely,
+    because the name survived in the docstring.
+    """
+    import executor
+    monkeypatch.setattr(executor, "_keys_present", lambda: True)
+    monkeypatch.setattr(executor, "_safety_halt", None, raising=False)
+    cases = {(True, True): True, (True, False): False,
+             (False, True): False, (False, False): False}
+    for (master, binance), want in cases.items():
+        monkeypatch.setattr(executor, "LIVE_TRADING", master)
+        monkeypatch.setattr(executor, "BINANCE_LIVE", binance)
+        got = executor.is_live()
+        assert got is want, (
+            f"LIVE_TRADING={master} BINANCE_LIVE={binance} → {got}, want {want}")
+
+
+def test_the_binance_switch_defaults_off():
+    """A fresh deploy with no BINANCE_LIVE in its .env must not trade Binance.
+    The default is a literal, so this reads the literal."""
+    import inspect
+
+    import config
+    src = inspect.getsource(config)
+    assert '_env_bool("BINANCE_LIVE", False)' in src
+
+
+def test_the_env_says_what_the_code_says():
+    """A flag set in .env that config does not read is the failure mode that
+    made the owner's own edit inert: LIVE_TRADING was defined TWICE and the
+    first one won, so setting it at the end of the file changed nothing."""
+    for key, want in (("LIVE_TRADING", "true"), ("BINANCE_LIVE", "false"),
+                      ("ZONE_BYBIT_LIVE", "true")):
+        assert _env(key) == want, f"{key} in .env is {_env(key)!r}"
+    with open(ENV, encoding="utf-8") as f:
+        body = f.read()
+    for key in ("LIVE_TRADING", "BINANCE_LIVE", "ZONE_BYBIT_LIVE"):
+        n = len(re.findall(rf"^{key}=", body, re.M))
+        assert n == 1, f"{key} is defined {n} times — the first one wins"
+
 
 
 def test_the_mirror_is_disarmed_by_its_own_flag_not_the_master():
