@@ -510,3 +510,57 @@ def test_a_measured_reading_still_lands_in_its_bucket():
                            "stop_pct": 10.0, "rr": 2.0}}, store, now_ts=float(i))
     segs = sorted(r["segment"] for r in store["open"].values())
     assert segs == ["blue", "ceiling"]
+
+
+# ── both sides ──────────────────────────────────────────────────────────────
+def _plan(side):
+    """A valid bracket for `side`: the stop is always the losing direction."""
+    return ({"entry": 10.0, "sl": 9.0, "tp": 12.0, "stop_pct": 10.0, "rr": 2.0}
+            if side == "long" else
+            {"entry": 10.0, "sl": 11.0, "tp": 8.0, "stop_pct": 10.0, "rr": 2.0})
+
+
+def test_a_short_is_recorded_rather_than_silently_refused():
+    """`sl < entry < tp` is long geometry. It dropped every short on the
+    floor — which mattered the day zones.py became a mirror of the owner's
+    indicator and started producing them (203 of 493 in the replay). A book
+    that declines 40% of its own signals without saying so looks exactly like
+    a detector that never made them.
+    """
+    store = {"open": {}, "closed": [], "recent": []}
+    sig = {"symbol": "A/USDT:USDT", "base": "A", "ts": 1, "side": "short",
+           "plan": _plan("short")}
+    assert F.record(sig, store, now_ts=1.0) is not False
+    row = list(store["open"].values())[0]
+    assert row["side"] == "short"
+    assert row["tp"] < row["entry"] < row["sl"]
+
+
+def test_a_long_still_has_to_be_shaped_like_a_long():
+    """Guards the guard: accepting both shapes must not accept EITHER shape
+    for either side. A "long" whose target sits below entry is a bug upstream,
+    and recording it would settle it against the wrong extreme of every bar."""
+    store = {"open": {}, "closed": [], "recent": []}
+    bad = {"symbol": "B/USDT:USDT", "base": "B", "ts": 2, "side": "long",
+           "plan": _plan("short")}          # short bracket, long label
+    assert F.record(bad, store, now_ts=1.0) is False
+    assert store["open"] == {}
+
+
+def test_a_refused_plan_is_counted_not_dropped():
+    store = {"open": {}, "closed": [], "recent": []}
+    F.record({"symbol": "C/USDT:USDT", "base": "C", "ts": 3, "side": "long",
+              "plan": {"entry": 10.0, "sl": 11.0, "tp": 12.0}}, store,
+             now_ts=1.0)
+    assert store.get("skipped_bad_plan") == 1
+
+
+def test_the_side_travels_from_the_signal_to_the_row():
+    """It was the literal "long". Every short would have been settled against
+    a long's formulae — `low <= sl` fires on the first candle of every short,
+    so the book would have read 100% stopped out."""
+    store = {"open": {}, "closed": [], "recent": []}
+    for i, side in ((1, "long"), (2, "short")):
+        F.record({"symbol": f"{i}/USDT:USDT", "base": str(i), "ts": i,
+                  "side": side, "plan": _plan(side)}, store, now_ts=float(i))
+    assert sorted(r["side"] for r in store["open"].values()) == ["long", "short"]

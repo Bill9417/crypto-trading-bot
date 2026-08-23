@@ -83,7 +83,20 @@ def record(sig: dict, store: dict = None, now_ts: float = None,
     now_ts = now_ts if now_ts is not None else time.time()
     pl = sig.get("plan") or {}
     entry, sl, tp = pl.get("entry"), pl.get("sl"), pl.get("tp")
-    if not entry or not sl or not tp or not (sl < entry < tp):
+    # BOTH SIDES. `sl < entry < tp` is long geometry, and it silently refused
+    # every short — which mattered the day zones.py became a mirror of the
+    # indicator and started producing them (203 of 493 in the replay). A book
+    # that declines 40% of its own signals without saying so looks exactly
+    # like a detector that never made them.
+    #
+    # strategy4_outcomes.settle has scored both sides all along, and the tally
+    # has had side:long / side:short buckets all along. Only this guard was
+    # long-only.
+    side = pl.get("side") or sig.get("side") or "long"
+    shape = (sl < entry < tp) if side == "long" else (tp < entry < sl)
+    if not entry or not sl or not tp or not shape:
+        # Counted, for the same reason the no-slot case is counted.
+        store["skipped_bad_plan"] = int(store.get("skipped_bad_plan") or 0) + 1
         return False
     k = key_of(sig)
     if k in store["open"] or any(c.get("key") == k for c in store["closed"]):
@@ -95,7 +108,7 @@ def record(sig: dict, store: dict = None, now_ts: float = None,
         return False
     row = {
         "key": k, "symbol": sig.get("symbol"), "base": sig.get("base"),
-        "entry": entry, "sl": sl, "tp": tp, "side": "long",
+        "entry": entry, "sl": sl, "tp": tp, "side": side,
         # The split the backtest cared about, carried into the live record.
         #
         # Three states, not two — same argument as full_setup twenty lines
