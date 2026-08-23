@@ -147,3 +147,22 @@ def test_the_execution_path_declines_instead_of_ordering():
                         "plan": {"entry": 100.0, "sl": 98.0, "tp": 104.0}})
     assert out.get("ok") is not True and out.get("skipped") is True
     assert out.get("reason") == "disabled"
+
+
+def test_the_startup_line_cannot_say_live_while_orders_are_gated(monkeypatch):
+    """It printed "Execution: LIVE on LIVE MAINNET" at a restart where
+    is_live() was False, because the line read LIVE_TRADING while the gate had
+    moved to BINANCE_LIVE. The operator's only view of the state said the
+    opposite of the truth — and this is the state a person acts on."""
+    import executor
+    monkeypatch.setattr(executor, "_keys_present", lambda: True)
+    monkeypatch.setattr(executor, "_safety_halt", None, raising=False)
+    for master in (True, False):
+        for binance in (True, False):
+            monkeypatch.setattr(executor, "LIVE_TRADING", master)
+            monkeypatch.setattr(executor, "BINANCE_LIVE", binance)
+            says_live = "LIVE on" in executor.status_line()
+            assert says_live is executor.is_live(), (
+                f"LIVE_TRADING={master} BINANCE_LIVE={binance}: line says "
+                f"{'LIVE' if says_live else 'DRY'}, gate says "
+                f"{'LIVE' if executor.is_live() else 'DRY'}")

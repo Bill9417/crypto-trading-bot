@@ -205,6 +205,15 @@ def status_line() -> str:
     model = "resting limit+bracket at queue time" if USE_RESTING_ORDERS else "market-on-touch"
     if not LIVE_TRADING:
         return f"Execution: DRY-RUN (LIVE_TRADING=false) — no orders will be sent. Model: {model}."
+    # BINANCE_LIVE, checked here as well as in is_live(). This line printed
+    # "LIVE on LIVE MAINNET" at a restart where orders were gated OFF, because
+    # it read LIVE_TRADING while the gate had moved. An operator reading the
+    # startup log had every reason to believe Binance was armed — and the
+    # whole point of BINANCE_LIVE is that arming Bybit no longer arms this.
+    if not BINANCE_LIVE:
+        return (f"Execution: DRY-RUN (BINANCE_LIVE=false — Bybit strategies "
+                f"may be live; Binance is not) — no orders will be sent. "
+                f"Model: {model}.")
     if not _keys_present():
         return f"Execution: DRY-RUN (LIVE_TRADING=true but API keys missing) — no orders will be sent. Model: {model}."
     if _safety_halt:
