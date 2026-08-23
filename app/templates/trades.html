@@ -61,6 +61,14 @@
                    letter-spacing: -.02em; }
         .tl-vrow { font-size: .7rem; color: var(--wolf-muted); margin-top: 4px;
                    line-height: 1.7; }
+        /* The caveats are not a footnote. A card that shows +1.633R and
+           100% in the biggest type on the page, with the reason it means
+           nothing in grey underneath, has still told the reader to trade
+           it. */
+        .tl-warn { font-size: .67rem; line-height: 1.6; margin-top: 6px;
+                   padding: 6px 9px; border-radius: 8px;
+                   color: #fcd34d; background: rgba(251,191,36,.09);
+                   border: 1px solid rgba(251,191,36,.22); }
 
         .tl-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px;
                    align-items: center; }
@@ -193,6 +201,36 @@
         n+' settled · target '+w+' / stop '+l+' · win rate '+wr+'%'+
           (ci ? '\u3000CI ['+ci[0]+', '+ci[1]+']' : '')); },
       nothing: function(){ return t('還沒有結算完成的交易', 'no settled trades yet'); },
+      // n is not the number of INDEPENDENT observations. Ten longs taken
+      // inside one rising hour are about ONE observation of "the market went
+      // up" — and that is literally what this book showed: 10 wins, 0 losses,
+      // 7 of them in the single hour BTC rose 0.61%.
+      sample: function(st){
+        var parts = [];
+        if (st.distinct_hours)
+          parts.push(t(st.n+' 筆來自 '+st.distinct_hours+' 個小時（跨 '+
+                         st.span_hours+' 小時）',
+                       st.n+' trades from '+st.distinct_hours+' distinct hours'+
+                         ' (spanning '+st.span_hours+'h)'));
+        if (st.distinct_symbols)
+          parts.push(t(st.distinct_symbols+' 個幣',
+                       st.distinct_symbols+' coins'));
+        if (st.busiest_hour && st.n && st.busiest_hour / st.n >= 0.3)
+          parts.push(t('最多的一小時就佔 '+st.busiest_hour+' 筆',
+                       'the busiest single hour holds '+st.busiest_hour));
+        return parts.join(' · ');
+      },
+      // Rule of three: no losses in n still allows a real loss rate near 3/n.
+      noLoss: function(st){ return t(
+        '⚠️ 還沒遇到過虧損 —— 這不代表不會輸，'+st.n+' 連勝仍可能來自一個'+
+          '真實虧損率高達 '+st.max_loss_rate+'% 的策略，所以這裡沒有信賴區間',
+        '⚠️ No loss seen yet — which is not the same as not losing. '+st.n+
+          ' straight wins is still consistent with a true loss rate as high '+
+          'as '+st.max_loss_rate+'%, so no interval is shown'); },
+      oneSession: function(h){ return t(
+        '⚠️ 全部來自同一段行情（'+h+' 小時內）—— 這是一段走勢，不是成績單',
+        '⚠️ All of it is one stretch of market ('+h+'h) — that is a move, '+
+          'not a track record'); },
       openRow: function(o, f, ns){ return t(
         '未結算 '+o+' 筆'+(f?'\u3000· 規則跳過 '+f+' 筆':'')+
           (ns?'\u3000· 沒空位 '+ns+' 筆':''),
@@ -329,6 +367,15 @@
           '<div class="tl-vrow">'+
             T.openRow(st.open||0, skip.filter||0, skip.no_slot||0)+
           '</div>'+
+          // Always shown, not only when it looks bad. A reader who is told
+          // the span every time learns to ask for it; one who is told only
+          // sometimes reads its absence as a clean bill of health.
+          (st.n ? '<div class="tl-vrow" style="opacity:.62">'+
+             esc(T.sample(st))+'</div>' : '')+
+          (st.max_loss_rate!=null ? '<div class="tl-warn">'+
+             esc(T.noLoss(st))+'</div>' : '')+
+          (st.n>1 && st.span_hours<48 ? '<div class="tl-warn">'+
+             esc(T.oneSession(st.span_hours))+'</div>' : '')+
           (v.would_miss_at_cap ? '<div class="tl-vrow" style="opacity:.62">'+
             esc(T.capNote(v.would_miss_at_cap, (DATA&&DATA.reference_cap)||8))+
             '</div>' : '')+

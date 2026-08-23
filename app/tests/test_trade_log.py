@@ -698,3 +698,77 @@ def test_the_active_source_is_explained():
     assert ".tl-srcdesc {" in html, "the description has no styling"
     assert "四個條件同時成立" in html      # what makes flip rare
     assert "反彈" in html and "突破" in html
+
+
+# ── n is not the number of independent observations ─────────────────────────
+def _clustered(n, hours, r=1.7):
+    """n winning trades packed into `hours` distinct clock-hours."""
+    out = []
+    for i in range(n):
+        row = _row(f"C{i}", "blue", BASE_TS + (i % hours) * 3600 + i, 
+                   BASE_TS + (i % hours) * 3600 + i + 600, r, "tp")
+        row["base"] = f"C{i}"
+        out.append(row)
+    return out
+
+
+def test_a_sample_with_no_losses_gets_no_confidence_interval():
+    """A normal interval over ten wins that all pay about 2R collapses to the
+    spread of the PAYOUT — [1.55, 1.72] printed beside "100% win rate", where
+    it reads as confidence about the strategy. It is the opposite: nothing has
+    been learned about losing yet."""
+    st = L.stats(_clustered(10, 3))
+    assert st["n"] == 10 and st["losses"] == 0
+    assert st["exp"] > 1.6
+    assert st["ci"] is None, "an interval was printed for a sample with no losses"
+
+
+def test_the_rule_of_three_bounds_what_has_not_been_seen():
+    """Zero losses in 10 still allows a true loss rate near 30%."""
+    assert L.stats(_clustered(10, 3))["max_loss_rate"] == 30.0
+    assert L.stats(_clustered(4, 2))["max_loss_rate"] == 75.0
+    # ...and a sample WITH a loss does not carry the bound
+    mixed = _clustered(9, 3) + [_row("L", "blue", BASE_TS, BASE_TS + 60,
+                                     -1.0, "sl")]
+    st = L.stats(mixed)
+    assert st["max_loss_rate"] is None and st["ci"] is not None
+
+
+def test_the_interval_returns_once_both_outcomes_are_present():
+    """Guards the guard: suppressing it always would be its own dishonesty."""
+    mixed = _clustered(6, 3) + [_row(f"L{i}", "blue", BASE_TS + i,
+                                     BASE_TS + i + 60, -1.0, "sl")
+                                for i in range(4)]
+    st = L.stats(mixed)
+    assert st["ci"] and st["ci"][0] < st["exp"] < st["ci"][1]
+
+
+def test_how_concentrated_the_sample_is_gets_measured():
+    """Ten longs inside one rising hour are about ONE observation of "the
+    market went up", not ten. The live book was exactly that: 7 of 10 wins in
+    the single hour BTC rose 0.61%."""
+    st = L.stats(_clustered(10, 3))
+    assert st["distinct_hours"] == 3
+    assert st["busiest_hour"] >= 4 and st["busiest_hour"] < 10
+    assert 0 < st["span_hours"] < 3
+    assert st["distinct_symbols"] == 10
+
+
+def test_the_card_states_the_span_every_time_not_only_when_it_looks_bad():
+    """A reader told the span every time learns to ask for it; one told only
+    sometimes reads its absence as a clean bill of health."""
+    html = _page()
+    js = html[html.index("<script>"):]
+    assert "T.sample(st)" in js
+    assert "st.n ?" in js, "the sample line is conditional on more than having trades"
+    assert "T.noLoss(st)" in js and "T.oneSession(" in js
+
+
+def test_the_caveats_are_not_styled_as_a_footnote():
+    """A card showing +1.633R and 100% in the biggest type on the page, with
+    the reason it means nothing in grey underneath, has still told the reader
+    to trade it."""
+    html = _page()
+    assert ".tl-warn {" in html
+    warn = html[html.index(".tl-warn {"):html.index("}", html.index(".tl-warn {"))]
+    assert "background" in warn and "border" in warn

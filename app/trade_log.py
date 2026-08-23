@@ -366,7 +366,9 @@ def stats(taken: list) -> dict:
             and isinstance(r.get("r"), (int, float))]
     n = len(done)
     out = {"n": n, "open": len(taken) - n, "wins": 0, "losses": 0,
-           "exp": None, "net": None, "wr": None, "ci": None, "gross_exp": None}
+           "exp": None, "net": None, "wr": None, "ci": None, "gross_exp": None,
+           "distinct_hours": 0, "span_hours": 0.0, "busiest_hour": 0,
+           "distinct_symbols": 0, "max_loss_rate": None, "max_win_rate": None}
     if not n:
         return out
     rs = [float(r["r"]) for r in done]
@@ -378,11 +380,41 @@ def stats(taken: list) -> dict:
     gross = [float(r["r_gross"]) for r in done
              if isinstance(r.get("r_gross"), (int, float))]
     out["gross_exp"] = round(sum(gross) / len(gross), 4) if gross else None
-    if n > 1:
+    # ── how concentrated is this sample? ────────────────────────────────
+    # n is not the number of INDEPENDENT observations. Ten longs taken inside
+    # one rising hour are approximately one observation of "the market went
+    # up", and this book showed exactly that: 10 wins / 0 losses, of which 7
+    # fired in a single hour — the one hour BTC rose 0.61%.
+    ts = [r["fired_ts"] for r in done if r.get("fired_ts")]
+    if ts:
+        buckets = {}
+        for t in ts:
+            k = int(t // 3600)
+            buckets[k] = buckets.get(k, 0) + 1
+        out["distinct_hours"] = len(buckets)
+        out["span_hours"] = round((max(ts) - min(ts)) / 3600.0, 1)
+        out["busiest_hour"] = max(buckets.values())
+    out["distinct_symbols"] = len({r.get("base") or r.get("symbol")
+                                   for r in done})
+
+    # ── the interval ────────────────────────────────────────────────────
+    # A normal interval over the R values needs the sample to contain BOTH
+    # outcomes. Over ten wins that all pay about 2R it collapses to something
+    # like [1.55, 1.72] — the spread of the PAYOUT, printed next to "100% win
+    # rate" where it reads as confidence about the strategy. It is the
+    # opposite: nothing has been learned about losing yet.
+    if n > 1 and out["wins"] and out["losses"]:
         mean = out["exp"]
         var = sum((x - mean) ** 2 for x in rs) / (n - 1)
         se = (var ** 0.5) / (n ** 0.5)
         out["ci"] = [round(mean - 1.96 * se, 4), round(mean + 1.96 * se, 4)]
+    # Rule of three: zero losses in n trials still allows a true loss rate up
+    # to about 3/n at 95%. Ten straight wins is consistent with losing a
+    # quarter of the time.
+    if n and not out["losses"]:
+        out["max_loss_rate"] = round(min(1.0, 3.0 / n) * 100, 1)
+    if n and not out["wins"]:
+        out["max_win_rate"] = round(min(1.0, 3.0 / n) * 100, 1)
     return out
 
 
