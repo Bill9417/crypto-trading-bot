@@ -62,7 +62,10 @@
         .tl-vrow { font-size: .7rem; color: var(--wolf-muted); margin-top: 4px;
                    line-height: 1.7; }
 
-        .tl-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+        .tl-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px;
+                   align-items: center; }
+        .tl-srcdesc { flex: 1 1 100%; font-size: .68rem; color: var(--wolf-muted);
+                      line-height: 1.6; margin-top: 2px; }
         .tl-tab { font-family: inherit; font-size: .74rem; font-weight: 700;
                   padding: 9px 14px; border-radius: 10px; cursor: pointer;
                   min-height: 40px; color: var(--wolf-muted);
@@ -259,7 +262,41 @@
         '這個功能還沒生效 —— 網站程式要重啟才會有（/restart）',
         'Not live yet — the web app needs a restart (/restart)'); },
       failed: function(why){ return t('載入失敗：'+why, 'Could not load: '+why); },
-      unknownErr: function(){ return t('未知', 'unknown'); }
+      unknownErr: function(){ return t('未知', 'unknown'); },
+
+      // The tabs used to print the raw internal key — "flip", "zone" — which
+      // is the name the CODE uses and not the name shown anywhere else on the
+      // site. A reader had to ask what they meant.
+      //
+      // Unknown sources fall back to the key rather than to a guess: a
+      // detector added later should look unfamiliar, not mislabelled.
+      srcName: function(k){
+        var m = {
+          flip: t('🚀 壓力翻支撐', '🚀 Resistance → support'),
+          zone: t('📦 供需區',     '📦 Supply / demand zones'),
+          thrust: t('⚡ 隧道上方爆量', '⚡ Volume surge above the tunnel')
+        };
+        return m[k] || k;
+      },
+      srcDesc: function(k){
+        var m = {
+          flip: t('突破多次測試過的壓力區，回踩不破，而且上方沒有壓力 —— '+
+                  '四個條件同時成立才算，所以很少出現',
+                  'Price breaks a resistance zone that has rejected it '+
+                  'repeatedly, retests it, the old ceiling holds as a floor, '+
+                  'and nothing sits overhead. All four must hold at once, '+
+                  'which is why it is rare.'),
+          zone: t('你自己那支 TradingView 指標的鏡像：強力區域守住算「反彈」，'+
+                  '收盤乾淨穿過算「突破」。區域常常在動，所以筆數多很多',
+                  "A mirror of your own TradingView indicator: a strong zone "+
+                  'that holds is a "bounce", a close clean through it is a '+
+                  '"break". Levels resolve often, so this fires far more.'),
+          thrust: t('價格已經站在隧道上方，一小時內買方爆量',
+                    'Price already above the tunnel, with an hour of heavy '+
+                    'buying underneath it.')
+        };
+        return m[k] || '';
+      }
     };
 
     function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){
@@ -366,9 +403,11 @@
         }
         var tabs=Object.keys(srcs).map(function(s){
             return '<button class="tl-tab'+(s===SOURCE?' on':'')+'" data-src="'+esc(s)+'">'+
-                   esc(s)+' ('+srcs[s]+')</button>';
+                   esc(T.srcName(s))+' ('+srcs[s]+')</button>';
         }).join('');
-        document.getElementById('tl-tabs').innerHTML = tabs;
+        var desc=T.srcDesc(SOURCE);
+        document.getElementById('tl-tabs').innerHTML = tabs +
+            (desc ? '<div class="tl-srcdesc">'+esc(desc)+'</div>' : '');
 
         var v=d.variants[VARIANT]||{};
         document.getElementById('tl-table').innerHTML =

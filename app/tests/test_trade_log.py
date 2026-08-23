@@ -642,3 +642,59 @@ def test_a_cut_the_log_cannot_make_is_not_offered():
     b = L.board(store=st, source="zone")
     kinds = {t.get("signal_kind") for t in b["variants"]["all"]["trades"]}
     assert kinds == {"bounce", "break"}
+
+
+# ── the source tabs ─────────────────────────────────────────────────────────
+def _page():
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "templates", "trades.html"),
+              encoding="utf-8") as f:
+        return f.read()
+
+
+def test_the_tabs_do_not_print_the_internal_key():
+    """They read "flip" and "zone" — the names the CODE uses, shown nowhere
+    else on the site, and a reader had to ask what they meant. Every other
+    surface calls them 壓力翻支撐 and 供需區."""
+    html = _page()
+    assert "esc(T.srcName(s))" in html
+    assert "esc(s)+' ('+srcs[s]+')'" not in html
+
+
+def test_every_source_the_log_can_hold_has_a_name():
+    """Named from the SOURCES, not a hand-written list. A detector wired into
+    trade_log.note() without a label here shows a raw key again."""
+    import re
+
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "strategy2_scanner.py"), encoding="utf-8") as f:
+        wired = set(re.findall(r"""trade_log\.note\([^,]+,\s*['"](\w+)['"]""",
+                               f.read()))
+    assert wired, "the scanner regex matched nothing"
+    html = _page()
+    block = html[html.index("srcName: function(k){"):html.index("srcDesc:")]
+    for src in wired:
+        assert re.search(rf"\b{src}\s*:", block), \
+            f"'{src}' is logged but the tab has no name for it"
+
+
+def test_an_unknown_source_shows_its_key_rather_than_a_guess():
+    """A detector added later should look unfamiliar, not mislabelled."""
+    html = _page()
+    assert "return m[k] || k;" in html
+
+
+def test_the_active_source_is_explained():
+    """A name alone still left "what does 供需區 mean here" unanswered.
+
+    Checked in the RENDER path, not just as a string: `.tl-srcdesc` is also a
+    CSS rule, so "is the class mentioned anywhere" passes on a page that never
+    emits the element.
+    """
+    html = _page()
+    js = html[html.index("<script>"):]
+    assert "T.srcDesc(SOURCE)" in js, "the description is never computed"
+    assert "class=\"tl-srcdesc\"" in js, "the description is never rendered"
+    assert ".tl-srcdesc {" in html, "the description has no styling"
+    assert "四個條件同時成立" in html      # what makes flip rare
+    assert "反彈" in html and "突破" in html
