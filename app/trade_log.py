@@ -115,7 +115,11 @@ def record(sig: dict, source: str, store: dict = None,
         # whether anything sits overhead; room_pct is how far away it is.
         "blue_sky": sig.get("blue_sky"),
         "room_pct": sig.get("room_pct"),
-        "segment": "blue" if sig.get("blue_sky") else "ceiling",
+        # Three states. "ceiling" for a signal whose overhead was never read
+        # files it under a reading nobody took — which is how 199 live zone
+        # trades ended up in that bucket.
+        "segment": (None if sig.get("blue_sky") is None
+                    else ("blue" if sig["blue_sky"] else "ceiling")),
         "full_setup": sig.get("full_setup"),
         "touches": sig.get("touches"),
         "bar_ts": int(sig.get("ts") or 0), "fired_ts": now_ts,
@@ -195,6 +199,38 @@ def tick(client=None, now_ts: float = None) -> dict:
             "open": len(open_rows(store))}
 
 
+# ── is there resistance in the way? ─────────────────────────────────────────
+# One function, used by the filters, the factor table AND the pill on the page,
+# so those three can never disagree about what "上方有壓" means.
+#
+# Not a bare blue_sky flag. That reads "is there ANY swing high above", and at a
+# demand zone the answer is yes essentially always — price is near a low, so
+# something is overhead by construction. Live: 10/10 majors came back False.
+# Using it as the filter would leave the clear-overhead rule-sets permanently
+# empty for the detector that fires most, while looking like a measured result.
+#
+# What actually matters is arithmetic, and it is the same arithmetic that sank
+# the wide stops: the target sits a fixed distance away, so a ceiling NEARER
+# than the target blocks it and a ceiling further away does not. No threshold
+# to tune — the trade's own target is the yardstick.
+def overhead(row: dict) -> str:
+    """'clear' | 'blocked' | 'unmeasured'."""
+    blue = row.get("blue_sky")
+    if blue is None:
+        return "unmeasured"
+    if blue:
+        return "clear"                      # measured: nothing above at all
+    room = row.get("room_pct")
+    entry, tp = row.get("entry"), row.get("tp")
+    if not isinstance(room, (int, float)) or not entry or not tp:
+        # "There is a ceiling" without how far away is not an answer to this
+        # question, and guessing which side of the target it falls on is the
+        # fabricated reading this function exists to stop.
+        return "unmeasured"
+    target_pct = abs(float(tp) - float(entry)) / float(entry) * 100.0
+    return "clear" if room >= target_pct else "blocked"
+
+
 # ── the variants ─────────────────────────────────────────────────────────────
 # A variant is a NAME, a filter, and a capacity. Nothing else — the point is
 # that two rule-sets see identical data and differ only in what they decline.
@@ -213,7 +249,7 @@ VARIANTS = {
         "desc": "只做上方無壓的；有壓力的直接跳過，空出來的位子留給後面的訊號",
         "desc_en": "Only setups with clear overhead. One with resistance "
                    "above is skipped, and its slot goes to a later signal.",
-        "keep": lambda r: r.get("segment") == "blue",
+        "keep": lambda r: overhead(r) == "clear",
     },
     # Type 3, added 2026-08-23 after reading the dry-run book. Two losing
     # factors showed up, and only one of them is a judgement call:
@@ -232,7 +268,7 @@ VARIANTS = {
         "desc_en": "Also skips a stop outside 1–4%: tighter and fees and "
                    "noise eat it, wider and the 2R target is out of reach.",
         "keep": lambda r: (
-            r.get("segment") == "blue"
+            overhead(r) == "clear"
             and isinstance(r.get("stop_pct"), (int, float))
             and STOP_MIN_PCT <= abs(r["stop_pct"]) <= STOP_MAX_PCT),
     },
@@ -324,18 +360,19 @@ def factors(rows: list) -> dict:
                 "hint": hint, "hint_en": hint_en,
                 "n": st["n"], "exp": st["exp"], "wr": st["wr"], "ci": st["ci"]}
 
-    overhead = []
-    for key, label, label_en in (("blue", "上方無壓", "clear overhead"),
-                                 ("ceiling", "上方有壓", "resistance above")):
-        overhead.append(cut(label, label_en, None, None,
-                            [r for r in done if r.get("segment") == key]))
-    # A row whose overhead was never measured is its own bucket, not folded
-    # into either answer.
-    unknown = [r for r in done if r.get("segment") not in ("blue", "ceiling")]
-    if unknown:
-        overhead.append(cut("沒量到", "not measured",
-                            "這批沒讀到上方壓力", "overhead was never read",
-                            unknown))
+    over = []
+    for state, label, label_en, hint, hint_en in (
+            ("clear", "上方無壓", "clear overhead",
+             "最近的壓力比停利還遠", "nearest resistance is past the target"),
+            ("blocked", "上方有壓", "resistance in the way",
+             "壓力在停利之前", "resistance sits before the target"),
+            ("unmeasured", "沒量到", "not measured",
+             "這批沒讀到上方壓力", "overhead was never read")):
+        members = [r for r in done if overhead(r) == state]
+        # An empty "not measured" bucket is a row nobody needs to see; the
+        # other two are printed even at n=0 so the comparison stays visible.
+        if members or state != "unmeasured":
+            over.append(cut(label, label_en, hint, hint_en, members))
 
     stop = []
     for lo, hi in STOP_BANDS:
@@ -349,7 +386,7 @@ def factors(rows: list) -> dict:
         stop.append(cut(label, label,
                         f"2R 需要約 +{need:.1f}%",
                         f"2R needs about +{need:.1f}%", members))
-    return {"n": len(done), "overhead": overhead, "stop": stop}
+    return {"n": len(done), "overhead": over, "stop": stop}
 
 
 def sources(store: dict = None) -> dict:
@@ -394,8 +431,11 @@ def board(store: dict = None, limit: int = 500, source: str = None) -> dict:
             "stats": st,
             "skipped": by_reason,
             # Newest first — the list is read, not scrolled from the start.
-            "trades": sorted(res["taken"],
-                             key=lambda r: -(r.get("fired_ts") or 0))[:limit],
+            # Stamped here, not re-derived in JS: the pill on the page and
+            # the rule that skipped a trade must be the same reading.
+            "trades": [{**r, "overhead": overhead(r)} for r in
+                       sorted(res["taken"],
+                              key=lambda r: -(r.get("fired_ts") or 0))[:limit]],
         }
     # What each rule-set did that NO other one did, which is the only reason to
     # run several: a coin one took and the rest never saw. Deliberately "no

@@ -29,8 +29,12 @@ def _sig(sym="A", ts=1, blue=True, entry=10.0, sl=9.0, tp=12.0):
 
 
 def _row(key, seg, fired, exit_ts=None, r=None, outcome=None):
+    """entry 10 → tp 12, so the target is +20%: a ceiling at +5% is in the way
+    and one at +30% is not."""
+    blue = {"blue": True, "ceiling": False}.get(seg)
     return {"key": key, "source": "flip", "symbol": f"{key}/USDT:USDT",
             "base": key, "side": "long", "segment": seg,
+            "blue_sky": blue, "room_pct": None if blue is not False else 5.0,
             "entry": 10.0, "sl": 9.0, "tp": 12.0, "stop_pct": 10.0,
             "fired_ts": fired, "exit_ts": exit_ts, "r": r,
             "r_gross": r, "cost_r": 0.0, "outcome": outcome}
@@ -403,3 +407,70 @@ def test_the_board_carries_the_factors():
     b = L.board(store={"rows": [_row("A", "blue", 0, 100, 2.0, "tp")],
                        "since": 0.0})
     assert b["factors"]["n"] == 1
+
+
+# ── is the resistance actually in the way? ──────────────────────────────────
+def test_a_ceiling_further_away_than_the_target_is_not_in_the_way():
+    """The rule that made this necessary: at a demand zone SOMETHING is always
+    overhead, so a bare blue_sky flag reads False on essentially every zone
+    signal. Live, 10 of 10 majors came back False. Filtering on it would leave
+    the clear-overhead rule-sets permanently empty for the detector that fires
+    most, while looking like a measured result."""
+    r = _row("A", "ceiling", 0, 100, 1.0, "tp")   # target is +20%
+    r["room_pct"] = 30.0
+    assert L.overhead(r) == "clear"
+    r["room_pct"] = 5.0
+    assert L.overhead(r) == "blocked"
+
+
+def test_the_yardstick_is_this_trade_s_own_target():
+    """Not a fixed percentage. The same 8% ceiling blocks a 20% target and
+    clears a 5% one, and a constant here would be a tuned parameter."""
+    near = _row("A", "ceiling", 0, 100, 1.0, "tp")
+    near["room_pct"] = 8.0
+    assert L.overhead(near) == "blocked"          # target +20%
+    near["tp"] = 10.5                             # target +5%
+    assert L.overhead(near) == "clear"
+
+
+def test_nothing_overhead_at_all_is_clear_without_a_distance():
+    r = _row("A", "blue", 0, 100, 1.0, "tp")
+    assert r["room_pct"] is None
+    assert L.overhead(r) == "clear"
+
+
+def test_a_ceiling_with_no_distance_is_unmeasured_not_blocked():
+    """"There is something above" without how far is not an answer to this
+    question. Guessing which side of the target it falls on is the fabricated
+    reading this function exists to stop."""
+    r = _row("A", "ceiling", 0, 100, 1.0, "tp")
+    r["room_pct"] = None
+    assert L.overhead(r) == "unmeasured"
+
+
+def test_a_signal_whose_overhead_was_never_read_is_unmeasured():
+    r = _row("A", None, 0, 100, 1.0, "tp")
+    assert r["blue_sky"] is None
+    assert L.overhead(r) == "unmeasured"
+
+
+def test_an_unmeasured_row_is_not_taken_by_the_clear_overhead_rules():
+    """It might be clear. "Might be" is not the rule, and counting it as clear
+    would put trades in the filtered book that the filter never checked."""
+    r = _row("A", None, 0, 100, 1.0, "tp")
+    assert L.VARIANTS["blue_only"]["keep"](r) is False
+    assert L.VARIANTS["tight_blue"]["keep"](r) is False
+    assert L.VARIANTS["all"]["keep"](r) is True
+
+
+def test_the_page_pill_comes_from_the_server_not_from_segment():
+    """The pill and the rule that skipped a trade must be the same reading. A
+    page that re-derived it in JS drifted the moment the rule changed."""
+    b = L.board(store={"rows": [_row("A", "ceiling", 0, 100, 1.0, "tp")],
+                       "since": 0.0})
+    assert b["variants"]["all"]["trades"][0]["overhead"] == "blocked"
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "templates", "trades.html"),
+              encoding="utf-8") as f:
+        html = f.read()
+    assert "r.overhead===" in html and "r.segment===" not in html

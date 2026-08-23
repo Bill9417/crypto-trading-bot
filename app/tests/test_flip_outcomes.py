@@ -480,3 +480,33 @@ def test_the_page_and_the_alert_quote_the_same_measurements():
     assert str(B.MEASURED["n"]) in txt
     assert str(B.MEASURED_OOS["n"]) in txt
     assert str(B.MEASURED_SEQ["n"]) in txt
+
+
+def test_a_signal_with_no_overhead_reading_is_not_filed_as_a_ceiling():
+    """`"blue" if sig.get("blue_sky") else "ceiling"` turns "never measured"
+    into "there was resistance above" — the same bool(None) mistake the
+    full_setup field carries a comment about, twenty lines below where it
+    happened. Live it put 199 zone trades in the ceiling bucket, diluting the
+    one comparison this field exists to make.
+    """
+    store = {"open": {}, "closed": [], "recent": []}
+    sig = {"symbol": "A/USDT:USDT", "base": "A", "ts": 1,
+           "plan": {"entry": 10.0, "sl": 9.0, "tp": 12.0,
+                    "stop_pct": 10.0, "rr": 2.0}}
+    assert "blue_sky" not in sig
+    assert F.record(sig, store, now_ts=1.0) is not False
+    row = (list(store["open"].values()) or store["closed"])[0]
+    assert row["segment"] is None and row["blue_sky"] is None
+
+
+def test_a_measured_reading_still_lands_in_its_bucket():
+    """Guards the guard: a fix that made EVERY row None would pass the test
+    above and destroy the split entirely."""
+    store = {"open": {}, "closed": [], "recent": []}
+    for i, blue in ((1, True), (2, False)):
+        F.record({"symbol": f"{i}/USDT:USDT", "base": str(i), "ts": i,
+                  "blue_sky": blue,
+                  "plan": {"entry": 10.0, "sl": 9.0, "tp": 12.0,
+                           "stop_pct": 10.0, "rr": 2.0}}, store, now_ts=float(i))
+    segs = sorted(r["segment"] for r in store["open"].values())
+    assert segs == ["blue", "ceiling"]

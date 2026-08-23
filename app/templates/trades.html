@@ -190,7 +190,7 @@
       sl: function(){ return t('停損', 'Stop'); },
       expiry: function(){ return t('到期', 'Timed out'); },
       blue: function(){ return t('上方無壓', 'clear overhead'); },
-      ceil: function(){ return t('上方有壓', 'resistance above'); },
+      ceil: function(){ return t('上方有壓', 'resistance in the way'); },
       unmeasured: function(){ return t('沒量到', 'not measured'); },
       cols: function(){ return [
         t('幣種','Coin'), t('進場時間','Entered'), t('進場','Entry'),
@@ -206,10 +206,14 @@
         'No settled trades to cut yet. This fills in as the current signals '+
           'resolve.'); },
       fxWhy: function(){ return t(
-        '同一批交易，按兩個「規則看得到」的條件拆開。這是<b>同一份資料</b>'+
+        '同一批交易，按兩個「規則看得到」的條件拆開。'+
+          '「上方有壓」指最近的壓力落在停利之前 —— 壓力比停利還遠就不算擋路。'+
+          '這是<b>同一份資料</b>'+
           '算出來的 —— 第三版的規則就是照這裡挑的，所以這裡好看不代表有效，'+
           '要看三個版本往前跑的結果。筆數少的列已經調淡：十筆以下的平均只是雜訊。',
-        'The same trades, cut by the two things a rule can actually see. This '+
+        'The same trades, cut by the two things a rule can actually see. '+
+          '"Resistance in the way" means the nearest ceiling sits before the '+
+          'target — one further away than the target is not blocking it. This '+
           'is read <b>in-sample</b> — the third version\'s rule was chosen '+
           'from this very book, so looking good here is not evidence that it '+
           'works; the three versions running forward are the test. Rows with '+
@@ -285,9 +289,12 @@
                     : r.outcome==='sl' ? T.sl() : T.expiry();
             // A row whose overhead was never read gets its own pill. Painting
             // it "resistance above" would assert a reading nobody took.
-            var seg = r.segment==='blue'
+            // r.overhead is stamped by the server from the same function
+            // the filters use, so the pill can never say "clear" on a trade
+            // the clear-overhead rule declined.
+            var seg = r.overhead==='clear'
                 ? '<span class="tl-pill tl-blue">'+T.blue()+'</span>'
-                : r.segment==='ceiling'
+                : r.overhead==='blocked'
                 ? '<span class="tl-pill tl-ceil">'+T.ceil()+'</span>'
                 : '<span class="tl-pill">'+T.unmeasured()+'</span>';
             return '<tr>'+

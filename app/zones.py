@@ -263,5 +263,29 @@ def consider(sym: str, ohlcv: list, state: dict, now: float,
             "touches": z["touches"], "with_trend": with_trend,
             "res_slope": t["res_slope"], "sup_slope": t["sup_slope"],
             "price": sig["price"], "ts": int(closed[-1][0]), "plan": pl,
-            # flip_outcomes.record() keys the book on these two.
-            "blue_sky": False}
+            # flip_outcomes.record() keys the book on these two, and this was
+            # a hardcoded False — "there IS resistance above" asserted for
+            # 199 live trades on a reading nobody had taken. It filed every
+            # zone signal in the ceiling bucket and made the /trades rule-sets
+            # that key on clear overhead permanently empty for this detector.
+            #
+            # Measured now, on the SAME window build() uses (since=0) and the
+            # same pivot settings, so the zone search and the overhead read
+            # cannot disagree about what exists. No `before`: that argument
+            # exists because a breakout prints its own high, and a demand-zone
+            # entry is not a breakout.
+            #
+            # A short is None, not False. Clear air ABOVE is what a long needs;
+            # for a short the analogous question is about air below, and
+            # answering the wrong one is how the fabricated value got here.
+            **_overhead(closed, sig)}
+
+
+def _overhead(closed: list, sig: dict) -> dict:
+    """{blue_sky, room_pct} for a long; both None for a short."""
+    if sig["side"] != "long":
+        return {"blue_sky": None, "room_pct": None}
+    highs = [float(c[2]) for c in closed]
+    room = B.overhead_room(highs, float(sig["price"]), len(closed) - 1,
+                           left=PIVOT_LEFT, right=PIVOT_RIGHT, since=0)
+    return {"blue_sky": room["blue_sky"], "room_pct": room["room_pct"]}

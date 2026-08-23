@@ -97,8 +97,17 @@ def record(sig: dict, store: dict = None, now_ts: float = None,
         "key": k, "symbol": sig.get("symbol"), "base": sig.get("base"),
         "entry": entry, "sl": sl, "tp": tp, "side": "long",
         # The split the backtest cared about, carried into the live record.
-        "segment": "blue" if sig.get("blue_sky") else "ceiling",
-        "blue_sky": bool(sig.get("blue_sky")),
+        #
+        # Three states, not two — same argument as full_setup twenty lines
+        # down. `blue_sky` missing or None means the overhead was never read,
+        # and "ceiling" would file that under a reading nobody took. It did:
+        # every zone signal arrived with a hardcoded False and 199 live trades
+        # landed in the ceiling bucket, where they diluted the one comparison
+        # this field exists to make.
+        "segment": (None if sig.get("blue_sky") is None
+                    else ("blue" if sig["blue_sky"] else "ceiling")),
+        "blue_sky": (None if sig.get("blue_sky") is None
+                     else bool(sig["blue_sky"])),
         "room_pct": sig.get("room_pct"),
         "zone_top": sig.get("zone_top"), "zone_bottom": sig.get("zone_bottom"),
         "touches": sig.get("touches"), "stop_pct": pl.get("stop_pct"),

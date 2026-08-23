@@ -238,3 +238,64 @@ def test_an_empty_book_says_whether_it_has_ever_run():
     card = dash[dash.index('data-card="zones"'):]
     card = card[:card.index("</script>")]
     assert "lifetime_n===0" in card, "an unrun scanner reads as a quiet market"
+
+
+# ── the overhead reading ────────────────────────────────────────────────────
+def test_the_overhead_is_measured_not_asserted():
+    """It was `"blue_sky": False` — a literal. "There IS resistance above",
+    claimed for 199 live trades on a reading nobody had taken, which filed
+    every zone signal in the ceiling bucket and left the /trades rule-sets
+    that key on clear overhead permanently empty for this detector.
+    """
+    bars = _tradeable()
+    i = _first_fire(bars)
+    assert i, "the fixture stopped firing"
+    sig = zones.consider("Q/USDT:USDT", bars[:i + 2], {}, 1.0)
+    assert "blue_sky" in sig and "room_pct" in sig
+    # It must be a READING, so the two fields have to agree with each other:
+    # nothing above means no distance to report, something above means one.
+    if sig["blue_sky"] is True:
+        assert sig["room_pct"] is None
+    elif sig["blue_sky"] is False:
+        assert isinstance(sig["room_pct"], (int, float)) and sig["room_pct"] > 0
+
+
+def test_the_overhead_read_sees_the_whole_window_the_zone_search_does():
+    """build() scans from bar 0, so the overhead read must too. A clipped
+    window is not a smaller error, it is a DIFFERENT detector: the same bar
+    gets a different verdict depending on how far back the caller happened to
+    look — which is the failure breakout_flip.overhead_room's docstring was
+    written about, and it cost a real signal (Q/USDT, 2026-08-16).
+
+    The fixture puts the only high above price early, so a clipped window
+    reports blue sky where the full one reports a ceiling.
+    """
+    n, t = 400, 1_700_000_000_000
+    bars = []
+    for i in range(n):
+        px = 90.0 + (i % 7) * 0.2                 # nothing near 100 later on
+        hi = px + 0.3
+        if 48 <= i <= 52:                          # one tall, confirmed pivot
+            hi = 105.0 if i == 50 else 96.0
+        bars.append([t + i * 900_000, px, hi, px - 0.3, px, 1000.0])
+    bars[-1][4] = 100.0                            # price ends below that high
+    price = 100.0
+    full = zones._overhead(bars, {"side": "long", "price": price})
+    assert full["blue_sky"] is False, "the early ceiling was not seen at all"
+    assert round(full["room_pct"], 1) == 5.0
+
+    import breakout_flip as B
+    clipped = B.overhead_room([float(c[2]) for c in bars], price, len(bars) - 1,
+                              left=zones.PIVOT_LEFT, right=zones.PIVOT_RIGHT,
+                              since=200)
+    assert clipped["blue_sky"] is True, "the fixture no longer distinguishes"
+    assert full != clipped
+
+
+def test_a_short_gets_no_overhead_reading_rather_than_a_wrong_one():
+    """Clear air ABOVE is what a long needs. For a short the analogous question
+    is about air below, and answering the wrong one is how the hardcoded value
+    got here in the first place."""
+    bars = _tradeable()
+    got = zones._overhead(bars[:400], {"side": "short", "price": 100.0})
+    assert got == {"blue_sky": None, "room_pct": None}
