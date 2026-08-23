@@ -153,3 +153,40 @@ def test_a_candle_that_does_not_open_on_the_hour_is_still_found():
     assert B.change_at(T0 + 900) == pytest.approx(1.0)
     assert B.change_at(T0) == pytest.approx(1.0), \
         "the reading was filed under a key no lookup can reach"
+
+
+def test_each_bucket_reports_its_own_wins_and_losses():
+    """A cell showing an average and a count reads as an OUTCOME split: the
+    owner saw "停損 9" beside "BTC 下跌 -1.41R 2" and asked why nine losses had
+    become two. They had not — 7 of the 9 were in RISING hours. The buckets
+    group by what the MARKET did."""
+    B.tick(_Client(_candles([(0, +1.0), (1, -1.0)])))
+    rows = []
+    for i, (h, r) in enumerate(((0, 2.0), (0, -1.0), (0, -1.0), (1, -1.0))):
+        rows.append({"key": f"K{i}", "source": "zone", "base": f"C{i}",
+                     "symbol": f"C{i}/USDT:USDT", "side": "long",
+                     "entry": 10.0, "sl": 9.0, "tp": 12.0, "stop_pct": 2.0,
+                     "blue_sky": True, "room_pct": None, "tunnel": "above",
+                     "segment": "blue", "fired_ts": T0 + h * HOUR + 60,
+                     "exit_ts": T0 + h * HOUR + 600,
+                     "outcome": "tp" if r > 0 else "sl",
+                     "r": r, "r_gross": r, "cost_r": 0.0})
+    b = L.board(store={"rows": rows, "since": 0.0}, source="zone")
+    v = b["variants"]["all"]
+    btc = v["btc"]
+    assert btc["up"]["wins"] == 1 and btc["up"]["losses"] == 2
+    assert btc["down"]["wins"] == 0 and btc["down"]["losses"] == 1
+    # the buckets must reconcile with the headline, or one of them is lying
+    total_losses = sum(btc[k]["losses"] for k in ("up", "flat", "down"))
+    assert total_losses == v["stats"]["losses"] == 3
+
+
+def test_the_card_shows_the_split_and_says_it_is_not_by_outcome():
+    import os
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "templates", "trades.html"),
+              encoding="utf-8") as f:
+        html = f.read()
+    assert "T.winLoss(d)" in html, "the cells still show only a count"
+    assert "不是</b>按輸贏分組" in html, "the card never says what it groups by"
+    assert "NOT by win" in html

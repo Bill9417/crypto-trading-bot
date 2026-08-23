@@ -72,6 +72,8 @@
         .tl-btc-cell i { display: block; font-style: normal; font-size: .58rem;
                          color: var(--wolf-muted); letter-spacing: .02em; }
         .tl-btc-cell b { font-size: .74rem; font-variant-numeric: tabular-nums; }
+        .tl-btc-wl { display: block; font-size: .58rem; font-weight: 600;
+                     color: var(--wolf-muted); margin-top: 1px; }
         .tl-warn { font-size: .67rem; line-height: 1.6; margin-top: 6px;
                    padding: 6px 9px; border-radius: 8px;
                    color: #fcd34d; background: rgba(251,191,36,.09);
@@ -238,9 +240,13 @@
         '這個版本在 BTC 不漲的時候還賺嗎？',
         'Does this version still earn when BTC is not rising?'); },
       btcWhy: function(){ return t(
-        '只在 BTC 上漲時賺錢的規則是「跟著大盤」，不是優勢。'+
+        '按訊號當下那一小時的 BTC 漲跌分組 —— <b>不是</b>按輸贏分組，'+
+          '所以虧損的單子會散在三格裡面。'+
+          '只在 BTC 上漲時賺錢的規則是「跟著大盤」，不是優勢。'+
           '按訊號當下那一小時的 BTC 漲跌拆開；±0.15% 以內算沒動。',
-        'A rule that only earns while BTC rises is beta, not an edge. Split '+
+        'Grouped by BTC\'s move in the hour each signal fired — NOT by win '+
+          'or loss, so losing trades are spread across all three. '+
+          'A rule that only earns while BTC rises is beta, not an edge. Split '+
           "by BTC's move over the hour each signal fired; inside ±0.15% "+
           'counts as flat.'); },
       btcBucket: function(k){ return t(
@@ -249,6 +255,12 @@
         {up:'BTC rising', flat:'BTC flat', down:'BTC falling',
          unknown:'hour not cached'}[k] || k); },
       btcNone: function(){ return t('還沒遇到', 'not seen yet'); },
+      // These cells split by what the MARKET did, not by the outcome. Showing
+      // only an average and a count made "BTC 下跌 -1.41R 2" read as "the
+      // losses" — while 7 of the 9 losses were in RISING hours.
+      winLoss: function(d){ return t(
+        d.wins+' 勝 / '+d.losses+' 敗',
+        d.wins+'W / '+d.losses+'L'); },
       oneSession: function(h){ return t(
         '⚠️ 全部來自同一段行情（'+h+' 小時內）—— 這是一段走勢，不是成績單',
         '⚠️ All of it is one stretch of market ('+h+'h) — that is a move, '+
@@ -413,8 +425,8 @@
             var d = btc[k];
             if (!d || (!d.n && k === 'unknown')) return '';
             var txt = d.n
-                ? ((d.exp>0?'+':'')+num(d.exp,2)+'R <span style="opacity:.6">'+
-                   d.n+'</span>')
+                ? ((d.exp>0?'+':'')+num(d.exp,2)+'R'+
+                   '<span class="tl-btc-wl">'+esc(T.winLoss(d))+'</span>')
                 : '<span style="opacity:.55">'+esc(T.btcNone())+'</span>';
             var col = !d.n ? 'var(--wolf-muted)' : (d.exp>0?'#86efac':'#fca5a5');
             return '<div class="tl-btc-cell"><i>'+esc(T.btcBucket(k))+

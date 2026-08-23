@@ -626,7 +626,13 @@ def board(store: dict = None, limit: int = 500, source: str = None) -> dict:
             st_b = stats(members)
             if st_b["n"] or bkt != "unknown":
                 btc[bkt] = {"n": st_b["n"], "exp": st_b["exp"],
-                            "wr": st_b["wr"], "open": st_b["open"]}
+                            "wr": st_b["wr"], "open": st_b["open"],
+                            # The cell showed an average and a count, so
+                            # "BTC 下跌 -1.41R 2" read as "the losses" — while
+                            # 7 of the 9 losses were in RISING hours. Wins and
+                            # losses per bucket, so the split cannot be
+                            # mistaken for an outcome split.
+                            "wins": st_b["wins"], "losses": st_b["losses"]}
         # What a REFERENCE_CAP-sized book would have cost this rule-set. The
         # replay above is uncapped, so this is context on the same trades
         # rather than a different result.
