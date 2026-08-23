@@ -121,3 +121,15 @@ dashboard_layout.json
 flip_outcomes.json
 s1_oi_capture.json
 alert_prefs.json
+
+# ── The forward record (2026-08-23) ──
+# Same reasoning as tw_outcomes.json: these accumulate on the machine that
+# actually runs the scans, and their whole value is being an unedited record.
+# Committing them means merge conflicts on files nobody edits by hand.
+trade_log.json
+trade_log.json.*.bak
+vegas_outcomes.json
+vegas_state.json
+thrust_outcomes.json
+thrust_state.json
+liquidations_buffer.json.*.tmp

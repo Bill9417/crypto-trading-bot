@@ -41,8 +41,10 @@
         .tl-sub { margin-top: 6px; font-size: .74rem; color: var(--wolf-muted);
                   line-height: 1.7; }
 
-        .tl-vs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
-                 margin-bottom: 14px; }
+        /* auto-fit, so adding a fourth rule-set needs no CSS change — and so
+           three cards do not squeeze into a two-column grid. */
+        .tl-vs { display: grid; gap: 12px; margin-bottom: 14px;
+                 grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); }
         .tl-card { border: 1px solid var(--wolf-border); border-radius: 14px;
                    padding: 13px 15px; background: rgba(255,255,255,.025); }
         .tl-card.on { border-color: rgba(255,210,87,.45);
@@ -89,11 +91,34 @@
         .tl-ceil { color: #fbbf24; background: rgba(251,191,36,.12); }
         .tl-win { color: #86efac; } .tl-loss { color: #fca5a5; }
         .tl-open { color: var(--wolf-muted); }
+        .tl-factors { margin: 4px 0 16px; }
+        .tl-factors h3 { font-size: .78rem; margin: 0 0 2px; color: var(--wolf-text); }
+        .tl-factors .fx-why { font-size: .68rem; color: var(--wolf-muted);
+            margin: 0 0 10px; line-height: 1.5; }
+        .tl-fx-grid { display: grid; gap: 12px;
+            grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); }
+        .tl-fx { background: rgba(255,255,255,.025);
+            border: 1px solid var(--wolf-border);
+            border-radius: 12px; padding: 12px 14px; }
+        .tl-fx h4 { font-size: .7rem; margin: 0 0 8px; color: var(--wolf-muted);
+            font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+        .tl-fx table { width: 100%; border-collapse: collapse; font-size: .72rem; }
+        .tl-fx td { padding: 4px 0; border-bottom: 1px solid var(--wolf-border); }
+        .tl-fx tr:last-child td { border-bottom: none; }
+        .tl-fx .fx-l { color: var(--wolf-text); font-weight: 600; }
+        .tl-fx .fx-n { color: var(--wolf-muted); text-align: right;
+            font-variant-numeric: tabular-nums; }
+        .tl-fx .fx-e { text-align: right; font-variant-numeric: tabular-nums;
+            font-weight: 700; }
+        .tl-fx .fx-hint { color: var(--wolf-muted); font-size: .62rem;
+            opacity: .75; }
+        .tl-fx .fx-thin { opacity: .45; }
         .tl-note { font-size: .66rem; color: var(--wolf-muted); opacity: .8;
                    line-height: 1.7; margin-top: 10px; }
         @media (max-width: 767px) {
             .tl-wrap { padding: 0 10px 60px; }
             .tl-vs { grid-template-columns: 1fr; }
+            .tl-card { padding: 11px 13px; }
             .tl-vexp { font-size: 1.3rem; }
         }
     </style>
@@ -109,6 +134,8 @@
         <!-- The two rule-sets, side by side. Comparing them IS the page. -->
         <div class="tl-vs" id="tl-vs"></div>
 
+        <div class="tl-factors" id="tl-factors"></div>
+
         <div class="tl-tabs" id="tl-tabs"></div>
         <div class="tl-tablewrap"><table class="tl" id="tl-table"></table></div>
         <div class="tl-note" id="tl-note"></div>
@@ -118,6 +145,101 @@
 (function () {
     "use strict";
     var DATA = null, VARIANT = 'all', SOURCE = 'flip';
+
+    // This page writes its own copy in both languages rather than leaning on
+    // the shared ZH→EN phrase table. Everything here is a sentence built
+    // around a live number, and covering that with a phrase table means
+    // registering fragments like " 筆訊號（" — short Chinese fragments are
+    // precisely what corrupted longer words the last time. Each entry is a
+    // function of the values it names, so neither language can drift from the
+    // other without the other going missing too.
+    var EN = (window.wolfLang ? window.wolfLang() : 'en') !== 'zh';
+    function t(zh, en){ return EN ? en : zh; }
+
+    var T = {
+      intro: function(n){ return t(
+        '每一筆訊號都記下來（不設上限），再用不同規則回放 —— 所以這 '+n+
+          ' 個版本用的是同一批訊號，差別只在誰被跳過。',
+        'Every signal is logged, with no cap, then replayed under different '+
+          'rules — so all '+n+' versions run on the same signals and differ '+
+          'only in which ones they decline.'); },
+      since: function(since, logged, open, cap){ return t(
+        '紀錄從 <b>'+since+'</b> 開始 · 共 '+logged+' 筆訊號（'+open+
+          ' 筆還沒結算）· 回放時最多同時持有 '+cap+' 筆',
+        'Log starts <b>'+since+'</b> · '+logged+' signals ('+open+
+          ' still open) · replay holds at most '+cap+' at once'); },
+      warn: function(){ return t(
+        '⚠️ 開始記錄之前被「沒空位」擋掉的訊號沒有結果，任何版本都算不出來。',
+        '⚠️ Signals declined for lack of a slot BEFORE the log started have '+
+          'no outcome, so no version can score them.'); },
+      noExp: function(){ return t('尚未累積', 'nothing yet'); },
+      settled: function(n, w, l, wr, ci){ return t(
+        '已結算 '+n+' 筆 · 停利 '+w+' / 停損 '+l+' · 勝率 '+wr+'%'+
+          (ci ? '\u3000信賴區間 ['+ci[0]+', '+ci[1]+']' : ''),
+        n+' settled · target '+w+' / stop '+l+' · win rate '+wr+'%'+
+          (ci ? '\u3000CI ['+ci[0]+', '+ci[1]+']' : '')); },
+      nothing: function(){ return t('還沒有結算完成的交易', 'no settled trades yet'); },
+      openRow: function(o, f, ns){ return t(
+        '未結算 '+o+' 筆'+(f?'\u3000· 規則跳過 '+f+' 筆':'')+
+          (ns?'\u3000· 沒空位 '+ns+' 筆':''),
+        o+' open'+(f?'\u3000· '+f+' skipped by the rule':'')+
+          (ns?'\u3000· '+ns+' had no slot':'')); },
+      empty: function(){ return t('這個版本還沒有交易', 'this version has no trades yet'); },
+      holding: function(){ return t('持倉中', 'open'); },
+      tp: function(){ return t('停利', 'Target'); },
+      sl: function(){ return t('停損', 'Stop'); },
+      expiry: function(){ return t('到期', 'Timed out'); },
+      blue: function(){ return t('上方無壓', 'clear overhead'); },
+      ceil: function(){ return t('上方有壓', 'resistance above'); },
+      unmeasured: function(){ return t('沒量到', 'not measured'); },
+      cols: function(){ return [
+        t('幣種','Coin'), t('進場時間','Entered'), t('進場','Entry'),
+        t('停損','Stop'), t('停利','Target'), t('停損距離','Stop distance'),
+        t('出場價','Exit'), t('出場時間','Exited'), t('結果','Result'),
+        t('R（已扣成本）','R (net of costs)'), t('成本','Cost')]; },
+      fxTitle: function(n){ return t(
+        '賠錢的原因 · 已結算 '+n+' 筆',
+        'Where the money goes · '+n+' settled'); },
+      fxEmptyTitle: function(){ return t('賠錢的原因', 'Where the money goes'); },
+      fxEmpty: function(){ return t(
+        '還沒有已結算的交易可以拆。等這批訊號跑完就會出現。',
+        'No settled trades to cut yet. This fills in as the current signals '+
+          'resolve.'); },
+      fxWhy: function(){ return t(
+        '同一批交易，按兩個「規則看得到」的條件拆開。這是<b>同一份資料</b>'+
+          '算出來的 —— 第三版的規則就是照這裡挑的，所以這裡好看不代表有效，'+
+          '要看三個版本往前跑的結果。筆數少的列已經調淡：十筆以下的平均只是雜訊。',
+        'The same trades, cut by the two things a rule can actually see. This '+
+          'is read <b>in-sample</b> — the third version\'s rule was chosen '+
+          'from this very book, so looking good here is not evidence that it '+
+          'works; the three versions running forward are the test. Rows with '+
+          'few trades are dimmed: an average over fewer than ten is noise.'); },
+      fxOverhead: function(){ return t('上方有沒有壓力', 'Overhead resistance'); },
+      fxStop: function(){ return t('停損距離', 'Stop distance'); },
+      fxNone: function(){ return t('還沒有', 'none yet'); },
+      fxN: function(n){ return t(n+' 筆', n+' trades'); },
+      fxWin: function(wr){ return t(wr+'% 勝率', wr+'% win'); },
+      diffOnly: function(label, n){ return t(
+        label+' 獨有 '+n+' 筆', label+' uniquely took '+n); },
+      diffNone: function(){ return t('尚未累積', 'nothing yet'); },
+      diffLead: function(rest){ return t(
+        '各版本拿到的不是同一批交易 —— '+rest+
+          '。跳過一筆會空出位子，後面本來排不進去的訊號就進得來了。',
+        'The versions do not hold the same trades — '+rest+
+          '. Skipping one frees a slot, so a later signal that could not fit '+
+          'gets taken instead.'); },
+      foot: function(){ return t(
+        'R 已扣掉手續費與滑價；進場價是訊號那根 K 的收盤價，'+
+          '出場價是碰到的那個價位（停損就是停損價）。資金費率尚未計入。',
+        'R is net of fees and slippage. Entry is the close of the signal '+
+          'candle; exit is the level that was hit (a stop exits at the stop). '+
+          'Funding is not included.'); },
+      notYet: function(){ return t(
+        '這個功能還沒生效 —— 網站程式要重啟才會有（/restart）',
+        'Not live yet — the web app needs a restart (/restart)'); },
+      failed: function(why){ return t('載入失敗：'+why, 'Could not load: '+why); },
+      unknownErr: function(){ return t('未知', 'unknown'); }
+    };
 
     function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){
         return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]);});}
@@ -134,39 +256,40 @@
         // n=0 renders as "尚未累積", never as 0.000R. A book with nothing in it
         // has no expectancy, and printing one would be a claim about a
         // strategy nobody has observed yet.
-        var expTxt = (st.n ? ((exp>=0?'+':'')+num(exp,3)+'R') : '尚未累積');
+        var expTxt = (st.n ? ((exp>=0?'+':'')+num(exp,3)+'R') : T.noExp());
         var col = !st.n ? 'var(--wolf-muted)' : (exp>0?'#86efac':'#fca5a5');
         var skip=v.skipped||{};
         return '<div class="tl-card'+(on?' on':'')+'" data-v="'+esc(name)+'" role="button" tabindex="0">'+
-          '<div class="tl-vname">'+esc(v.label)+'</div>'+
-          '<div class="tl-vdesc">'+esc(v.desc)+'</div>'+
+          '<div class="tl-vname">'+esc(EN ? (v.label_en||v.label) : v.label)+'</div>'+
+          '<div class="tl-vdesc">'+esc(EN ? (v.desc_en||v.desc) : v.desc)+'</div>'+
           '<div class="tl-vexp" style="color:'+col+'">'+expTxt+'</div>'+
           '<div class="tl-vrow">'+
-            (st.n ? ('已結算 '+st.n+' 筆 · 停利 '+st.wins+' / 停損 '+st.losses+
-                     ' · 勝率 '+num(st.wr,0)+'%'+
-                     (st.ci ? '　信賴區間 ['+num(st.ci[0],3)+', '+num(st.ci[1],3)+']' : ''))
-                  : '還沒有結算完成的交易')+
+            (st.n ? T.settled(st.n, st.wins, st.losses, num(st.wr,0),
+                              st.ci && [num(st.ci[0],3), num(st.ci[1],3)])
+                  : T.nothing())+
           '</div>'+
           '<div class="tl-vrow">'+
-            '未結算 '+(st.open||0)+' 筆'+
-            (skip.filter ? '　· 規則跳過 '+skip.filter+' 筆' : '')+
-            (skip.no_slot ? '　· 沒空位 '+skip.no_slot+' 筆' : '')+
+            T.openRow(st.open||0, skip.filter||0, skip.no_slot||0)+
           '</div></div>';
     }
 
     function rows(v){
         var t=(v&&v.trades)||[];
         if(!t.length) return '<tr><td colspan="11" style="text-align:center;padding:26px;'+
-            'color:var(--wolf-muted)">這個版本還沒有交易</td></tr>';
+            'color:var(--wolf-muted)">'+T.empty()+'</td></tr>';
         return t.map(function(r){
             var win = r.outcome==='tp' || (Number(r.r)>0);
             var cls = r.outcome==null ? 'tl-open' : (win?'tl-win':'tl-loss');
-            var res = r.outcome==null ? '持倉中'
-                    : r.outcome==='tp' ? '停利'
-                    : r.outcome==='sl' ? '停損' : '到期';
+            var res = r.outcome==null ? T.holding()
+                    : r.outcome==='tp' ? T.tp()
+                    : r.outcome==='sl' ? T.sl() : T.expiry();
+            // A row whose overhead was never read gets its own pill. Painting
+            // it "resistance above" would assert a reading nobody took.
             var seg = r.segment==='blue'
-                ? '<span class="tl-pill tl-blue">上方無壓</span>'
-                : '<span class="tl-pill tl-ceil">上方有壓</span>';
+                ? '<span class="tl-pill tl-blue">'+T.blue()+'</span>'
+                : r.segment==='ceiling'
+                ? '<span class="tl-pill tl-ceil">'+T.ceil()+'</span>'
+                : '<span class="tl-pill">'+T.unmeasured()+'</span>';
             return '<tr>'+
               '<td class="tl-sym"><a href="/coin/'+encodeURIComponent(r.base||'')+'">'+
                 esc(r.base||'')+'</a>'+seg+'</td>'+
@@ -174,7 +297,7 @@
               '<td>'+px(r.entry)+'</td>'+
               '<td>'+px(r.sl)+'</td>'+
               '<td>'+px(r.tp)+'</td>'+
-              '<td>'+(r.stop_pct!=null?('−'+num(r.stop_pct,2)+'%'):'—')+'</td>'+
+              '<td>'+(r.stop_pct!=null?(num(Math.abs(r.stop_pct),2)+'%'):'—')+'</td>'+
               '<td>'+(r.exit_price!=null?px(r.exit_price):'—')+'</td>'+
               '<td>'+when(r.exit_ts)+'</td>'+
               '<td class="'+cls+'">'+res+'</td>'+
@@ -188,20 +311,17 @@
         var d=DATA;
         var sub=document.getElementById('tl-sub');
         if(!d || d.error){
-            sub.textContent = (d&&d.http===404)
-                ? '這個功能還沒生效 —— 網站程式要重啟才會有（/restart）'
-                : ('載入失敗：'+((d&&(d.error||d.neterr))||'未知'));
+            sub.textContent = (d&&d.http===404) ? T.notYet()
+                : T.failed((d&&(d.error||d.neterr))||T.unknownErr());
             return;
         }
         var since = d.since ? new Date(d.since*1000).toLocaleString() : '—';
         // The honest framing, at the top: this log starts when it was switched
         // on. Everything the capped book declined before that was never
         // settled and cannot be recovered.
-        sub.innerHTML = '每一筆訊號都記下來（不設上限），再用不同規則回放 —— '+
-            '所以兩個版本用的是同一批訊號，差別只在誰被跳過。<br>'+
-            '紀錄從 <b>'+esc(since)+'</b> 開始 · 共 '+d.logged+' 筆訊號（'+d.open+
-            ' 筆還沒結算）· 回放時最多同時持有 '+d.max_concurrent+' 筆<br>'+
-            '⚠️ 開始記錄之前被「沒空位」擋掉的訊號沒有結果，任何版本都算不出來。';
+        sub.innerHTML = T.intro(Object.keys(d.variants).length)+'<br>'+
+            T.since(esc(since), d.logged, d.open, d.max_concurrent)+'<br>'+
+            T.warn();
 
         var vs=document.getElementById('tl-vs'), html='';
         for (var k in d.variants) html += vcard(k, d.variants[k], k===VARIANT);
@@ -216,17 +336,58 @@
 
         var v=d.variants[VARIANT]||{};
         document.getElementById('tl-table').innerHTML =
-            '<thead><tr><th>幣種</th><th>進場時間</th><th>進場</th><th>停損</th>'+
-            '<th>停利</th><th>停損距離</th><th>出場價</th><th>出場時間</th>'+
-            '<th>結果</th><th>R（已扣成本）</th><th>成本</th></tr></thead>'+
+            '<thead><tr>'+T.cols().map(function(c){
+                return '<th>'+esc(c)+'</th>'; }).join('')+'</tr></thead>'+
             '<tbody>'+rows(v)+'</tbody>';
 
-        var only = '兩個版本拿到的不是同一批交易：只有「全部進場」拿到的 '+
-            (d.only_in_all||0)+' 筆，只有「跳過上方有壓」拿到的 '+(d.only_in_blue||0)+
-            ' 筆。跳過一筆會空出位子，後面本來排不進去的訊號就進得來了。';
+        // Named from the DATA, not hardcoded: a third rule-set was added and a
+        // hand-written sentence about "the two versions" would have gone stale
+        // and wrong on the same day.
+        var diffs=(d.differences||[]).map(function(x){
+            return T.diffOnly(esc(EN ? (x.label_en||x.label) : x.label), x.only);
+        }).join(t('、', '; '));
+        paintFactors(d.factors);
         document.getElementById('tl-note').innerHTML =
-            only+'<br>R 已扣掉手續費與滑價；進場價是訊號那根 K 的收盤價，'+
-            '出場價是碰到的那個價位（停損就是停損價）。資金費率尚未計入。';
+            T.diffLead(diffs||T.diffNone())+'<br>'+T.foot();
+    }
+
+    // The losing factors, cut from the same book. Every row carries its n and
+    // its interval, because a bucket of three trades and a bucket of forty look
+    // identical once you print only the average.
+    function fxrows(list){
+        var out='';
+        for (var i=0;i<list.length;i++){
+            var c=list[i], thin = c.n < 10, h = EN?(c.hint_en||c.hint):c.hint;
+            out += '<tr class="'+(c.n?(thin?'fx-thin':''):'fx-thin')+'">'+
+                '<td class="fx-l">'+esc(EN?(c.label_en||c.label):c.label)+
+                (h?'<br><span class="fx-hint">'+esc(h)+'</span>':'')+'</td>'+
+                '<td class="fx-n">'+(c.n?T.fxN(c.n):T.fxNone())+
+                (c.wr!=null?'<br><span class="fx-hint">'+T.fxWin(num(c.wr,0))+'</span>':'')+
+                '</td>'+
+                '<td class="fx-e" style="color:'+(c.exp==null?'var(--wolf-muted)':
+                    (c.exp>0?'#86efac':'#fca5a5'))+'">'+
+                (c.exp==null?'—':(c.exp>0?'+':'')+num(c.exp,3)+'R')+
+                (c.ci?'<br><span class="fx-hint">['+num(c.ci[0],2)+', '+
+                      num(c.ci[1],2)+']</span>':'')+'</td></tr>';
+        }
+        return out;
+    }
+
+    function paintFactors(f){
+        var el=document.getElementById('tl-factors');
+        if (!f || !f.n){
+            el.innerHTML = '<h3>'+T.fxEmptyTitle()+'</h3><p class="fx-why">'+
+                T.fxEmpty()+'</p>';
+            return;
+        }
+        el.innerHTML = '<h3>'+T.fxTitle(f.n)+'</h3>'+
+            '<p class="fx-why">'+T.fxWhy()+'</p>'+
+            '<div class="tl-fx-grid">'+
+              '<div class="tl-fx"><h4>'+T.fxOverhead()+'</h4><table><tbody>'+
+                fxrows(f.overhead)+'</tbody></table></div>'+
+              '<div class="tl-fx"><h4>'+T.fxStop()+'</h4><table><tbody>'+
+                fxrows(f.stop)+'</tbody></table></div>'+
+            '</div>';
     }
 
     function load(){

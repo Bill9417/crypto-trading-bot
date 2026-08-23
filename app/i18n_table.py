@@ -30,6 +30,7 @@ WHAT IS DELIBERATELY NOT TRANSLATED:
 
 # ── card titles and page chrome ──────────────────────────────────────────────
 TITLES = {
+    "📒 交易紀錄": "📒 Trade Log", "交易紀錄": "Trade Log",
     "🏆 綜合前三名 · 買 / 賣": "🏆 Top 3 Combined · Buy / Sell",
     "🏆 綜合前三名 買/賣": "🏆 Top 3 Combined Buy/Sell",
     "👀 每日觀察清單": "👀 Daily Watchlist",

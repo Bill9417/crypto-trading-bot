@@ -37,6 +37,8 @@
     "3D Universe": "3D 星圖",
     "Signal Funnel": "訊號漏斗",
     "S4 Radar": "S4 雷達",
+    "Reality Check": "真實檢驗",
+    "Trade Log": "交易紀錄",
     "Calculators": "計算工具",
     "TW Stocks": "台股",
     "US Stocks": "美股",
@@ -401,6 +403,13 @@
     var lbl = document.getElementById("wolf-lang-label");
     if (lbl) lbl.textContent = lang === "zh" ? "EN" : "中文";
   }
+
+  // Read-only, for a page that builds its own copy. Text assembled in JS
+  // around live numbers cannot be covered by a phrase table without splitting
+  // every sentence into fragments — and short Chinese fragments are exactly
+  // what corrupts longer words. Such a page asks which language is active and
+  // writes it directly.
+  window.wolfLang = getLang;
 
   window.wolfToggleLang = function () {
     var next = getLang() === "zh" ? "en" : "zh";

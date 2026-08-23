@@ -44,6 +44,11 @@ TIMEFRAME = "15m"
 # Default capacity for a replay. Same 8 the live books use — the number a 25
 # USDT account could plausibly carry — and overridable per variant.
 MAX_CONCURRENT = int(os.getenv("TRADELOG_MAX_CONCURRENT", "8"))
+# The stop-distance band Type 3 keeps. Deliberately read from strategy4's
+# long-standing gate rather than re-derived here, so it cannot be quietly
+# retuned to whatever this log's winners happen to have.
+STOP_MIN_PCT = float(os.getenv("TRADELOG_STOP_MIN_PCT", "1.0"))
+STOP_MAX_PCT = float(os.getenv("TRADELOG_STOP_MAX_PCT", "4.0"))
 
 
 def _blank() -> dict:
@@ -198,13 +203,38 @@ VARIANTS = {
         "label": "全部進場",
         "label_en": "Take every setup",
         "desc": "訊號來就進，滿了就等 —— 現在紀錄的做法",
+        "desc_en": "Take every signal; when the book is full, wait. "
+                   "This is what is recorded today.",
         "keep": lambda r: True,
     },
     "blue_only": {
         "label": "跳過上方有壓",
         "label_en": "Skip setups with resistance overhead",
         "desc": "只做上方無壓的；有壓力的直接跳過，空出來的位子留給後面的訊號",
+        "desc_en": "Only setups with clear overhead. One with resistance "
+                   "above is skipped, and its slot goes to a later signal.",
         "keep": lambda r: r.get("segment") == "blue",
+    },
+    # Type 3, added 2026-08-23 after reading the dry-run book. Two losing
+    # factors showed up, and only one of them is a judgement call:
+    #   · overhead resistance   -0.667R over 16 trades, 19% win
+    #   · the stop distance     a U-shape - under 1% the fee-and-noise cost
+    #     eats the edge, and over 4% the 2R target is arithmetically out of
+    #     reach (a 7% stop needs +24.4% inside 48h; 0 of 7 got there).
+    # The band is NOT fitted to that book: 1-4% is the gate strategy4 has
+    # shipped with since long before this log existed, so it is a rule brought
+    # from elsewhere rather than a line drawn around these winners.
+    "tight_blue": {
+        "label": "跳過上方有壓＋停損太寬",
+        "label_en": "Skip resistance overhead + out-of-band stops",
+        "desc": "再多跳過停損距離不在 1–4% 的：太窄被手續費和雜訊吃掉，"
+                "太寬則 2R 目標根本走不到",
+        "desc_en": "Also skips a stop outside 1–4%: tighter and fees and "
+                   "noise eat it, wider and the 2R target is out of reach.",
+        "keep": lambda r: (
+            r.get("segment") == "blue"
+            and isinstance(r.get("stop_pct"), (int, float))
+            and STOP_MIN_PCT <= abs(r["stop_pct"]) <= STOP_MAX_PCT),
     },
 }
 
@@ -269,6 +299,59 @@ def stats(taken: list) -> dict:
     return out
 
 
+# ── where the money goes ─────────────────────────────────────────────────────
+# The bands the log is cut into. Fixed here rather than derived from the data:
+# a bucket edge chosen to sit between this book's winners and losers would make
+# any split look decisive, including a split of pure noise.
+STOP_BANDS = ((0.0, 1.0), (1.0, 2.0), (2.0, 3.0), (3.0, 4.0),
+              (4.0, 6.0), (6.0, 1e9))
+
+
+def factors(rows: list) -> dict:
+    """Expectancy cut by the things a rule could actually key on.
+
+    This is DESCRIPTIVE, and read in-sample: the same book chose the Type 3
+    gate, so a band that looks good here is not yet evidence that it works.
+    The variants running forward are what tests it. Every cut carries its n and
+    its interval so a two-trade bucket cannot be mistaken for a finding.
+    """
+    done = [r for r in rows if r.get("outcome") is not None
+            and isinstance(r.get("r"), (int, float))]
+
+    def cut(label, label_en, hint, hint_en, members):
+        st = stats(members)
+        return {"label": label, "label_en": label_en,
+                "hint": hint, "hint_en": hint_en,
+                "n": st["n"], "exp": st["exp"], "wr": st["wr"], "ci": st["ci"]}
+
+    overhead = []
+    for key, label, label_en in (("blue", "上方無壓", "clear overhead"),
+                                 ("ceiling", "上方有壓", "resistance above")):
+        overhead.append(cut(label, label_en, None, None,
+                            [r for r in done if r.get("segment") == key]))
+    # A row whose overhead was never measured is its own bucket, not folded
+    # into either answer.
+    unknown = [r for r in done if r.get("segment") not in ("blue", "ceiling")]
+    if unknown:
+        overhead.append(cut("沒量到", "not measured",
+                            "這批沒讀到上方壓力", "overhead was never read",
+                            unknown))
+
+    stop = []
+    for lo, hi in STOP_BANDS:
+        members = [r for r in done
+                   if isinstance(r.get("stop_pct"), (int, float))
+                   and lo <= abs(r["stop_pct"]) < hi]
+        label = f"{lo:g}–{hi:g}%" if hi < 1e8 else f"{lo:g}%+"
+        # Why a wide stop struggles is arithmetic, not opinion: the target sits
+        # TP_R stops away, so it needs that multiple of the stop distance.
+        need = (lo + min(hi, lo + 2)) / 2 * 2.0
+        stop.append(cut(label, label,
+                        f"2R 需要約 +{need:.1f}%",
+                        f"2R needs about +{need:.1f}%", members))
+    return {"n": len(done), "overhead": overhead, "stop": stop}
+
+
 def sources(store: dict = None) -> dict:
     """{source: count} — which detectors are in the log."""
     store = load() if store is None else store
@@ -296,6 +379,7 @@ def board(store: dict = None, limit: int = 500, source: str = None) -> dict:
            "open": sum(1 for r in rows if r.get("outcome") is None),
            "max_concurrent": MAX_CONCURRENT,
            "variants": {}}
+    taken = {}
     for name, v in VARIANTS.items():
         res = replay(rows, keep=v["keep"])
         st = stats(res["taken"])
@@ -303,18 +387,27 @@ def board(store: dict = None, limit: int = 500, source: str = None) -> dict:
         for r in res["skipped"]:
             by_reason[r["skipped_because"]] = by_reason.get(
                 r["skipped_because"], 0) + 1
+        taken[name] = {r["key"] for r in res["taken"]}
         out["variants"][name] = {
-            "label": v["label"], "label_en": v["label_en"], "desc": v["desc"],
+            "label": v["label"], "label_en": v["label_en"],
+            "desc": v["desc"], "desc_en": v["desc_en"],
             "stats": st,
             "skipped": by_reason,
             # Newest first — the list is read, not scrolled from the start.
             "trades": sorted(res["taken"],
                              key=lambda r: -(r.get("fired_ts") or 0))[:limit],
         }
-    # What the two rule-sets did DIFFERENTLY, which is the only reason to run
-    # both: a coin one took and the other never saw.
-    a = {r["key"] for r in out["variants"]["all"]["trades"]}
-    b = {r["key"] for r in out["variants"]["blue_only"]["trades"]}
-    out["only_in_all"] = len(a - b)
-    out["only_in_blue"] = len(b - a)
+    # What each rule-set did that NO other one did, which is the only reason to
+    # run several: a coin one took and the rest never saw. Deliberately "no
+    # other" rather than a pairwise diff — with three rule-sets, a trade two of
+    # them both took is unique to neither. Built from the full taken sets, not
+    # the `trades` list, which is truncated for display.
+    out["factors"] = factors(rows)
+    out["differences"] = [
+        {"variant": k, "label": out["variants"][k]["label"],
+         "label_en": out["variants"][k]["label_en"],
+         "only": len(taken[k].difference(
+             *[t for j, t in taken.items() if j != k]))}
+        for k in taken
+    ]
     return out

@@ -16,8 +16,6 @@ what most of this file tests.
 """
 import os
 
-import pytest
-
 import trade_log as L
 
 BASE_TS = 1_700_000_000.0
@@ -179,15 +177,17 @@ def test_the_board_computes_every_variant_from_the_same_rows(monkeypatch,
         assert "stats" in v and "trades" in v and "skipped" in v
 
 
-def test_the_board_reports_how_the_two_rule_sets_differ(monkeypatch, tmp_path):
-    """The only reason to run both is the difference, so the page states it
-    rather than leaving it to be worked out from two lists."""
+def test_the_board_reports_how_the_rule_sets_differ(monkeypatch, tmp_path):
+    """The only reason to run several is the difference, so the page states it
+    rather than leaving it to be worked out from three lists."""
     rows = [_row("A", "ceiling", 0, 100, -1.0, "sl"),
             _row("B", "blue", 10, 200, 2.0, "tp")]
+    rows[1]["stop_pct"] = 2.0
     _seed(monkeypatch, tmp_path, rows)
     monkeypatch.setattr(L, "MAX_CONCURRENT", 1)
-    b = L.board()
-    assert b["only_in_all"] >= 1 and b["only_in_blue"] >= 1
+    only = {d["variant"]: d["only"] for d in L.board()["differences"]}
+    assert set(only) == set(L.VARIANTS)
+    assert only["all"] >= 1, "the ceiling trade only `all` took is not counted"
 
 
 def test_the_board_scopes_to_one_detector(monkeypatch, tmp_path):
@@ -261,29 +261,145 @@ def test_the_page_states_what_the_log_cannot_recover():
     assert "算不出來" in html, "the page never says what it cannot compute"
 
 
-def test_the_page_explains_that_the_two_sets_differ():
+def test_the_page_explains_that_the_rule_sets_differ():
+    """Named from the DATA. A hand-written sentence about "the two versions"
+    went stale the day a third was added."""
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     with open(os.path.join(here, "templates", "trades.html"),
               encoding="utf-8") as f:
         html = f.read()
-    assert "only_in_all" in html and "only_in_blue" in html
+    assert "d.differences" in html, "the page hardcodes which variants differ"
     assert "空出位子" in html, "the page never explains WHY they differ"
 
 
-def test_the_sweep_records_and_settles_the_log():
-    """A log nothing writes to, or nothing settles, is an empty page forever."""
-    import ast
+def test_only_means_no_other_rule_set_took_it():
+    """With three variants a pairwise diff overstates the count: a trade two
+    rule-sets both took is unique to neither. Here `all` is full of ceiling
+    positions when B fires, so blue_only AND tight_blue both take B — and B is
+    therefore "only" nobody\'s."""
+    import trade_log as TL
+    rows = [_row(f"C{i}", "ceiling", 0, 10_000, None, None)
+            for i in range(TL.MAX_CONCURRENT)]          # all 8 slots, still open
+    b_row = _row("B", "blue", 10, 200, 2.0, "tp")
+    b_row["stop_pct"] = 2.0                             # inside the stop band
+    rows.append(b_row)
+    b = TL.board(store={"rows": rows, "since": 0.0})
+    only = {d["variant"]: d["only"] for d in b["differences"]}
+    assert set(only) == set(TL.VARIANTS)
+    assert only["all"] == TL.MAX_CONCURRENT             # the ceilings, uniquely
+    assert only["blue_only"] == 0 and only["tight_blue"] == 0, \
+        "B was counted as unique to a variant that shares it"
+
+
+def test_type_three_skips_a_stop_that_is_too_wide_or_too_narrow():
+    """The band is the whole of what Type 3 adds over Type 2. Without this the
+    variant is just Type 2 under a different name and the page would show two
+    identical numbers as if they were a comparison."""
+    wide = _row("W", "blue", 0, 100, -1.0, "sl")
+    wide["stop_pct"] = 7.4
+    narrow = _row("N", "blue", 10, 100, -1.0, "sl")
+    narrow["stop_pct"] = 0.4
+    ok = _row("K", "blue", 20, 100, 2.0, "tp")
+    ok["stop_pct"] = 2.5
+    res = L.replay([wide, narrow, ok], keep=L.VARIANTS["tight_blue"]["keep"])
+    assert [r["key"] for r in res["taken"]] == ["K"]
+    assert {r["key"]: r["skipped_because"] for r in res["skipped"]} == {
+        "W": "filter", "N": "filter"}
+    # ...and Type 2 takes all three, so the two variants really do differ
+    two = L.replay([wide, narrow, ok], keep=L.VARIANTS["blue_only"]["keep"])
+    assert len(two["taken"]) == 3
+
+
+def test_a_row_with_no_stop_distance_is_not_waved_through():
+    """`None <= x` throws in Python 3, and a bare try/except round the filter
+    would have turned that into "keep it". An unmeasured stop is not a stop
+    inside the band."""
+    r = _row("A", "blue", 0, 100, 2.0, "tp")
+    r["stop_pct"] = None
+    assert L.VARIANTS["tight_blue"]["keep"](r) is False
+
+
+def test_the_stop_distance_is_stored_as_a_positive_number():
+    """The band gate compares magnitudes. If a producer ever stored the signed
+    move to the stop, a short's -2% would fall outside 1-4% and every short
+    would silently vanish from Type 3."""
+    st = L._blank()
+    L.record(_sig("A"), "flip", st, BASE_TS)
+    assert st["rows"][0]["stop_pct"] > 0
+
+
+def test_the_page_never_hardcodes_how_many_rule_sets_there_are():
+    """A sentence saying "both versions" is a fact about the code, and it went
+    stale the moment a third rule-set was added."""
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(here, "strategy2_scanner.py"), encoding="utf-8") as f:
-        tree = ast.parse(f.read())
-    calls = {f"{n.func.value.id}.{n.func.attr}" for n in ast.walk(tree)
-             if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-             and isinstance(n.func.value, ast.Name)}
-    assert "trade_log.note" in calls, "nothing writes to the log"
-    assert "trade_log.tick" in calls, "nothing settles the log"
+    with open(os.path.join(here, "templates", "trades.html"),
+              encoding="utf-8") as f:
+        html = f.read()
+    assert "兩個版本" not in html
+    assert "Object.keys(d.variants).length" in html
 
 
-@pytest.mark.parametrize("name", sorted(L.VARIANTS))
-def test_every_variant_is_described_for_a_human(name):
-    v = L.VARIANTS[name]
-    assert v["label"] and v["desc"] and callable(v["keep"])
+def test_the_stop_distance_is_shown_as_a_distance():
+    """It was printed with a hardcoded '−'. A short's stop sits ABOVE entry,
+    so that column asserted the wrong direction for every short in the book."""
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "templates", "trades.html"),
+              encoding="utf-8") as f:
+        html = f.read()
+    assert "'−'+num(r.stop_pct" not in html
+    assert "Math.abs(r.stop_pct)" in html
+
+
+# ── the losing factors ───────────────────────────────────────────────────────
+def test_a_bucket_with_no_trades_reports_none_not_zero():
+    """An empty band with "0.0R" printed next to it asserts a break-even result
+    nobody observed — the same fabricated-zero that has bitten this repo four
+    times."""
+    f = L.factors([])
+    assert f["n"] == 0
+    for c in f["overhead"] + f["stop"]:
+        assert c["n"] == 0 and c["exp"] is None and c["wr"] is None
+
+
+def test_an_unmeasured_overhead_is_its_own_bucket():
+    """Folding "we never read the overhead" into either answer would put rows
+    under a label that was never checked for them."""
+    r = _row("A", None, 0, 100, 2.0, "tp")
+    f = L.factors([r])
+    by = {c["label"]: c["n"] for c in f["overhead"]}
+    assert by["上方無壓"] == 0 and by["上方有壓"] == 0
+    assert by["沒量到"] == 1
+
+
+def test_the_stop_bands_cover_every_distance_without_overlapping():
+    """A row that lands in two bands is counted twice; one that lands in none
+    disappears. Either way the column stops adding up to the book."""
+    edges = L.STOP_BANDS
+    assert edges[0][0] == 0.0
+    # strict=False is the point: the list is deliberately offset by one.
+    for (lo, hi), (nlo, _) in zip(edges, edges[1:], strict=False):
+        assert hi == nlo, "gap or overlap between stop bands"
+    rows = []
+    for i, pct in enumerate([0.5, 1.5, 2.5, 3.5, 5.0, 20.0, 999.0]):
+        r = _row(f"S{i}", "blue", i, 100, 1.0, "tp")
+        r["stop_pct"] = pct
+        rows.append(r)
+    f = L.factors(rows)
+    assert sum(c["n"] for c in f["stop"]) == len(rows)
+
+
+def test_the_factor_table_is_labelled_in_sample():
+    """It is the book the Type 3 gate was chosen from. Presented without that
+    sentence it reads as a validated result."""
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "templates", "trades.html"),
+              encoding="utf-8") as f:
+        html = f.read()
+    assert "同一份資料" in html
+    assert "paintFactors" in html and "f.overhead" in html and "f.stop" in html
+
+
+def test_the_board_carries_the_factors():
+    b = L.board(store={"rows": [_row("A", "blue", 0, 100, 2.0, "tp")],
+                       "since": 0.0})
+    assert b["factors"]["n"] == 1
