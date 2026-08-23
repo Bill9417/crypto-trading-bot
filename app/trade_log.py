@@ -115,6 +115,11 @@ def record(sig: dict, source: str, store: dict = None,
         # whether anything sits overhead; room_pct is how far away it is.
         "blue_sky": sig.get("blue_sky"),
         "room_pct": sig.get("room_pct"),
+        # 'above' | 'inside' | 'below' the EMA144/169 band, or None when the
+        # detector could not read it. Stored, not filtered on here — a rule
+        # cannot be measured against the trades it declines unless those
+        # trades carry the field too.
+        "tunnel": sig.get("tunnel"),
         # Three states. "ceiling" for a signal whose overhead was never read
         # files it under a reading nobody took — which is how 199 live zone
         # trades ended up in that bucket.
@@ -260,6 +265,29 @@ VARIANTS = {
     # The band is NOT fitted to that book: 1-4% is the gate strategy4 has
     # shipped with since long before this log existed, so it is a rule brought
     # from elsewhere rather than a line drawn around these winners.
+    # Asked for 2026-08-23 after the owner noticed the log was full of zone
+    # longs taken under the tunnel. Measured on 52 perps x ~10 days, LONGS:
+    #   above the band   +0.112R  n=248
+    #   inside the band  -0.757R  n=13
+    #   below the band   -0.341R  n=29   (CI [-0.864, +0.181] — includes zero)
+    # "Below" alone cannot be called at n=29. Below OR INSIDE is -0.470R over
+    # 42 with CI [-0.877, -0.063], which can — so the rule is "must be ABOVE",
+    # not "must not be below". Excluding only `below` leaves the inside-band
+    # trades, and those are the worst bucket of the three.
+    #
+    # It is not a proven winner: +0.112R has an interval containing zero, and
+    # without the best five symbols it is -0.002R. What it does is remove a
+    # measured loser.
+    "long_above_tunnel": {
+        "label": "只做多＋站上隧道",
+        "label_en": "Longs above the tunnel only",
+        "desc": "只做多單，而且進場時價格要在 EMA144/169 隧道上方；"
+                "在隧道裡或隧道下方的一律不做",
+        "desc_en": "Longs only, and only with price above the EMA144/169 "
+                   "band. Inside the band or below it is declined.",
+        "keep": lambda r: (r.get("side") == "long"
+                           and r.get("tunnel") == "above"),
+    },
     "tight_blue": {
         "label": "跳過上方有壓＋停損太寬",
         "label_en": "Skip resistance overhead + out-of-band stops",

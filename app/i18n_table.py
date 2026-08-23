@@ -70,9 +70,10 @@ SUBTITLES = {
     "15m 判隧道位置（免費），5m 確認量能（即時）—— 所以警報不會遲到":
         "15m reads the tunnel (free), 5m confirms the volume (live) — so the "
         "alert is not late",
-    "壓力區賣、支撐區買 —— 收盤穿過的區間就不算了。":
-        "Sell at supply, buy at demand — a zone price has closed through no "
-        "longer counts.",
+    "強力區域守住 → 反彈；收盤乾淨穿過 → 突破。區域會隨價格翻轉支撐／壓力。":
+        "A strong zone that holds is a bounce; a close clean through it "
+        "is a break. A zone flips between support and resistance as price "
+        "moves.",
     "突破回踩不破 · 上方無壓": "Broke out, retested, held · nothing overhead",
     "壓力區被站上後回踩沒破 —— 舊壓力變新支撐":
         "Resistance was reclaimed and the retest held — old ceiling, new floor",

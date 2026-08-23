@@ -47,20 +47,47 @@ def stats(segment: str = "all") -> dict:
     return F.stats(load(), segment)
 
 
-# The zone shape's OWN measurement. Replayed 2026-08-20 bar by bar over 52
-# liquid Bybit perps, 1,000×15m each, entries scored on the same bracket and
-# the same pessimistic intra-candle rule as every other book here.
+# The zone shape's OWN measurement, RE-RUN 2026-08-23 after zones.py was made
+# a faithful mirror of the .pine. The previous numbers here (+0.082R over 3,653
+# entries) described a different detector — 3-bar pivots, percentage boxes, no
+# strength score, no role flipping, and a bounce that fired on the opposite bar
+# — so they were deleted rather than kept for comparison. A measurement of the
+# wrong machine is not a baseline.
+#
+# Method unchanged: replayed bar by bar over the most liquid Binance USDT
+# perps, 1,000×15m each, same bracket and the same pessimistic intra-candle
+# rule as every other book here (a bar touching both levels is scored as the
+# stop). 324 signals had no stop inside 0.5-6% and were declined, not counted.
+#
+# THE RESULT, and it is not the one the shape deserves: gross of costs the
+# edge is real at +0.168R with an interval clear of zero. Net of costs it is
+# -0.171R, also clear of zero, because the stop sits just beyond a zone that
+# is only 0.50 × ATR50 thick — a MEDIAN STOP OF 0.94%, on which a round trip
+# of 0.055%/side plus 10bp/side slippage costs 0.339R. The indicator is right
+# about where price turns; this repo's stop rule is what loses the money.
 MEASURED = {
-    "n": 3653, "exp": 0.082, "ci": [0.038, 0.125], "wr": 39.6, "pf": 1.14,
-    "with_trend": {"n": 2005, "exp": 0.175, "ci": [0.116, 0.234]},
-    "against": {"n": 1648, "exp": -0.032, "ci": [-0.097, 0.034]},
-    # The parts that stop this being a result:
-    "minus_top5": {"n": 3314, "exp": 0.019, "ci": [-0.026, 0.064]},
-    "with_trend_minus_top5": {"n": 1815, "exp": 0.090, "ci": [0.030, 0.151]},
-    "early_half": {"n": 1043, "exp": 0.062, "ci": [-0.016, 0.140]},
-    "late_half": {"n": 962, "exp": 0.297, "ci": [0.210, 0.385]},
-    "rotation_p": 0.0375, "rotation_null": 0.111,
-    "window": "2026-08-20, 52 symbols × ~10 days of 15m",
+    "n": 493, "exp": -0.171, "ci": [-0.300, -0.042], "wr": 38.9, "pf": 0.79,
+    # The whole story in two lines.
+    "gross": {"n": 493, "exp": 0.168, "ci": [0.039, 0.298]},
+    "cost_per_trade": 0.339, "median_stop_pct": 0.94,
+    # The indicator's two signal types, which are different trades.
+    "bounce": {"n": 193, "exp": -0.333, "ci": [-0.533, -0.133]},
+    "break": {"n": 300, "exp": -0.067, "ci": [-0.235, 0.101]},
+    "long": {"n": 290, "exp": 0.001, "ci": [-0.170, 0.173]},
+    "short": {"n": 203, "exp": -0.417, "ci": [-0.608, -0.227]},
+    # The parts that stop this being an accident of one window: it is negative
+    # in BOTH halves and gets worse without the best symbols, so the sign is
+    # not resting on a lucky few. The one positive cut, break-long at +0.173R,
+    # has an interval containing zero and is a hypothesis, not a finding.
+    "minus_top5": {"n": 445, "exp": -0.255, "ci": [-0.389, -0.122]},
+    "early_half": {"n": 246, "exp": -0.230, "ci": [-0.414, -0.047]},
+    "late_half": {"n": 247, "exp": -0.112, "ci": [-0.293, 0.069]},
+    "break_long": {"n": 171, "exp": 0.173, "ci": [-0.053, 0.399]},
+    "window": "2026-08-23, 52 symbols × ~10 days of 15m",
+    # One window, one regime. The short side being far worse than the long
+    # side is exactly what a bull window produces whether or not the rule is
+    # bad, so it is reported and not acted on.
+    "caveat": "one window, one regime",
 }
 
 

@@ -207,6 +207,12 @@ def read(ohlcv: list, at: int = None) -> dict:
         "ts": int(ohlcv[i][0]),
         "close": c, "open": o,
         "tunnel_top": tun_hi, "tunnel_bottom": tun_lo, "ema200": trend[i],
+        # The same three-state reading zones.py records, under the same name,
+        # so one rule can be written across both books instead of two rules
+        # that drift. A reclaim is above the band by construction — stating it
+        # anyway means the field is never absent on a row this detector made.
+        "tunnel": ("above" if c > tun_hi
+                   else "below" if c < tun_lo else "inside"),
         "ema_fast": fast[i], "ema_slow": slow[i],
         # None, not 0.0, when there is no volume history to compare against.
         # A missing reading written as a neutral default asserts "it did not

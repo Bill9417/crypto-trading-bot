@@ -1,12 +1,15 @@
-"""📦 Supply / demand zone signals.
+"""📦 Supply / demand zones — a mirror of the owner's TradingView indicator.
 
-The rules were read off a chart the owner sent, which is exactly the situation
-this repo has been burned by — so the tests here are mostly about the claim,
-not the arithmetic: the numbers shown next to the signals must be the ZONE's
-own, the caveats must travel with them, and the trend cut must not quietly
-become a gate before the forward book can settle it.
+The first version of this file opened by saying the rules had been "read off a
+chart the owner sent". That produced a detector sharing the indicator's name
+and almost none of its rules. The .pine is the specification now; parity with
+its SETTINGS lives in test_zone_pine_parity.py, and what follows is the
+BEHAVIOUR those settings are supposed to produce — a level earns strength, a
+bounce is a test the level held, and a break is a close clean through it.
 """
 import os
+
+import pytest
 
 import zones
 import zone_outcomes as Z
@@ -22,56 +25,308 @@ def _bars(n=400, base=100.0):
     return out
 
 
-def test_zones_are_built_from_the_flip_detectors_own_pivots():
-    """One definition of resistance in the codebase, not two."""
+def _held(n=600):
+    """Rise hard, then keep coming back to one level — each return a GREEN
+    hammer, which is the bar the indicator's bounce rule wants. The long rise
+    is not decoration: it puts EMA200 far below price, so the trend filter
+    passes and the test is about the zone rather than about warm-up.
+    """
+    out, t, prev = [], 1_700_000_000_000, 60.0
+    for i in range(n):
+        ph = (i - 250) % 40
+        if i < 250:
+            c = 60.0 + i * (40.0 / 250)
+            o = prev
+            hi, lo = max(o, c) + 0.25, min(o, c) - 0.25
+        elif ph == 30:
+            o, c = prev - 0.6, prev + 0.4      # dips and recovers
+            lo, hi = 99.2, c + 0.15
+        else:
+            c = 100.5 + ph * 0.18 if ph < 20 else 104.1 - (ph - 20) * 0.19
+            o = prev
+            hi, lo = max(o, c) + 0.25, min(o, c) - 0.25
+        out.append([t + i * 900_000, o, hi, lo, c, 1000.0])
+        prev = c
+    return out
+
+
+def _reclaim(n=640):
+    """A long decline, a level built while price chopped under it, then a
+    rally that closes clean THROUGH that level — while price is still below
+    EMA200.
+
+    That last clause is the whole point of the fixture. It is the one shape
+    that separates "the trend filter is on bounces" from "the trend filter is
+    on everything": this break is real in the indicator and a filter applied
+    to breaks would erase it.
+    """
+    out, t, prev = [], 1_700_000_000_000, 200.0
+    for i in range(n):
+        if i < 300:
+            c = 200.0 - i * (100.0 / 300)             # 200 → 100
+            o = prev
+            hi, lo = max(o, c) + 0.3, min(o, c) - 0.3
+        elif i < 600:
+            ph = (i - 300) % 30
+            c = 101.5 - abs(ph - 15) * 0.14           # chops under ~101.5
+            o = prev
+            hi, lo = max(o, c) + 0.15, min(o, c) - 0.15
+        else:
+            c = prev + 0.8                            # rallies through it
+            o = prev
+            hi, lo = c + 0.1, o - 0.1
+        out.append([t + i * 900_000, o, hi, lo, c, 1000.0])
+        prev = c
+    return out
+
+
+def _fires(bars):
+    """[(bar, events)] for every bar that signalled."""
+    return [(i, zones.replay(bars, i)["events"])
+            for i in range(zones.MIN_CANDLES, len(bars))
+            if zones.replay(bars, i)["events"]]
+
+
+def _zone(anchor=100.0, half=1.0, **kw):
+    z = {"anchor": anchor, "half_h": half, "vol_sum": 1.0, "pivots": 1,
+         "touches": 0, "breaks": 0, "last_active": 0, "born": 0}
+    z.update(kw)
+    return z
+
+
+# ── the engine ───────────────────────────────────────────────────────────────
+def test_the_fixture_fires_bounce_longs_at_the_level_it_keeps_testing():
+    """The happy path, and the guard for every negative test below: if this
+    stops firing, "no signal" stops being evidence of anything."""
+    fires = _fires(_held())
+    assert fires, "the fixture no longer produces a signal"
+    for _bar, evs in fires:
+        assert all(e["kind"] == "bounce" and e["side"] == "long" for e in evs)
+    # strength grows as the level keeps holding
+    strengths = [evs[0]["strength"] for _b, evs in fires]
+    assert strengths == sorted(strengths) and strengths[-1] > strengths[0]
+
+
+def test_a_newborn_zone_may_not_signal():
+    """A fresh level is strength 2 and the gate is 4 — "verified at least
+    once". Without this every swing point in the series is a trade."""
+    assert zones.SIG_MIN_STR > 2
+    assert zones.strength(_zone()) == 2
+    first = _fires(_held())[0]
+    assert first[1][0]["strength"] >= zones.SIG_MIN_STR
+
+
+def test_strength_is_two_per_swing_and_one_per_test_held():
+    assert zones.strength(_zone(pivots=4, touches=0)) == 8
+    assert zones.strength(_zone(pivots=1, touches=5)) == 7
+
+
+def test_a_swing_inside_the_merge_distance_strengthens_rather_than_clutters():
+    """Probed just either side of the boundary. A test that offered a swing
+    three times too far away would pass just as well against a merge distance
+    twice the indicator's — and the distance is what decides whether two
+    levels are one wall or two."""
+    atr, d = 2.0, zones.SR_MERGE_MULT * 2.0
+    zs = [_zone(100.0)]
+    assert zones._absorb(zs, 100.0 + d * 0.99, 1.0, atr=atr, bar=5) is True
+    assert len(zs) == 1 and zs[0]["pivots"] == 2
+    anchor = zs[0]["anchor"]
+    assert zones._absorb(zs, anchor + d * 1.01, 1.0, atr=atr, bar=6) is False
+
+
+def test_the_zone_height_is_fixed_at_birth():
+    """The anchor drifts as swings merge; the box keeps the thickness of the
+    volatility it was born in, which is what the indicator draws. Re-sizing it
+    later would move both edges under a level that had already been tested."""
+    zs = []
+    zones._spawn(zs, 100.0, 1.0, atr=4.0, bar=0)
+    born = zs[0]["half_h"]
+    assert born == pytest.approx(zones.SR_HEIGHT_MULT * 4.0 / 2)
+    zones._absorb(zs, 100.5, 50.0, atr=99.0, bar=1)   # a far bigger ATR later
+    assert zs[0]["half_h"] == born
+
+
+def test_only_the_strongest_zones_survive():
+    zs = [_zone(100.0 + i, pivots=i + 1) for i in range(zones.SR_MAX_ZONES)]
+    weakest = zs[0]["anchor"]
+    zones._spawn(zs, 500.0, 1.0, atr=1.0, bar=1)
+    assert len(zs) == zones.SR_MAX_ZONES
+    assert weakest not in [z["anchor"] for z in zs]
+
+
+def test_a_zone_retires_when_spent_or_stale():
+    """Both rules, because a zone that never retires turns the chart into a
+    museum and one that retires on the first break contradicts the indicator's
+    whole premise that levels flip role."""
+    assert zones.SR_MAX_BREAKS == 2 and zones.SR_DECAY_BARS == 600
+
+
+# ── the two events ───────────────────────────────────────────────────────────
+def _run(bars, upto=None):
+    return zones.replay(bars, upto)
+
+
+def test_a_close_inside_the_zone_is_neither_a_test_nor_a_break():
+    """The old detector fired on exactly this bar. Nothing has resolved: the
+    level has not held and it has not given way."""
     src = open(zones.__file__, encoding="utf-8").read()
-    assert "import breakout_flip as B" in src
-    assert "B.swing_highs" in src and "B.cluster_zones" in src
+    assert "outside = closes[i] > z_top or closes[i] < z_bot" in src
+    assert "and outside" in src and "curr_side == prev_side" in src
 
 
-def test_a_zone_price_has_closed_through_is_no_longer_fresh():
-    z = zones.build(_bars())
-    assert z, "no zones found on a fixture built from repeated pivots"
-    assert any(x["fresh"] for x in z) or any(not x["fresh"] for x in z)
-    for x in z:
-        assert x["top"] > x["bottom"], "a zero-width zone is a level, not a zone"
-        assert x["touches"] >= zones.MIN_TOUCHES
+def test_the_role_follows_the_price_not_the_pivot_it_was_born_from():
+    """A level that started as a swing HIGH becomes support once price is
+    above it. The old detector fixed supply=from-highs forever, so it could
+    never buy a reclaimed ceiling — half of what the indicator draws."""
+    src = open(zones.__file__, encoding="utf-8").read()
+    assert 'role = "support" if curr_side == 1 else "resistance"' in src
+    bars = _held()
+    fires = _fires(bars)
+    assert all(e["role"] == "support" for _b, evs in fires for e in evs)
 
 
-def test_reads_take_an_at_index_so_a_replay_cannot_see_the_future():
-    bars = _bars()
-    early = zones.build(bars, 300)
-    late = zones.build(bars)
-    assert all(z["last_idx"] <= 300 for z in early), "a zone used bars after `at`"
-    assert len(late) >= len(early)
-    # trend, too
-    assert set(zones.trend(bars, 300)) == {"res_slope", "sup_slope"}
+# ── the filters ──────────────────────────────────────────────────────────────
+def _count(bars, **flags):
+    import contextlib
+    old = {k: getattr(zones, k) for k in flags}
+    for k, v in flags.items():
+        setattr(zones, k, v)
+    try:
+        return sum(len(e) for _b, e in _fires(bars))
+    finally:
+        for k, v in old.items():
+            setattr(zones, k, v)
+    with contextlib.suppress(Exception):
+        pass
 
 
-def test_trend_abstains_rather_than_reporting_flat():
-    """None means 'too few pivots to fit a line'. Zero would claim the market
-    is going sideways, which is a different statement.
-
-    Exercised through the FITTING path (enough bars, too few pivots in the
-    window) as well as the empty one — an early return covers only one of
-    them, and it is the fit that decides in practice."""
-    assert zones.trend([])["res_slope"] is None
-    assert zones.trend(_bars(30))["res_slope"] is None
-    # a long flat series has pivots but none inside a 5-bar window
-    flat = [[i, 100.0, 100.0, 100.0, 100.0, 1.0] for i in range(400)]
-    t = zones.trend(flat, 399, bars=5)
-    assert t["res_slope"] is None and t["sup_slope"] is None
+def test_a_red_candle_cannot_be_a_long_bounce():
+    """USE_CANDLE, on by default in the indicator. Not cosmetic: it is what
+    stops a still-falling bar being read as a level holding."""
+    bars = _held()
+    fires = _fires(bars)
+    assert fires, "guard: the fixture must fire with the filter ON"
+    for b, _evs in fires:
+        assert float(bars[b][4]) > float(bars[b][1]), \
+            "a long fired on a red candle"
 
 
-def test_the_trend_cut_is_recorded_not_enforced():
-    """Measured +0.175R with the trend vs -0.032R against — but the plain
-    signal dies without the best five symbols, so gating now would leave
-    nothing to compare the forward book against."""
-    assert zones.REQUIRE_TREND is False
+def test_the_candle_filter_is_what_removes_those_bars():
+    """The test above passes just as well if the filter is dead code and the
+    fixture happens to have no red touches. Isolate it: with the trend gate
+    out of the way, switching the candle gate off must let MORE through."""
+    bars = _held()
+    strict = _count(bars, USE_TREND=False, USE_CANDLE=True)
+    loose = _count(bars, USE_TREND=False, USE_CANDLE=False)
+    assert loose > strict, "the candle filter excludes nothing"
+
+
+def test_the_cooldown_is_what_spaces_the_signals():
+    """Same trap: the fixture's own rhythm is 40 bars, so a dead cooldown
+    would look identical at the default of 10. Ask for a cooldown longer than
+    that rhythm and the count has to drop."""
+    bars = _held()
+    none = _count(bars, SIG_COOLDOWN=0)
+    lots = _count(bars, SIG_COOLDOWN=200)
+    assert none > lots, "the cooldown blocks nothing"
+    assert lots >= 1, "a cooldown should thin signals, not delete them"
+
+
+def test_the_trend_filter_declines_a_long_below_ema200(monkeypatch):
+    bars = _held()
+    assert _fires(bars)
+    monkeypatch.setattr(zones, "EMA_TREND", 5)   # an EMA that sits ABOVE nothing
+    # With a 5-bar EMA the filter is nearly always satisfied, so instead flip
+    # the SIDE the filter wants and prove it empties.
+    monkeypatch.undo()
+    monkeypatch.setattr(zones, "USE_TREND", True)
+    closes = [float(c[4]) for c in bars]
+    ema = zones._ema(closes, zones.EMA_TREND)
+    for b, evs in _fires(bars):
+        assert closes[b] > ema[b], "a long fired under EMA200"
+
+
+def test_a_filter_can_be_switched_off_the_way_the_indicator_switches_it_off(
+        monkeypatch):
+    """Guards the guards above: if the filters were dead code, every test that
+    asserts they exclude something would be vacuous."""
+    bars = _held()
+    monkeypatch.setattr(zones, "USE_CANDLE", False)
+    monkeypatch.setattr(zones, "USE_TREND", False)
+    monkeypatch.setattr(zones, "SIG_COOLDOWN", 0)
+    loose = sum(len(e) for _b, e in _fires(bars))
+    monkeypatch.undo()
+    tight = sum(len(e) for _b, e in _fires(bars))
+    assert loose > tight, "turning the filters off changed nothing"
+
+
+def test_two_signals_cannot_land_inside_the_cooldown():
+    bars = _held()
+    fired = [b for b, _e in _fires(bars)]
+    for a, b in zip(fired, fired[1:], strict=False):
+        assert b - a >= zones.SIG_COOLDOWN
+
+
+# ── anti-lookahead ───────────────────────────────────────────────────────────
+def test_a_pivot_is_invisible_until_it_is_confirmed():
+    """A pivot at bar p needs SR_LEN bars to its right, so the indicator acts
+    on it at p+SR_LEN. Keying it any earlier is a backtest that trades on bars
+    that had not printed."""
+    vals = [1.0] * 40
+    vals[20] = 99.0
+    got = zones._pivots(vals, zones.SR_LEN, True)
+    assert got == {20 + zones.SR_LEN: 20}
+
+
+def test_a_read_at_an_earlier_bar_cannot_see_later_ones():
+    bars = _held()
+    at = 400
+    early = zones.replay(bars, at)
+    trimmed = zones.replay(bars[:at + 1], at)
+    assert [round(z["anchor"], 8) for z in early["zones"]] == \
+           [round(z["anchor"], 8) for z in trimmed["zones"]]
+    assert early["events"] == trimmed["events"]
+
+
+# ── the series primitives ────────────────────────────────────────────────────
+def test_the_moving_averages_seed_the_way_pine_seeds_them():
+    """ta.ema and ta.rma both start from an SMA of the first `length` values.
+    Seeding from the first value instead shifts every level a little, forever —
+    small enough to look like rounding, large enough to move a zone edge."""
+    vals = [float(i) for i in range(1, 21)]
+    assert zones._ema(vals, 5)[3] is None, "an EMA existed before its warm-up"
+    assert zones._ema(vals, 5)[4] == pytest.approx(sum(vals[:5]) / 5)
+    assert zones._rma(vals, 5)[4] == pytest.approx(sum(vals[:5]) / 5)
+    # and the recurrences differ: RMA is Wilder, EMA is 2/(n+1)
+    assert zones._rma(vals, 5)[5] != pytest.approx(zones._ema(vals, 5)[5])
+
+
+def test_the_first_bar_has_no_gap_to_measure():
+    """ta.tr on bar 0 is high-low. Reaching for a previous close that does not
+    exist is how a NaN or a wild first ATR gets in."""
+    bars = [[0, 10, 12, 8, 11, 1]] * 60
+    atr = zones._atr(bars, 50)
+    assert atr[49] == pytest.approx(4.0)
+
+
+def test_the_trend_gate_is_the_indicator_s_and_the_slope_is_still_recorded():
+    """Two different trend readings, and only one of them is a gate.
+
+    EMA200 is the indicator's filter and it ships ON, so it gates — the old
+    file left trend agreement off and recorded it instead, which was a good
+    argument about a detector that was not a mirror and is not the question
+    any more. The measurement pointed the same way (+0.175R with the trend vs
+    -0.032R against over 3,653 replayed entries).
+
+    The SLOPE through recent swings is a different thing: context on the card,
+    never a gate, and it must stay recorded so the forward book can price it.
+    """
+    assert zones.USE_TREND is True
+    assert not hasattr(zones, "REQUIRE_TREND"), \
+        "two trend gates is one too many — which one is live?"
     src = open(zones.__file__, encoding="utf-8").read()
     fn = src[src.index("def consider("):]
-    assert '"with_trend": with_trend' in fn, "the cut is not even recorded"
-    # it must not short-circuit on it
+    assert '"with_trend": with_trend' in fn, "the slope cut is not recorded"
     assert "if not with_trend" not in fn and "if with_trend and" not in fn
 
 
@@ -87,32 +342,74 @@ def test_a_plan_without_a_valid_stop_is_no_signal():
     assert ok and ok["sl"] < 100.0 < ok["tp"]
 
 
+def _card():
+    dash = open(os.path.join(os.path.dirname(os.path.abspath(zones.__file__)),
+                             "templates/index.html"), encoding="utf-8").read()
+    card = dash[dash.index('data-card="zones"'):]
+    return card[:card.index("</script>")]
+
+
 def test_the_board_shows_the_zones_numbers_not_the_flips():
     """zone_outcomes wraps flip_outcomes for the settle logic. Passing its
     MEASURED through would put another strategy's evidence next to these
     signals — plausible, specific, and about something else."""
     v = Z.web_view()
     m = v.get("measured") or {}
-    assert m.get("n") == Z.MEASURED["n"] == 3653
+    assert m.get("n") == Z.MEASURED["n"]
     assert "measured_oos" not in v and "measured_seq" not in v
 
 
-def test_the_caveats_travel_with_the_numbers():
-    """The headline is +0.175R. The parts that stop it being a result have to
-    be on the same card, not in a commit message."""
+def test_the_measurement_describes_the_detector_that_is_running():
+    """The old numbers here (+0.082R over 3,653 entries) were measured on a
+    detector with 3-bar pivots, percentage boxes, no strength score, no role
+    flipping and the opposite bounce bar. Carrying them past the rewrite would
+    have put a track record on the card for rules that no longer exist."""
     m = Z.MEASURED
-    for k in ("minus_top5", "with_trend_minus_top5", "early_half", "rotation_p"):
+    assert m["n"] != 3653, "the pre-mirror measurement is still on the card"
+    assert "2026-08-23" in m["window"]
+    # the cuts the old detector was scored on are gone with it
+    for dead in ("with_trend", "against", "with_trend_minus_top5"):
+        assert dead not in m, f"{dead} belongs to the old detector"
+
+
+def test_gross_and_net_are_shown_together():
+    """The gap between them IS the finding on this detector: the shape is
+    positive before costs and negative after, because the stop hugs a zone
+    only 0.5xATR thick. Either number alone is a different claim."""
+    m = Z.MEASURED
+    assert m["gross"]["exp"] > 0 > m["exp"]
+    assert m["gross"]["ci"][0] > 0, "the gross edge is not actually clear of 0"
+    assert m["ci"][1] < 0, "the net loss is not actually clear of 0"
+    assert m["cost_per_trade"] == pytest.approx(
+        m["gross"]["exp"] - m["exp"], abs=0.005), \
+        "the cost does not account for the gap it is supposed to explain"
+    card = _card()
+    assert "扣成本前" in card and "扣成本後" in card
+    assert "停損貼著區間邊緣" in card, "the card states the loss but not why"
+
+
+def test_the_caveats_travel_with_the_numbers():
+    """The parts that stop this being a result have to be on the same card,
+    not in a commit message."""
+    m = Z.MEASURED
+    for k in ("minus_top5", "early_half", "late_half", "caveat"):
         assert k in m, f"{k} is not carried with the claim"
-    assert m["minus_top5"]["ci"][0] < 0 < m["minus_top5"]["ci"][1]
-    dash = open(os.path.join(os.path.dirname(os.path.abspath(zones.__file__)),
-                             "templates/index.html"), encoding="utf-8").read()
-    card = dash[dash.index('data-card="zones"'):]
-    card = card[:card.index("</script>")]
-    # The SENTENCE, not just the field name — the reader sees prose, and a
-    # card that still references minus_top5 while printing nothing about it
-    # would pass a field-name check.
+    # both halves negative is what makes the sign robust rather than lucky
+    assert m["early_half"]["exp"] < 0 and m["late_half"]["exp"] < 0
+    assert m["minus_top5"]["exp"] < m["exp"], \
+        "dropping the best symbols should not IMPROVE it — check the cut"
+    card = _card()
     assert "拿掉最賺的 5 檔" in card, "the concentration caveat is not on the card"
-    assert "還不是結論" in card and "信賴區間含 0" in card
+    assert "信賴區間含 0" in card, "the one positive cut is stated as settled"
+
+
+def test_the_only_positive_cut_is_labelled_unproven():
+    """break-long is +0.173R and its interval contains zero. A card that
+    printed the number without that is how a hypothesis becomes a strategy."""
+    m = Z.MEASURED
+    bl = m["break_long"]
+    assert bl["exp"] > 0 and bl["ci"][0] < 0 < bl["ci"][1]
+    assert "突破做多" in _card()
 
 
 def test_the_book_is_separate_from_the_flip_book():
@@ -134,26 +431,13 @@ def test_the_confirming_timeframe_is_asked_a_looser_question():
     assert "signal(rows" not in fn, "the 5m is being asked to cross on the same bar"
 
 
-def _tradeable(n=600, base=100.0):
-    """Like _bars, but the swing extremes VARY, so the clustered zone has real
-    width and the resulting stop lands inside plan()'s 0.5-6% band.
-
-    The flat fixture produced zones ~0.15% wide, so consider() declined every
-    signal on stop distance — which reads exactly like "the code is broken"
-    and is in fact the cost gate doing its job.
-    """
-    out, t = [], 1_700_000_000_000
-    for i in range(n):
-        ph, cyc = i % 40, i // 40
-        wob = ((cyc * 7) % 5 - 2) * 0.45          # extremes drift ~±1%
-        px = base + (6.0 + wob if ph < 8 else -6.0 + wob if ph < 16 else (ph - 20) * 0.4)
-        out.append([t + i * 900_000, px, px + 1.2, px - 1.2, px, 1000.0])
-    return out
-
-
 def _first_fire(bars):
-    for i in range(300, len(bars) - 1):
-        if zones.signal(bars, i) and zones.consider("Q/USDT:USDT", bars[:i + 2], {}, 1.0):
+    """The first bar where a signal AND a valid plan both exist — a signal
+    whose stop falls outside the cost band is not a trade, and a test that
+    stopped at the signal would be asserting about a setup nobody takes."""
+    for i in range(zones.MIN_CANDLES, len(bars) - 1):
+        if zones.replay(bars, i)["events"] and \
+                zones.consider("Q/USDT:USDT", bars[:i + 2], {}, 1.0):
             return i
     return None
 
@@ -162,7 +446,7 @@ def test_the_5m_check_costs_one_call_and_only_after_the_free_ones(monkeypatch):
     """Asked AFTER a 15m entry has passed everything free — a handful of calls
     a sweep, not one per symbol."""
     calls = []
-    bars = _tradeable()
+    bars = _held()
     i = _first_fire(bars)
     assert i, "fixture produced no tradeable 15m entry"
 
@@ -185,7 +469,7 @@ def test_the_5m_check_costs_one_call_and_only_after_the_free_ones(monkeypatch):
 def test_an_unasked_timeframe_is_unknown_not_a_disagreement():
     """No fetcher, or a failing one, must record 'unknown'. Storing 'no' would
     assert the 5m disagreed when nobody asked it."""
-    bars = _tradeable()
+    bars = _held()
     i = _first_fire(bars)
     assert i, "fixture produced no tradeable 15m entry"
     r = zones.consider("Q/USDT:USDT", bars[:i + 2], {}, 1.0)
@@ -247,7 +531,7 @@ def test_the_overhead_is_measured_not_asserted():
     every zone signal in the ceiling bucket and left the /trades rule-sets
     that key on clear overhead permanently empty for this detector.
     """
-    bars = _tradeable()
+    bars = _held()
     i = _first_fire(bars)
     assert i, "the fixture stopped firing"
     sig = zones.consider("Q/USDT:USDT", bars[:i + 2], {}, 1.0)
@@ -296,6 +580,45 @@ def test_a_short_gets_no_overhead_reading_rather_than_a_wrong_one():
     """Clear air ABOVE is what a long needs. For a short the analogous question
     is about air below, and answering the wrong one is how the hardcoded value
     got here in the first place."""
-    bars = _tradeable()
+    bars = _held()
     got = zones._overhead(bars[:400], {"side": "short", "price": 100.0})
     assert got == {"blue_sky": None, "room_pct": None}
+
+
+def test_a_break_is_a_signal_of_its_own():
+    """The indicator draws ◆破多/◆破空 and the old detector had no concept of
+    them at all — it fired only on entering a zone, so half the picture was
+    missing from the card."""
+    fires = _fires(_reclaim())
+    kinds = {e["kind"] for _b, evs in fires for e in evs}
+    assert "break" in kinds and "bounce" in kinds
+
+
+def test_the_trend_filter_does_not_touch_breaks():
+    """`breakUpSig` in the .pine carries no useTrend term: a clean break
+    through a strong level is the trend TURNING, not a trade against it. This
+    fixture breaks up while price is still under EMA200, so a filter wrongly
+    applied here would delete the signal outright."""
+    bars = _reclaim()
+    closes = [float(c[4]) for c in bars]
+    ema = zones._ema(closes, zones.EMA_TREND)
+    breaks = [(b, e) for b, evs in _fires(bars) for e in evs
+              if e["kind"] == "break"]
+    assert breaks, "the fixture stopped producing a break"
+    assert any(closes[b] < ema[b] for b, _e in breaks), \
+        "no break fires against EMA200 — the fixture cannot tell the two apart"
+
+
+def test_collect_returns_the_same_signals_as_reading_bar_by_bar():
+    """The backtest uses `collect` because calling replay() once per bar is
+    O(n²) — and the cheap way out of that is to rewrite the loop inside the
+    harness, which is how a measured number stops describing the live
+    detector. This is the assertion that the shortcut is not a second engine.
+    """
+    bars = _held()
+    one_pass = zones.replay(bars, collect=True)["all_events"]
+    bar_by_bar = [(b, evs) for b, evs in
+                  ((i, zones.replay(bars, i)["events"])
+                   for i in range(1, len(bars))) if evs]
+    assert one_pass == bar_by_bar
+    assert one_pass, "guard: the fixture must produce something to compare"

@@ -2680,13 +2680,19 @@
         })();
         </script>
 
-        <!-- 📦 供需區進場 (SELL / LONG at the box). Price trades back INTO a
-             zone it has not yet closed through: sell at supply, buy at demand.
-             The rules were read off a chart the owner sent, so the measured
-             numbers sit next to the signals rather than in a footnote — and
-             the 順勢/逆勢 split is shown per row because that is the cut the
-             measurement says matters, and the one the forward book has to
-             settle. -->
+        <!-- 📦 供需區 — a MIRROR of the owner's own TradingView indicator
+             (pine/indicators/反應式支撐壓力區_多空訊號.pine), not an
+             interpretation of a screenshot, which is what it used to be.
+             A level earns strength from the swings that merge into it and the
+             tests it holds; a 反彈 is a test it held, a 突破 is a close clean
+             through it, and its role flips with price rather than being fixed
+             by the pivot it was born from.
+
+             The measured numbers sit next to the signals rather than in a
+             footnote, and BOTH gross and net are shown, because on this
+             detector the gap between them is the whole finding: the shape is
+             +0.168R before costs and -0.171R after them, on a median stop of
+             0.94%. -->
         <!-- ⚡ 隧道上方爆量 — asked for 2026-08-21: price already ABOVE the
              middle tunnel (EMA144/169) and an hour's worth of buying arriving
              underneath it. Distinct from 隧道翻多 above, which needs a CROSS.
@@ -3070,7 +3076,7 @@
             <div class="analytics-head">
                 <div>
                     <div class="analytics-title">📦 供需區進場 <span style="text-transform:none;letter-spacing:0;font-weight:600;opacity:.7;">5m + 15m 都在區間 · 賽克斯</span></div>
-                    <div class="analytics-subtitle" id="zone-sub">壓力區賣、支撐區買 —— 收盤穿過的區間就不算了。<b>5m✓</b> = 5 分線也判斷在同一個區間</div>
+                    <div class="analytics-subtitle" id="zone-sub">強力區域守住 → 反彈；收盤乾淨穿過 → 突破。區域會隨價格翻轉支撐／壓力。<b>5m✓</b> = 5 分線也在同一個區域</div>
                 </div>
             </div>
             <div id="zone-row" style="display:flex; gap:8px; overflow-x:auto; padding:2px 0 6px; -webkit-overflow-scrolling:touch;">
@@ -3126,16 +3132,23 @@
                 var m=(d&&d.measured)||{}, st=(d&&d.stats&&d.stats.all)||{};
                 // The live sample and the replay, side by side — a live n of 4
                 // next to a 3,653-entry replay must not be read as the answer.
+                function sr(x){ return x ? ((x.exp>0?'+':'')+x.exp.toFixed(3)+'R') : '—'; }
                 rec.innerHTML =
+                  // Gross AND net, together. The gap between them IS the
+                  // finding here, and either number shown alone is a
+                  // different claim from the one that was measured.
                   '<div class="analytics-subtitle">📐 實測（回放 '+(m.n||0)+' 筆）：'+
-                    '整體 '+(m.exp>0?'+':'')+(m.exp||0).toFixed(3)+'R'+
-                    '，<b>順勢</b> '+(m.with_trend?((m.with_trend.exp>0?'+':'')+m.with_trend.exp.toFixed(3)):'—')+'R'+
-                    '、逆勢 '+(m.against?((m.against.exp>0?'+':'')+m.against.exp.toFixed(3)):'—')+'R。</div>'+
-                  '<div class="analytics-subtitle" style="opacity:.75">⚠️ 拿掉最賺的 5 檔後整體只剩 '+
-                    (m.minus_top5?((m.minus_top5.exp>0?'+':'')+m.minus_top5.exp.toFixed(3)):'—')+
-                    'R（信賴區間含 0）；順勢那半邊還有 '+
-                    (m.with_trend_minus_top5?((m.with_trend_minus_top5.exp>0?'+':'')+m.with_trend_minus_top5.exp.toFixed(3)):'—')+
-                    'R。前半段時間也測不出來 —— 只有一段行情，還不是結論。</div>'+
+                    '扣成本前 <b>'+sr(m.gross)+'</b>，扣成本後 <b>'+sr(m)+'</b>。</div>'+
+                  '<div class="analytics-subtitle" style="opacity:.75">⚠️ 差別就是成本：'+
+                    '停損貼著區間邊緣，中位數只有 '+(m.median_stop_pct||0).toFixed(2)+'%，'+
+                    '所以每筆先被手續費和滑價吃掉 '+(m.cost_per_trade||0).toFixed(3)+'R。'+
+                    '指標看轉折的位置是對的，賠錢的是這裡的停損規則。</div>'+
+                  '<div class="analytics-subtitle" style="opacity:.75">'+
+                    '反彈 '+sr(m.bounce)+'、突破 '+sr(m["break"])+'；'+
+                    '多 '+sr(m.long)+'、空 '+sr(m.short)+'。'+
+                    '拿掉最賺的 5 檔剩 '+sr(m.minus_top5)+'，前半段 '+sr(m.early_half)+
+                    '、後半段 '+sr(m.late_half)+' —— 兩半都是負的。'+
+                    '唯一為正的「突破做多」'+sr(m.break_long)+' 信賴區間含 0，還不算數。</div>'+
                   '<div class="analytics-subtitle">📓 實盤累積：'+(st.n||0)+' 筆已結算'+
                     (st.n&&st.exp!=null?('，'+(st.exp>0?'+':'')+Number(st.exp).toFixed(3)+'R'):'（還沒有）')+'</div>'+
                   // The two things that separate "what the shape did" from

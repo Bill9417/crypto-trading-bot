@@ -87,3 +87,26 @@ def test_every_sidebar_label_has_a_chinese_translation():
                if x not in keys and x not in proper
                and not re.search(r"[一-鿿]", x)]
     assert not missing, f"sidebar labels with no Chinese: {missing}"
+
+
+def test_no_page_invents_its_own_content_width():
+    """app.css calls --page-max "ONE shared content width for every page + the
+    nav". Four pages carried their own number and sat at a different width
+    from the sidebar and from each other, which reads as a broken layout
+    rather than as a choice. Media queries are exempt — those are breakpoints,
+    not content widths.
+    """
+    bad = {}
+    for name in sorted(os.listdir(TPL)):
+        if not name.endswith(".html"):
+            continue
+        with open(os.path.join(TPL, name), encoding="utf-8") as f:
+            src = f.read()
+        for m in re.finditer(r"max-width:\s*(\d{3,4})px", src):
+            line_start = src.rfind("\n", 0, m.start()) + 1
+            line = src[line_start:src.find("\n", m.start())]
+            if "@media" in line or "min-width" in line:
+                continue
+            if int(m.group(1)) >= 1000:      # a page container, not a card
+                bad.setdefault(name, []).append(line.strip())
+    assert not bad, f"pages with their own content width: {bad}"

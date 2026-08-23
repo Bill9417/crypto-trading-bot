@@ -474,3 +474,76 @@ def test_the_page_pill_comes_from_the_server_not_from_segment():
               encoding="utf-8") as f:
         html = f.read()
     assert "r.overhead===" in html and "r.segment===" not in html
+
+
+# ── the tunnel rule ─────────────────────────────────────────────────────────
+def _tun(key, side, tunnel, fired=0, exit_ts=100, r=1.0):
+    row = _row(key, "blue", fired, exit_ts, r, "tp")
+    row["side"] = side
+    row["tunnel"] = tunnel
+    return row
+
+
+def test_only_longs_above_the_band_are_kept():
+    keep = L.VARIANTS["long_above_tunnel"]["keep"]
+    assert keep(_tun("A", "long", "above")) is True
+    assert keep(_tun("B", "long", "below")) is False
+    assert keep(_tun("C", "short", "above")) is False
+
+
+def test_inside_the_band_is_declined_too():
+    """The rule as first stated was "skip below". Measured, the INSIDE bucket
+    is the worst of the three (-0.757R vs -0.341R), so a rule that only
+    excluded `below` would leave the losers in and look like it had done
+    something."""
+    keep = L.VARIANTS["long_above_tunnel"]["keep"]
+    assert keep(_tun("D", "long", "inside")) is False
+
+
+def test_an_unread_band_is_not_treated_as_above_it():
+    """None is a missing reading, not a passing one. Counting it as above
+    would put trades in the filtered book the filter never checked — the same
+    fabricated-default this repo has now hit five times."""
+    keep = L.VARIANTS["long_above_tunnel"]["keep"]
+    assert keep(_tun("E", "long", None)) is False
+    row = _tun("F", "long", "above")
+    del row["tunnel"]
+    assert keep(row) is False
+
+
+def test_the_band_reading_is_stored_on_every_logged_signal():
+    """A rule cannot be measured against the trades it declines unless those
+    trades carry the field too."""
+    st = L._blank()
+    sig = _sig("A")
+    sig["tunnel"] = "below"
+    L.record(sig, "zone", st, BASE_TS)
+    assert st["rows"][0]["tunnel"] == "below"
+    # ...and absence stays absence
+    st2 = L._blank()
+    L.record(_sig("B"), "zone", st2, BASE_TS)
+    assert st2["rows"][0]["tunnel"] is None
+
+
+def test_both_detectors_name_the_reading_the_same_thing():
+    """Two names for one reading is two rules that drift. zones.py and
+    vegas_reclaim.py both emit `tunnel`, so one variant covers both books."""
+    import os
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for mod in ("zones.py", "vegas_reclaim.py"):
+        with open(os.path.join(here, mod), encoding="utf-8") as f:
+            assert '"tunnel"' in f.read(), mod
+
+
+def test_the_page_lands_on_a_tab_that_has_trades_in_it():
+    """It defaulted to 'flip' unconditionally, so an empty flip book rendered
+    "no trades yet" with "zone (90)" sitting right beside it — which reads as a
+    broken page, not as a tab you are supposed to click. A deliberate click on
+    an empty source must still be honoured, so the auto-pick runs once."""
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "templates", "trades.html"),
+              encoding="utf-8") as f:
+        html = f.read()
+    assert "if (!PICKED && !srcs[SOURCE])" in html
+    assert "if (tab) PICKED = true;" in html, \
+        "clicking a tab does not stop the auto-pick overriding it"
