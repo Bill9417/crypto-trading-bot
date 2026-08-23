@@ -335,11 +335,18 @@ S1_BYBIT_LEVERAGE = int(os.getenv("S1_BYBIT_LEVERAGE", "10"))
 # consistent with a true loss rate of 21%.
 ZONE_BYBIT_LIVE = _env_bool("ZONE_BYBIT_LIVE", False)
 ZONE_BYBIT_ORDER_USDT = float(os.getenv("ZONE_BYBIT_ORDER_USDT", "200"))
-ZONE_BYBIT_LEVERAGE = int(os.getenv("ZONE_BYBIT_LEVERAGE", "5"))
+# Leverage does NOT change the loss at the stop — 200 USDT x a ~1% stop is
+# ~2 USDT at any leverage. It sets how much margin each position ties up, and
+# how far liquidation sits from entry.
+ZONE_BYBIT_LEVERAGE = int(os.getenv("ZONE_BYBIT_LEVERAGE", "10"))
 # A real account cannot hold what an uncapped replay holds. The card's number
 # is computed with NO cap, so live results will differ from it by whatever the
 # cap declines — which is reported on the card as "若同時只持有 N 筆".
-ZONE_BYBIT_MAX_OPEN = int(os.getenv("ZONE_BYBIT_MAX_OPEN", "3"))
+# Sized to the ACCOUNT, not to a round number: with ~98 USDT free and 20 USDT
+# of margin per trade plus the 1.3x entry buffer, the fifth is refused at the
+# exchange anyway. A cap above what fits is not a bigger position book, it is
+# a rejection message per sweep.
+ZONE_BYBIT_MAX_OPEN = int(os.getenv("ZONE_BYBIT_MAX_OPEN", "4"))
 # Binance deprecated ccxt's set_sandbox_mode for futures, so we point the USD-M
 # endpoints at the demo/testnet host directly. Options seen in the wild:
 #   demo-fapi.binance.com        → new "Demo Trading" (keys from demo.binance.com)

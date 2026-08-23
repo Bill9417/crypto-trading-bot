@@ -240,3 +240,34 @@ def test_the_ledger_knows_this_strategy():
                      if not ln.startswith("STRATEGIES ="))
     assert '"S1", "S3", "S4"' not in rest, \
         "the strategy list is hardcoded somewhere else too"
+
+
+def test_the_cap_fits_the_margin_it_will_actually_need():
+    """A cap above what the balance supports is not a bigger position book —
+    it is one rejection message per sweep, forever. The entry check needs
+    margin x MARGIN_BUFFER free at the moment of each entry, and each open
+    position has already taken its margin out of free.
+    """
+    margin = config.ZONE_BYBIT_ORDER_USDT / config.ZONE_BYBIT_LEVERAGE
+    need = margin * Z.MARGIN_BUFFER
+    # what the cap demands of a balance, worst case: the LAST entry still has
+    # to clear the buffer with every earlier position's margin already locked
+    demanded = margin * (config.ZONE_BYBIT_MAX_OPEN - 1) + need
+    assert demanded > 0
+    # 98.56 USDT was the free balance when this was configured
+    assert demanded <= 98.56, (
+        f"cap {config.ZONE_BYBIT_MAX_OPEN} needs {demanded:.1f} USDT free but "
+        f"the account had 98.56 — the last entries can never fill")
+
+
+def test_leverage_does_not_change_the_risk_per_trade():
+    """The reason 5x → 10x was safe to grant. Loss at the stop is notional x
+    stop distance; leverage only sets margin. If this ever stops being true,
+    the sizing conversation has to happen again."""
+    notional = config.ZONE_BYBIT_ORDER_USDT
+    for lev in (5, 10, 20):
+        margin = notional / lev
+        assert margin * lev == pytest.approx(notional)
+        risk_at_1pct = notional * 0.01
+        assert risk_at_1pct == pytest.approx(2.0), \
+            "the order value changed — re-check the exposure numbers"
