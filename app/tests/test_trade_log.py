@@ -1334,3 +1334,32 @@ def test_the_panel_lists_the_actual_trades():
     # `(false ? ...)` passed a presence check while rendering nothing.
     assert "(r.trades && r.trades.length ?" in js
     assert "tl-realrow" in js and ".tl-realrow {" in html
+
+
+def test_two_detectors_on_the_same_bar_are_two_rows_not_a_duplicate():
+    """The Binance sweep and the Bybit sweep both watch GRASS. On 2026-08-24
+    both fired on the 16:00 bar; the Binance one recorded first, the Bybit one
+    collided on the key and note() returned False — while the EXECUTOR, which
+    does not consult the log, opened the position anyway. It stopped out for
+    -1.46 USDT and the book had NO ROW FOR IT.
+
+    Two exchanges reading the same bar are two observations. Only a re-read of
+    the same sweep is a duplicate.
+    """
+    st = L._blank()
+    sig = _sig("GRASS", ts=1_787_557_500_000)
+    assert L.record(sig, "zone", st, BASE_TS) is True
+    assert L.record(sig, "zone_bybit", st, BASE_TS) is True, \
+        "the second venue's view of the same bar was dropped"
+    assert len(st["rows"]) == 2
+    assert {r["source"] for r in st["rows"]} == {"zone", "zone_bybit"}
+
+
+def test_the_same_sweep_still_cannot_record_a_bar_twice():
+    """Guards the guard: keying on the source must not make every re-read a
+    new row, which is what the key existed to prevent."""
+    st = L._blank()
+    sig = _sig("A", ts=7)
+    assert L.record(sig, "zone_bybit", st, BASE_TS) is True
+    assert L.record(sig, "zone_bybit", st, BASE_TS + 999) is False
+    assert len(st["rows"]) == 1

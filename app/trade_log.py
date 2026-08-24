@@ -102,10 +102,22 @@ def save(store: dict, path: str = None) -> None:
             pass
 
 
-def key_of(sig: dict) -> str:
+def key_of(sig: dict, source: str = "") -> str:
     """bar_ts, not wall-clock: re-reading the same closed bar must not create a
-    second copy of the same signal."""
-    return f"{sig.get('symbol')}:{int(sig.get('ts') or sig.get('bar_ts') or 0)}"
+    second copy of the same signal.
+
+    THE SOURCE IS PART OF THE KEY, and leaving it out cost a real trade. The
+    Binance sweep and the Bybit sweep both watch GRASS, and on 2026-08-24 both
+    fired on the bar at 16:00. The Binance one recorded first, so the Bybit
+    one collided and note() returned False — while the EXECUTOR, which does
+    not consult the log, went ahead and opened the position. It stopped out
+    for -1.46 USDT and the book had no row for it at all.
+
+    Two detectors on two exchanges reading the same bar are two observations,
+    not a duplicate. Only a re-read of the SAME sweep is.
+    """
+    base = f"{sig.get('symbol')}:{int(sig.get('ts') or sig.get('bar_ts') or 0)}"
+    return f"{base}:{source}" if source else base
 
 
 def record(sig: dict, source: str, store: dict = None,
@@ -123,7 +135,7 @@ def record(sig: dict, source: str, store: dict = None,
     entry, sl, tp = pl.get("entry"), pl.get("sl"), pl.get("tp")
     if not entry or not sl or not tp:
         return False
-    k = key_of(sig)
+    k = key_of(sig, source)
     if any(r.get("key") == k for r in store["rows"]):
         return False
     store["rows"].append({
