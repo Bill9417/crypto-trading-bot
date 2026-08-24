@@ -1363,3 +1363,43 @@ def test_the_same_sweep_still_cannot_record_a_bar_twice():
     assert L.record(sig, "zone_bybit", st, BASE_TS) is True
     assert L.record(sig, "zone_bybit", st, BASE_TS + 999) is False
     assert len(st["rows"]) == 1
+
+
+def test_the_analysis_reading_survives_into_the_row():
+    """A gate that is obeyed but not RECORDED cannot ever be scored — the row
+    would show a trade taken with no way to see why, and the variant that
+    measures the rule would silently match nothing."""
+    st = L._blank()
+    sig = _sig("A")
+    sig.update({"ca_lean": "偏多", "ca_long": 5, "ca_short": 1})
+    L.record(sig, "zone_bybit", st, BASE_TS)
+    r = st["rows"][0]
+    assert (r["ca_lean"], r["ca_long"], r["ca_short"]) == ("偏多", 5, 1)
+    assert L.analysis_agrees(r) is True
+
+
+def test_the_agreement_variant_selects_on_the_stored_reading():
+    """Guards the guard: storing the field is only useful if a variant can
+    group by it."""
+    agree = _row("A", "blue", 0, 100, 2.0, "tp")
+    agree.update({"side": "long", "ca_long": 4, "ca_short": 0})
+    against = _row("B", "blue", 1, 100, -1.0, "sl")
+    against.update({"side": "long", "ca_long": 0, "ca_short": 4})
+    b = L.board(store={"rows": [agree, against], "since": 0.0})
+    v = b["variants"]["blue_agree"]
+    keys = {t["key"] for t in v["trades"]}
+    assert keys == {"A"}, "the variant did not filter on the analysis"
+    assert b["variants"]["blue_only"]["stats"]["n"] == 2
+
+
+def test_the_unbacktested_rule_says_so_on_its_own_card():
+    """Every other variant arrived with a measured number. This one cannot be
+    backtested at all — coin_analysis reads the CURRENT funding, OI and
+    long/short ratio, with no way to reconstruct a past bar's verdict. A card
+    that showed it beside four measured rules without saying so would let that
+    difference disappear."""
+    html = _page()
+    js = html[html.index("<script>"):]
+    assert "T.noBacktest()" in js
+    assert "name==='blue_agree'" in js, "the warning is not tied to that rule"
+    assert "沒有回測" in html and "no backtest" in html

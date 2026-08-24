@@ -166,6 +166,11 @@ def record(sig: dict, source: str, store: dict = None,
         # neither. Stored here because record() copies a FIXED set of fields:
         # anything consider() returns and this list omits is gone, and the
         # first 217 live rows lost exactly this.
+        # 📊 幣種分析's verdict at signal time. Stored so the gate can be
+        # scored later instead of only obeyed.
+        "ca_lean": sig.get("ca_lean"),
+        "ca_long": sig.get("ca_long"),
+        "ca_short": sig.get("ca_short"),
         "signal_kind": sig.get("signal_kind"),
         "role": sig.get("role"),
         "strength": sig.get("strength"),
@@ -480,6 +485,21 @@ def overhead(row: dict) -> str:
     return "clear" if room >= target_pct else "blocked"
 
 
+# ── does 幣種分析 agree with the trade? ──────────────────────────────────────
+def analysis_agrees(row: dict) -> bool:
+    """多 > 空 for a long, 空 > 多 for a short.
+
+    Asked for after a long was taken on a coin the analysis called 偏空. A
+    MISSING read is not a passing one — same rule as an unmeasured overhead:
+    "might agree" is not agreement, and 22 of the swept Bybit perps have no
+    Binance listing for the analysis to read.
+    """
+    lc, sc = row.get("ca_long"), row.get("ca_short")
+    if not isinstance(lc, int) or not isinstance(sc, int):
+        return False
+    return lc > sc if (row.get("side") or "long") == "long" else sc > lc
+
+
 # ── the variants ─────────────────────────────────────────────────────────────
 # A variant is a NAME, a filter, and a capacity. Nothing else — the point is
 # that two rule-sets see identical data and differ only in what they decline.
@@ -555,6 +575,30 @@ VARIANTS = {
     # and a rule whose failure mode is known is worth watching forward. The
     # card carries the fill rate next to the expectancy so the mechanism stays
     # visible rather than being re-argued.
+    # Type 5, asked for 2026-08-24 after a long was taken on a coin the
+    # analysis called 偏空. The rule the ACCOUNT now runs: clear overhead, plus
+    # 幣種分析 leaning the same way as the trade.
+    #
+    # IT CANNOT BE BACKTESTED, and that makes it different from every other
+    # rule on this page. coin_analysis reads the CURRENT ticker, funding, open
+    # interest and long/short ratio — there is no `at` index and no way to
+    # reconstruct what it would have said on a past bar. So this variant
+    # starts at n=0 and can only ever be measured FORWARD.
+    #
+    # Every other rule here arrived with a number attached. This one arrives
+    # with a reason, which is weaker evidence, and the card should not let
+    # that difference disappear.
+    "blue_agree": {
+        "label": "跳過上方有壓＋幣種分析同向",
+        "label_en": "Clear overhead + coin analysis agrees",
+        "desc": "在「跳過上方有壓」之上，再要求幣種分析的多空票數同向 —— "
+                "做多就要 多>空。分析讀不到的（幣安沒上市）也不做",
+        "desc_en": "Clear overhead, plus the coin analysis must lean the "
+                   "same way as the trade — a long needs more bullish factors "
+                   "than bearish. No reading means no trade, including coins "
+                   "Binance does not list.",
+        "keep": lambda r: overhead(r) == "clear" and analysis_agrees(r),
+    },
     "limit_entry": {
         "label": "掛單進場（不追價）",
         "label_en": "Resting limit entry",

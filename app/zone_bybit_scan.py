@@ -107,6 +107,31 @@ def sweep(now_ts: float = None, state: dict = None, limit: int = None) -> dict:
             continue
         if not sig:
             continue
+        # 📊 幣種分析's own read, attached HERE rather than in the executor so
+        # the LOG carries it too — a gate that is not recorded cannot be
+        # measured, and this one was asked for after a long was taken on a
+        # coin the analysis called 偏空.
+        #
+        # Only for signals that already pass the overhead rule: ~1 in 40, so
+        # 0.7s each is nothing, where 250 a sweep would not be.
+        #
+        # IT READS BINANCE. coin_analysis talks to fapi.binance.com, so this
+        # is a directional regime read from the other exchange — momentum,
+        # funding, taker flow, OI, long/short ratio, RS vs BTC. That is far
+        # less venue-sensitive than a price level (a 0.004% difference decided
+        # GRASS), but it is not nothing, and 22 of the 250 swept Bybit perps
+        # are not listed on Binance at all.
+        try:
+            import zone_bybit_exec as _ZX
+            if _ZX.takes(sig):
+                import coin_analysis as CA
+                ca = CA.analyse(sig.get("base") or "")
+                if ca.get("ok"):
+                    sig["ca_lean"] = ca.get("lean")
+                    sig["ca_long"] = ca.get("long_count")
+                    sig["ca_short"] = ca.get("short_count")
+        except Exception as exc:  # noqa: BLE001 — a missing read is not a pass
+            print(f"[zone-bybit] {sym} coin-analysis failed: {exc}")
         # Stamped so trade_log settles it on BYBIT candles. Without this the
         # row would be measured on the exchange it did not come from, which is
         # the entire bug this module exists to fix.

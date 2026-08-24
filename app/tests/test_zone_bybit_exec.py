@@ -25,8 +25,13 @@ def isolate(tmp_path, monkeypatch):
 
 
 def _sig(**kw):
+    """A signal the rule ACCEPTS, so every guard below is tested on something
+    that would otherwise trade. Carries a passing 幣種分析 read for the same
+    reason it carries clear overhead — a fixture the rule rejects proves
+    nothing about the margin check that comes after it."""
     base = {"symbol": "AAA/USDT:USDT", "base": "AAA", "side": "long",
             "ts": 1_700_000_000_000, "blue_sky": True, "room_pct": None,
+            "ca_lean": "偏多", "ca_long": 4, "ca_short": 0,
             "plan": {"entry": 100.0, "sl": 99.0, "tp": 102.0,
                      "stop_pct": 1.0, "rr": 2.0}}
     base.update(kw)
@@ -351,3 +356,80 @@ def test_what_it_trades_carries_the_bybit_venue():
     with open(os.path.join(here, "zone_bybit_scan.py"), encoding="utf-8") as f:
         src = f.read()
     assert src.index('sig["venue"] = "bybit"') < src.index("zone_bybit_exec.consider")
+
+
+# ── 幣種分析 must agree ──────────────────────────────────────────────────────
+def _ca(side="long", lc=4, sc=0):
+    s = _sig(side=side)
+    s["ca_long"], s["ca_short"] = lc, sc
+    s["ca_lean"] = "偏多" if lc > sc else "偏空" if sc > lc else "中性"
+    return s
+
+
+def test_a_long_needs_the_analysis_to_lean_long():
+    """Asked for after a long was taken on a coin 幣種分析 called 偏空."""
+    assert Z.takes(_ca("long", lc=4, sc=0)) is True
+    assert Z.takes(_ca("long", lc=1, sc=5)) is False
+    assert Z.takes(_ca("long", lc=3, sc=3)) is False, "a tie is not agreement"
+
+
+def test_a_short_needs_the_analysis_to_lean_short():
+    s = _ca("short", lc=0, sc=4)
+    s["blue_sky"], s["room_pct"] = True, None      # clear overhead either way
+    assert Z.takes(s) is True
+    s2 = _ca("short", lc=4, sc=0)
+    s2["blue_sky"], s2["room_pct"] = True, None
+    assert Z.takes(s2) is False
+
+
+def test_no_reading_means_no_trade():
+    """22 of the 250 swept Bybit perps are not listed on Binance, so the
+    analysis cannot read them. "Might agree" is not agreement — the same rule
+    as an unmeasured overhead."""
+    s = _sig()
+    assert Z.takes(s) is True, "guard: the fixture must otherwise be taken"
+    for missing in ({"ca_long": None, "ca_short": None},
+                    {"ca_long": 4, "ca_short": None},
+                    {}):
+        probe = _sig()
+        probe.pop("ca_long", None)
+        probe.pop("ca_short", None)
+        probe.update(missing)
+        assert Z.takes(probe) is False, missing
+
+
+def test_the_overhead_rule_still_applies_underneath():
+    """The new gate is on TOP of the old one, not instead of it."""
+    s = _ca("long", lc=5, sc=0)
+    s["blue_sky"], s["room_pct"] = False, 0.5     # ceiling before the target
+    assert Z.takes(s) is False
+
+
+def test_the_gate_and_the_card_use_one_function():
+    """A second copy of the rule next to the money is how the two drift — the
+    thing that made zones.py a .pine mirror in the first place."""
+    src = open(Z.__file__, encoding="utf-8").read()
+    assert "trade_log.analysis_agrees(row)" in src
+    body = src[src.index("def takes"):src.index("def consider")]
+    for reimplemented in ("ca_long >", "> row[\"ca_short\"]", "偏多"):
+        assert reimplemented not in body, reimplemented
+
+
+def test_the_sweep_reads_the_analysis_before_it_records():
+    """A gate that is not recorded cannot be measured. The reading has to be
+    on the row, which means it must be fetched before trade_log.note()."""
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "zone_bybit_scan.py"), encoding="utf-8") as f:
+        src = f.read()
+    assert src.index("coin_analysis") < src.index("trade_log.note(sig")
+    assert 'sig["ca_lean"]' in src
+
+
+def test_the_analysis_is_only_asked_for_candidates():
+    """250 symbols x 0.7s a sweep would be two and a half minutes of Binance
+    calls for a rule that declines 39 of every 40 signals."""
+    import inspect
+
+    import zone_bybit_scan as S
+    body = inspect.getsource(S.sweep)
+    assert "_ZX.takes(sig)" in body, "the analysis is fetched for every signal"

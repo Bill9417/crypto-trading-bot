@@ -99,7 +99,16 @@ def takes(sig: dict) -> bool:
     pl = sig.get("plan") or {}
     row = {"blue_sky": sig.get("blue_sky"), "room_pct": sig.get("room_pct"),
            "entry": pl.get("entry"), "tp": pl.get("tp")}
-    return trade_log.overhead(row) == "clear"
+    if trade_log.overhead(row) != "clear":
+        return False
+    # 幣種分析 must lean the same way as the trade. Asked for 2026-08-24 after
+    # a long was taken on a coin the analysis called 偏空. Same function the
+    # card scores, for the same reason the overhead rule is: a second copy of
+    # the rule next to the money is how the two drift.
+    row["side"] = sig.get("side")
+    row["ca_long"] = sig.get("ca_long")
+    row["ca_short"] = sig.get("ca_short")
+    return trade_log.analysis_agrees(row)
 
 
 def consider(sig: dict) -> dict:
