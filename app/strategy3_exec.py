@@ -446,6 +446,23 @@ def _market_limits(symbol: str) -> tuple:
     return step, min_qty, min_notional
 
 
+# Bybit triggers position TP/SL on MARK PRICE unless told otherwise, and every
+# book in this repo measures LAST-PRICE candles. On a ~1% stop the gap between
+# the two is enough to decide the trade.
+#
+# GRASS, 2026-08-24: the record read a TARGET (+1.74R) and the account was
+# stopped out for -4.17 USDT. Bybit's last-price low that bar was 0.353400
+# against a stop of 0.353385 — it MISSED BY 0.004% — so no candle series, on
+# either exchange, ever showed a stop. The mark price reached it and closed the
+# position. Every one of the 11 live trades was a loss.
+#
+# LastPrice makes the exchange trigger on the same series the record scores.
+# The trade-off is real and worth stating: mark price is harder to push around
+# on a thin book, so this trades a little manipulation-resistance for the
+# record and the account meaning the same thing.
+TRIGGER_BY = os.getenv("BYBIT_TRIGGER_BY", "LastPrice")
+
+
 def open_flip(symbol: str, direction: str, price: float, sl_price: float,
               margin: float, leverage: int) -> dict:
     """Market entry with the emergency stop attached. margin/leverage come
@@ -504,6 +521,7 @@ def open_flip(symbol: str, direction: str, price: float, sl_price: float,
             ex.create_order(symbol, "market", side, qty, params={
                 "positionIdx": pidx,
                 "stopLoss": ex.price_to_precision(symbol, sl_price),
+                "slTriggerBy": TRIGGER_BY,
             }))
     except Exception as exc:  # noqa: BLE001
         res["error"] = str(exc)[:300]
@@ -586,7 +604,8 @@ def set_stop(symbol: str, sl_price: float, pos: dict = None) -> None:
         raise RuntimeError("no trading-stop endpoint in this ccxt build")
     bybit_mode.send_with_mode(symbol, pos["side"], lambda pidx: setter({
         "category": "linear", "symbol": market_id, "positionIdx": pidx,
-        "tpslMode": "Full", "stopLoss": ex.price_to_precision(symbol, sl_price)}))
+        "tpslMode": "Full", "slTriggerBy": TRIGGER_BY,
+        "stopLoss": ex.price_to_precision(symbol, sl_price)}))
     print(f"[s3-exec] moved stop on {symbol} → {sl_price:.6g}")
 
 

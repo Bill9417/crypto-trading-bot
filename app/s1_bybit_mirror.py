@@ -208,6 +208,8 @@ def _set_tp(sym: str, tp_price: float, pos_side: str = "long") -> str:
         bybit_mode.send_with_mode(sym, pos_side, lambda pidx: setter({
             "category": "linear", "symbol": market_id, "positionIdx": pidx,
             "tpslMode": "Full",
+            # Same series the record scores — see strategy3_exec.TRIGGER_BY.
+            "tpTriggerBy": X.TRIGGER_BY,
             "takeProfit": ex.price_to_precision(sym, tp_price)}))
         return ""
     except Exception as exc:  # noqa: BLE001

@@ -128,7 +128,7 @@ def test_a_wrapper_does_not_write_into_the_book_it_borrows(tmp_path,
     assert len(VO.load()["open"]) == 0, "the wrapper wrote into the wrong book"
 
 
-# ── exactly one thing is armed ───────────────────────────────────────────────
+# ── nothing is armed ─────────────────────────────────────────────────────────
 # 2026-08-23: the owner armed 供需區 "跳過上方有壓" on the real Bybit account at
 # 200 USDT and asked that everything else stay dry.
 #
@@ -143,7 +143,10 @@ LIVE_SWITCHES = {
     "STRATEGY3_LIVE": "false",      # S3 — Bybit flag-flip
     "S4_EXEC": "off",               # S4 — Bybit perp orders
     "S1_BYBIT_MIRROR": "false",     # the S1 -> Bybit mirror
-    "ZONE_BYBIT_LIVE": "true",      # ← the one that IS armed, on purpose
+    # Armed 2026-08-23, DISARMED 2026-08-24 after 11 real trades and 11
+    # losses. Bybit triggers TP/SL on MARK price while the books score
+    # LAST-price candles, and on a ~1% stop that gap decides the trade.
+    "ZONE_BYBIT_LIVE": "false",
 }
 
 

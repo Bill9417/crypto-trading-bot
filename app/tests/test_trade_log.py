@@ -1008,3 +1008,93 @@ def test_the_partial_window_is_read_once_not_every_tick():
     c = _TwoTimeframes(fired)
     L.evaluate(c, store, now_ts=fired + 99_999)
     assert "1m" not in c.saw, "a row already looked at re-read the window"
+
+
+# ── the record must be kept on the venue that trades ────────────────────────
+def test_a_row_says_which_exchange_it_was_measured_on():
+    """GRASS was recorded as a TARGET on Binance candles while the real Bybit
+    position was stopped out. On a ~1% stop two venues disagree by more than
+    enough to flip the outcome, so a row that does not say where it was
+    measured cannot be checked against an account."""
+    st = L._blank()
+    L.record(_sig("A"), "zone", st, BASE_TS)
+    assert st["rows"][0]["venue"] == "binance"
+    st2 = L._blank()
+    sig = _sig("B")
+    sig["venue"] = "bybit"
+    L.record(sig, "zone_bybit", st2, BASE_TS)
+    assert st2["rows"][0]["venue"] == "bybit"
+
+
+def test_a_bybit_row_is_settled_on_bybit_candles():
+    """Routing by venue is the whole fix. Settling a Bybit row on Binance data
+    reproduces the bug exactly."""
+    binance = object()
+    assert L._venue_client({"venue": "binance"}, binance) is binance
+    assert L._venue_client({}, binance) is binance          # legacy rows
+    assert L._venue_client({"venue": "bybit"}, binance) is L._BYBIT
+
+
+def test_the_bybit_adapter_speaks_the_same_call_shape():
+    """evaluate() must not have to know which exchange it is talking to."""
+    assert hasattr(L._BYBIT, "call")
+    import inspect
+    src = inspect.getsource(L._BybitCandles)
+    assert "fetch_ohlcv" in src and "fetch_tickers" in src
+
+
+def test_prices_for_priority_come_from_each_row_s_own_venue():
+    """Pricing a Bybit row off Binance's ticker is the same mistake in
+    miniature."""
+    import inspect
+    src = inspect.getsource(L._in_check_order)
+    assert 'tk.get(r.get("venue")' in src, "one ticker map for both venues"
+    assert "for venue in" in src
+
+
+# ── the account, above the simulation ───────────────────────────────────────
+def test_the_board_carries_what_the_account_actually_did():
+    """The page showed +0.605R while the balance lost 33.87 USDT over eleven
+    straight losses, and nothing on it said so."""
+    b = L.board(store={"rows": [_row("A", "blue", 0, 100, 2.0, "tp")],
+                       "since": 0.0})
+    assert "real" in b and "net" in b["real"] and "n" in b["real"]
+
+
+def test_an_unreadable_account_is_none_not_zero(monkeypatch):
+    """"no trades" and "could not ask" are different facts, and a zero reads
+    as "the account is flat" on the ONE panel meant to catch the record
+    lying."""
+    import strategy3_exec as X
+    monkeypatch.setattr(L, "_REAL_CACHE", {"data": None, "ts": 0.0})
+    monkeypatch.setattr(X, "keys_present", lambda: False)
+    got = L.real_account()
+    assert got["n"] is None and got["net"] is None
+
+
+def test_a_broken_exchange_call_does_not_break_the_page(monkeypatch):
+    import strategy3_exec as X
+    monkeypatch.setattr(L, "_REAL_CACHE", {"data": None, "ts": 0.0})
+    monkeypatch.setattr(X, "keys_present", lambda: True)
+    monkeypatch.setattr(X, "client",
+                        lambda: (_ for _ in ()).throw(RuntimeError("down")))
+    assert L.real_account()["n"] is None
+
+
+def test_the_real_panel_is_rendered_above_the_replay_cards():
+    """Ordering is the point, not a layout choice: the simulated number was
+    the first thing on the page while the account was bleeding."""
+    html = _page()
+    assert html.index('id="tl-real"') < html.index('id="tl-vs"')
+    js = html[html.index("<script>"):]
+    assert "paintReal(d.real)" in js and "function paintReal(" in js
+    assert "以這一個為準" in html and "this one is the truth" in html
+
+
+def test_the_real_panel_is_not_priced_off_this_book():
+    """If it read the log it would agree with the log by construction, which
+    is exactly the agreement that hid the problem."""
+    import inspect
+    src = inspect.getsource(L.real_account)
+    assert "closed_pnl" in src or "closed-pnl" in src
+    assert "load(" not in src and "rows" not in src.split("def real_account")[0][-1:]

@@ -47,6 +47,23 @@
 
         /* auto-fit, so adding a fourth rule-set needs no CSS change — and so
            three cards do not squeeze into a two-column grid. */
+        .tl-real { margin: 0 0 14px; }
+        .tl-realbox { border: 1px solid var(--wolf-border); border-radius: 14px;
+                      padding: 13px 15px; background: rgba(255,255,255,.03); }
+        .tl-realbox.tl-real-down { border-color: rgba(239,68,68,.38);
+                      background: linear-gradient(180deg, rgba(239,68,68,.10),
+                                                  rgba(239,68,68,.02)); }
+        .tl-realbox.tl-real-unknown { opacity: .7; }
+        .tl-realbox i { font-style: normal; display: block; font-size: .72rem;
+                        font-weight: 800; color: var(--wolf-gold);
+                        letter-spacing: .03em; }
+        .tl-realbox b { display: block; font-size: 1.5rem; font-weight: 900;
+                        margin-top: 6px; letter-spacing: -.02em; }
+        .tl-realbox span { display: block; font-size: .7rem;
+                           color: var(--wolf-muted); margin-top: 4px; }
+        .tl-realbox em { display: block; font-style: normal; font-size: .68rem;
+                         color: var(--wolf-muted); margin-top: 7px;
+                         line-height: 1.6; }
         .tl-vs { display: grid; gap: 12px; margin-bottom: 14px;
                  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); }
         .tl-card { border: 1px solid var(--wolf-border); border-radius: 14px;
@@ -156,6 +173,8 @@
         </div>
 
         <!-- The two rule-sets, side by side. Comparing them IS the page. -->
+        <div class="tl-real" id="tl-real"></div>
+
         <div class="tl-vs" id="tl-vs"></div>
 
         <div class="tl-factors" id="tl-factors"></div>
@@ -236,6 +255,22 @@
         '⚠️ No loss seen yet — which is not the same as not losing. '+st.n+
           ' straight wins is still consistent with a true loss rate as high '+
           'as '+st.max_loss_rate+'%, so no interval is shown'); },
+      realTitle: function(){ return t('真實帳戶（Bybit）',
+                                       'The real account (Bybit)'); },
+      realNone: function(){ return t(
+        '讀不到交易所資料 —— 這裡不會用 0 代替',
+        'could not read the exchange — this does not substitute a zero'); },
+      realIdle: function(h){ return t(
+        '最近 '+h+' 小時沒有已平倉的交易',
+        'no closed trades in the last '+h+'h'); },
+      realLine: function(r){ return t(
+        '最近 '+r.hours+' 小時：'+r.n+' 筆已平倉 · '+r.wins+' 賺 / '+r.losses+' 賠',
+        r.n+' closed in the last '+r.hours+'h · '+r.wins+' up / '+r.losses+' down'); },
+      realWhy: function(){ return t(
+        '上面那些是<b>回放</b>算出來的，下面這個是帳戶真的發生的事。'+
+          '兩者不一樣的時候，以這一個為準。',
+        'The cards above are what the REPLAY says. This is what the account '+
+          'actually did. When they disagree, this one is the truth.'); },
       btcTitle: function(){ return t(
         '這個版本在 BTC 不漲的時候還賺嗎？',
         'Does this version still earn when BTC is not rising?'); },
@@ -419,6 +454,30 @@
 
     // The BTC split, on the card itself. A version that has never traded a
     // falling hour cannot answer the question, and saying so is the answer.
+    // The account, above the simulations. It was the other way round —
+    // nothing on the page said the balance was losing while a card read
+    // +0.605R — and that ordering is the bug, not a layout choice.
+    function paintReal(r){
+        var el=document.getElementById('tl-real');
+        if(!el) return;
+        if(!r || r.n==null){
+            el.innerHTML='<div class="tl-realbox tl-real-unknown">'+
+                '<i>'+esc(T.realTitle())+'</i><b>'+esc(T.realNone())+'</b></div>';
+            return;
+        }
+        if(!r.n){
+            el.innerHTML='<div class="tl-realbox"><i>'+esc(T.realTitle())+'</i>'+
+                '<b>'+esc(T.realIdle(r.hours))+'</b></div>';
+            return;
+        }
+        var col = r.net>0 ? '#86efac' : r.net<0 ? '#fca5a5' : 'var(--wolf-muted)';
+        el.innerHTML='<div class="tl-realbox'+(r.net<0?' tl-real-down':'')+'">'+
+            '<i>'+esc(T.realTitle())+'</i>'+
+            '<b style="color:'+col+'">'+(r.net>0?'+':'')+num(r.net,2)+' USDT</b>'+
+            '<span>'+esc(T.realLine(r))+'</span>'+
+            '<em>'+T.realWhy()+'</em></div>';
+    }
+
     function btcRow(btc){
         if (!btc) return '';
         var cells = ['up','flat','down','unknown'].map(function(k){
@@ -488,6 +547,7 @@
             T.since(esc(since), d.logged, d.open, d.max_concurrent)+'<br>'+
             T.warn();
 
+        paintReal(d.real);
         var vs=document.getElementById('tl-vs'), html='';
         for (var k in d.variants) html += vcard(k, d.variants[k], k===VARIANT);
         vs.innerHTML = html;

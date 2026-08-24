@@ -1013,6 +1013,19 @@ def main() -> None:
                 print(f"[vegas] settled {_vo['settled']} · {_vo['open']} open")
         except Exception as exc:  # noqa: BLE001
             print(f"[strategy2] vegas outcomes error: {exc}")
+        # 📦🟣 供需區 measured on BYBIT — the venue the money would trade.
+        # The Binance record above cannot describe a Bybit account: GRASS was
+        # scored a TARGET there while the real position was stopped out. This
+        # sweep runs the SAME detector on Bybit's own candles and universe, so
+        # the number on the card is one the account could actually get.
+        try:
+            import zone_bybit_scan
+            _zb = zone_bybit_scan.tick()
+            if not _zb.get("skipped"):
+                print(f"[zone-bybit] swept {_zb.get('scanned')} · "
+                      f"fired {_zb.get('fired')} · errors {_zb.get('errors')}")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[zone-bybit] sweep error: {exc}")
         # ₿ What BTC was doing, hour by hour. Refreshed HERE and never from a
         # web request: the /trades page must not wait on an exchange, and a
         # page that fell back to "flat" on a failed fetch would assert a

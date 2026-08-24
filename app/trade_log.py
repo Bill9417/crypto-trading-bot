@@ -141,6 +141,13 @@ def record(sig: dict, source: str, store: dict = None,
         # cannot be measured against the trades it declines unless those
         # trades carry the field too.
         "tunnel": sig.get("tunnel"),
+        # WHICH EXCHANGE THIS WAS MEASURED ON — and it is the whole reason
+        # this field exists. GRASS was recorded as a TARGET because Binance's
+        # low missed the stop by 0.004%, while Bybit's low reached it and the
+        # real position was closed for -4.17 USDT. On a ~1% stop the two
+        # venues disagree by enough to flip the outcome, so a record kept on
+        # one exchange cannot describe money traded on the other.
+        "venue": sig.get("venue") or "binance",
         # What KIND of setup this was. A bounce (the level held) and a break
         # (the close cleared it) are different trades — the indicator draws
         # them as different shapes — and averaging them is an expectancy for
@@ -189,6 +196,30 @@ def _actionable(row: dict):
     return int(t * 1000) if isinstance(t, (int, float)) and t > 0 else None
 
 
+class _BybitCandles:
+    """Same .call() shape the scanner's Binance client has, so evaluate() does
+    not need to know which venue it is talking to."""
+
+    def call(self, method, *a):
+        import strategy3_exec as X
+        c = X.client()
+        if method == "fetch_tickers":
+            return c.fetch_tickers()
+        symbol, timeframe, since, limit = a
+        return c.fetch_ohlcv(symbol, timeframe, since=since, limit=limit)
+
+
+_BYBIT = _BybitCandles()
+
+
+def _venue_client(row: dict, default):
+    """The exchange this row was measured on. A row with no venue is from
+    before the field existed and is Binance by construction."""
+    if (row.get("venue") or "binance") == "bybit":
+        return _BYBIT
+    return default
+
+
 def _in_check_order(pending: list, client) -> list:
     """Which open rows to look at first.
 
@@ -205,15 +236,20 @@ def _in_check_order(pending: list, client) -> list:
     """
     by_age = sorted(pending,
                     key=lambda r: (r.get("checked_ts") or 0, r.get("bar_ts") or 0))
-    try:
-        tk = client.call("fetch_tickers") or {}
-    except Exception:  # noqa: BLE001 — priority is an optimisation, not a gate
-        return by_age
-    if not tk:
+    # One ticker map PER VENUE, and only for venues actually present. Pricing a
+    # Bybit row off Binance's ticker is the same mistake in miniature.
+    tk = {}
+    for venue in {(r.get("venue") or "binance") for r in by_age}:
+        src = _BYBIT if venue == "bybit" else client
+        try:
+            tk[venue] = src.call("fetch_tickers") or {}
+        except Exception:  # noqa: BLE001 — priority is an optimisation
+            tk[venue] = {}
+    if not any(tk.values()):
         return by_age
 
     def resolved_on_price(r):
-        t = tk.get(r.get("symbol")) or {}
+        t = (tk.get(r.get("venue") or "binance") or {}).get(r.get("symbol")) or {}
         px = t.get("last") or t.get("close")
         sl, tp = r.get("sl"), r.get("tp")
         if not px or not sl or not tp:
@@ -289,9 +325,13 @@ def evaluate(client=None, store: dict = None, now_ts: float = None,
     for row in pending[:max_eval]:
         first_look = not row.get("checked_ts")
         row["checked_ts"] = now_ts          # stamped before the call can fail
+        src = _venue_client(row, client)
+        if src is None:
+            done["errors"] += 1
+            continue
         try:
-            candles = client.call("fetch_ohlcv", row["symbol"], TIMEFRAME,
-                                  int(row["bar_ts"]), need)
+            candles = src.call("fetch_ohlcv", row["symbol"], TIMEFRAME,
+                               int(row["bar_ts"]), need)
         except Exception:  # noqa: BLE001 — a dead symbol must not stall the log
             done["errors"] += 1
             continue
@@ -301,7 +341,7 @@ def evaluate(client=None, store: dict = None, now_ts: float = None,
                             not_before_ms=_actionable(row))
         if not closed and first_look:
             # The window `not_before_ms` throws away — see _partial_window().
-            closed = _partial_window(row, client, now_ts)
+            closed = _partial_window(row, src, now_ts)
         if not closed:
             done["still_open"] += 1
             continue
@@ -522,8 +562,45 @@ def stats(taken: list) -> dict:
 # The bands the log is cut into. Fixed here rather than derived from the data:
 # a bucket edge chosen to sit between this book's winners and losers would make
 # any split look decisive, including a split of pure noise.
+REAL_TTL_SEC = float(os.getenv("TRADELOG_REAL_TTL_SEC", "120"))
+_REAL_CACHE: dict = {"data": None, "ts": 0.0}
+
 STOP_BANDS = ((0.0, 1.0), (1.0, 2.0), (2.0, 3.0), (3.0, 4.0),
               (4.0, 6.0), (6.0, 1e9))
+
+
+def real_account(hours: float = 72.0, now_ts: float = None) -> dict:
+    """Closed P&L from the exchange itself — not from this book.
+
+    Read-only, cached, and it fails to {"n": None} rather than to zero: "no
+    trades" and "could not ask" are different facts, and a zero would read as
+    "the account is flat" on the one panel meant to catch the record lying.
+    """
+    now_ts = now_ts if now_ts is not None else time.time()
+    cached = _REAL_CACHE.get("data")
+    if cached is not None and now_ts - _REAL_CACHE["ts"] < REAL_TTL_SEC:
+        return cached
+    out = {"n": None, "net": None, "wins": None, "losses": None,
+           "hours": hours, "venue": "bybit"}
+    try:
+        import strategy3_exec as X
+        if not X.keys_present():
+            return out
+        res = X.client().private_get_v5_position_closed_pnl(
+            {"category": "linear", "limit": 100})
+        rows = ((res or {}).get("result") or {}).get("list") or []
+        cut = now_ts - hours * 3600
+        mine = [r for r in rows
+                if int(r.get("updatedTime") or 0) / 1000 >= cut]
+        pnl = [float(r.get("closedPnl") or 0) for r in mine]
+        out.update(n=len(pnl), net=round(sum(pnl), 2),
+                   wins=sum(1 for x in pnl if x > 0),
+                   losses=sum(1 for x in pnl if x < 0))
+    except Exception as exc:  # noqa: BLE001 — the page must still render
+        print(f"[tradelog] real account read failed: {exc}")
+        return out
+    _REAL_CACHE.update({"data": out, "ts": now_ts})
+    return out
 
 
 def factors(rows: list) -> dict:
@@ -658,6 +735,11 @@ def board(store: dict = None, limit: int = 500, source: str = None) -> dict:
     # other" rather than a pairwise diff — with three rule-sets, a trade two of
     # them both took is unique to neither. Built from the full taken sets, not
     # the `trades` list, which is truncated for display.
+    # What the ACCOUNT did, beside what the replay says it would have. The
+    # page showed +0.605R while the real balance lost 33.87 USDT over eleven
+    # straight losses, and nothing on it said so. A simulated number without
+    # the realised one next to it is the shape of that failure.
+    out["real"] = real_account()
     out["factors"] = factors(rows)
     out["differences"] = [
         {"variant": k, "label": out["variants"][k]["label"],

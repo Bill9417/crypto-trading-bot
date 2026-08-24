@@ -41,7 +41,10 @@ def test_it_is_armed_only_by_its_own_switch():
     import inspect
     src = inspect.getsource(Z.enabled)
     assert "ZONE_BYBIT_LIVE" in src
-    assert config.ZONE_BYBIT_LIVE is True, "the owner's switch is off"
+    # Off again since 2026-08-24 — see test_paper_mode for why. What must
+    # stay true either way is that its OWN switch is what decides, not the
+    # account-wide one every Bybit strategy also needs.
+    assert config.ZONE_BYBIT_LIVE is False
 
 
 def test_a_signal_it_would_take_is_declined_while_disarmed(monkeypatch):
@@ -271,3 +274,39 @@ def test_leverage_does_not_change_the_risk_per_trade():
         risk_at_1pct = notional * 0.01
         assert risk_at_1pct == pytest.approx(2.0), \
             "the order value changed — re-check the exposure numbers"
+
+
+# ── the record and the money must be on the same exchange ───────────────────
+def test_a_bybit_sweep_exists_and_stamps_its_venue():
+    """The Binance record cannot describe a Bybit account. GRASS was scored a
+    TARGET on Binance candles while the real position was stopped out."""
+    import zone_bybit_scan as S
+    src = open(S.__file__, encoding="utf-8").read()
+    assert 'sig["venue"] = "bybit"' in src
+    assert '"zone_bybit"' in src
+    assert "strategy3_exec" in src, "it is not reading Bybit's own candles"
+
+
+def test_the_bybit_sweep_uses_bybits_own_universe():
+    """A coin Bybit does not list cannot be traded there, so it does not
+    belong in a record meant to describe that account."""
+    import inspect
+
+    import zone_bybit_scan as S
+    src = inspect.getsource(S.universe)
+    assert 'm.get("linear")' in src and 'm.get("quote") == "USDT"' in src
+
+
+def test_the_bybit_sweep_runs_the_same_detector():
+    """A second implementation of the strategy would drift from the one the
+    card scores — the whole reason zones.py became a .pine mirror."""
+    import inspect
+
+    import zone_bybit_scan as S
+    assert "zones.consider(" in inspect.getsource(S.sweep)
+
+
+def test_the_sweep_is_wired_into_the_scanner():
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "strategy2_scanner.py"), encoding="utf-8") as f:
+        assert "zone_bybit_scan.tick()" in f.read()

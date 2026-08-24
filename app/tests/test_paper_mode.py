@@ -48,7 +48,16 @@ def _armed() -> dict:
     }
 
 
-ARMED_ON_PURPOSE = {"供需區 / Bybit"}
+# 2026-08-24: DISARMED again after 11 real trades, 11 losses, -33.87 USDT.
+# The cause was not the strategy losing its nerve — Bybit triggers position
+# TP/SL on MARK price while every book here scores LAST-price candles, and on a
+# ~1% stop that gap decides the trade. GRASS was recorded a TARGET because the
+# last-price low missed the stop by 0.004%; the mark reached it and the
+# position closed.
+#
+# Back to nothing armed until a Bybit-measured record has run long enough to
+# say whether the edge survives on the venue that trades it.
+ARMED_ON_PURPOSE: set = set()
 
 
 def test_only_the_strategy_that_was_armed_on_purpose_is_armed():
@@ -105,7 +114,7 @@ def test_the_env_says_what_the_code_says():
     made the owner's own edit inert: LIVE_TRADING was defined TWICE and the
     first one won, so setting it at the end of the file changed nothing."""
     for key, want in (("LIVE_TRADING", "true"), ("BINANCE_LIVE", "false"),
-                      ("ZONE_BYBIT_LIVE", "true")):
+                      ("ZONE_BYBIT_LIVE", "false")):
         assert _env(key) == want, f"{key} in .env is {_env(key)!r}"
     with open(ENV, encoding="utf-8") as f:
         body = f.read()

@@ -35,6 +35,10 @@ BUDGETS = [
     ("vegas_scan", "CANDLES", lambda: importlib.import_module("vegas_reclaim").WARMUP + 1),
     ("strategy3_scanner", "CANDLES",
      lambda: importlib.import_module("strategy3_signal").MIN_CANDLES),
+    # The Bybit-measured 供需區 sweep. Same detector as the Binance one, so the
+    # same warm-up: EMA200 plus a pivot window either side of it.
+    ("zone_bybit_scan", "CANDLES",
+     lambda: importlib.import_module("zones").MIN_CANDLES),
 ]
 
 
@@ -64,10 +68,14 @@ def test_raising_the_requirement_raises_the_fetch(mod_name, attr, monkeypatch):
     monkeypatch.setattr(vegas_reclaim, "WARMUP", vegas_reclaim.WARMUP + 400)
     monkeypatch.setattr(strategy3_signal, "MIN_CANDLES",
                         strategy3_signal.MIN_CANDLES + 2000)
+    import zones
+    monkeypatch.setattr(zones, "MIN_CANDLES", zones.MIN_CANDLES + 2000)
     mod = importlib.reload(importlib.import_module(mod_name))
     try:
+        import zones
         need = {"vegas_scan": lambda: vegas_reclaim.WARMUP + 1,
                 "strategy3_scanner": lambda: strategy3_signal.MIN_CANDLES,
+                "zone_bybit_scan": lambda: zones.MIN_CANDLES,
                 }.get(mod_name, _meter_need)()
         assert getattr(mod, attr) >= need, (
             f"{mod_name}.{attr} did not follow its requirement up — it is a "

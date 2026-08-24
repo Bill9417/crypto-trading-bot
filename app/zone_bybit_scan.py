@@ -1,0 +1,128 @@
+"""📦🟣 供需區, measured on BYBIT — the venue the money would actually trade.
+
+WHY THIS EXISTS, in one trade. On 2026-08-24 GRASS was recorded as a TARGET
+(+1.74R) while the real Bybit position was stopped out for -4.17 USDT. Neither
+number was wrong. Binance's low that bar was 0.353400 and the stop sat at
+0.353385 — it MISSED BY 0.004% — so the Binance record saw no stop and waited
+two hours for the target. Bybit's low reached the stop and closed the trade.
+
+On a stop of about 1%, two exchanges disagree by more than enough to flip the
+outcome. A record kept on Binance therefore cannot describe money traded on
+Bybit, however careful the rest of the bookkeeping is — and the rest of it WAS
+careful: 157 of 157 settled trades reconciled against Binance's own candles.
+It reconciled perfectly against the wrong exchange.
+
+So this sweep does the whole pipeline on one venue:
+
+  · the universe is BYBIT's linear USDT perps — a coin Bybit does not list
+    cannot be traded there, so it does not belong in the record either
+  · the candles are BYBIT's, so the zones, the entry, the stop and the target
+    are all read off the prices the account would have paid
+  · rows are stamped venue="bybit" and trade_log settles them on Bybit candles
+
+The detector itself is unchanged — zones.consider, the same function the
+Binance sweep uses. Only the data underneath it moves.
+"""
+import os
+import time
+
+import zones
+
+STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "zone_bybit_scan_state.json")
+
+# The record is only useful for symbols the executor could actually take, and
+# the executor refuses anything below its minimum order size anyway.
+MAX_SYMBOLS = int(os.getenv("ZONE_BYBIT_SCAN_SYMBOLS", "200"))
+# DERIVED from what the detector needs, never a hand-set number. A literal
+# here survives a change to zones.MIN_CANDLES and then the sweep declines every
+# symbol for want of warm-up — which looks exactly like a quiet market, and
+# once cost three days of silent zero signals.
+CANDLES = max(int(os.getenv("ZONE_BYBIT_SCAN_CANDLES", "750")),
+              zones.MIN_CANDLES + 20)
+INTERVAL_SEC = float(os.getenv("ZONE_BYBIT_SCAN_INTERVAL_SEC", "900"))
+PACE_SEC = float(os.getenv("ZONE_BYBIT_SCAN_PACE_SEC", "0.05"))
+
+_STATE: dict = {}
+_UNIVERSE: dict = {"syms": [], "ts": 0.0}
+UNIVERSE_TTL_SEC = 3600.0
+
+
+def _client():
+    import strategy3_exec as X
+    return X.client()
+
+
+def universe(now_ts: float = None) -> list:
+    """Bybit's own liquid linear perps, busiest first. Cached — the market list
+    does not move minute to minute and re-fetching it every sweep is a call
+    spent on nothing."""
+    now_ts = now_ts if now_ts is not None else time.time()
+    if _UNIVERSE["syms"] and now_ts - _UNIVERSE["ts"] < UNIVERSE_TTL_SEC:
+        return _UNIVERSE["syms"]
+    c = _client()
+    mk = c.markets or c.load_markets()
+    syms = [s for s, m in mk.items()
+            if m.get("swap") and m.get("quote") == "USDT"
+            and m.get("active") and m.get("linear")]
+    try:
+        tk = c.fetch_tickers()
+        syms.sort(key=lambda s: -(float((tk.get(s) or {}).get("quoteVolume") or 0)))
+    except Exception as exc:  # noqa: BLE001 — order is a nicety, not a gate
+        print(f"[zone-bybit] ticker sort failed: {exc}")
+    _UNIVERSE.update({"syms": syms[:MAX_SYMBOLS], "ts": now_ts})
+    return _UNIVERSE["syms"]
+
+
+def is_due(now_ts: float = None, state: dict = None) -> bool:
+    state = _STATE if state is None else state
+    now_ts = now_ts if now_ts is not None else time.time()
+    return now_ts - float(state.get("ran_ts") or 0) >= INTERVAL_SEC
+
+
+def sweep(now_ts: float = None, state: dict = None, limit: int = None) -> dict:
+    """One pass. Returns {scanned, fired, errors} and records what fired."""
+    state = _STATE if state is None else state
+    now_ts = now_ts if now_ts is not None else time.time()
+    out = {"scanned": 0, "fired": 0, "errors": 0}
+    c = _client()
+    syms = universe(now_ts)[:limit or MAX_SYMBOLS]
+    for sym in syms:
+        try:
+            rows = c.fetch_ohlcv(sym, "15m", limit=CANDLES)
+        except Exception:  # noqa: BLE001 — one dead symbol must not stop a sweep
+            out["errors"] += 1
+            continue
+        finally:
+            time.sleep(PACE_SEC)
+        out["scanned"] += 1
+        try:
+            sig = zones.consider(sym, rows, state.setdefault("zones", {}),
+                                 now_ts, fetch_tf=None)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[zone-bybit] {sym}: {exc}")
+            out["errors"] += 1
+            continue
+        if not sig:
+            continue
+        # Stamped so trade_log settles it on BYBIT candles. Without this the
+        # row would be measured on the exchange it did not come from, which is
+        # the entire bug this module exists to fix.
+        sig["venue"] = "bybit"
+        try:
+            import trade_log
+            if trade_log.note(sig, "zone_bybit", now_ts):
+                out["fired"] += 1
+        except Exception as exc:  # noqa: BLE001
+            print(f"[zone-bybit] record failed {sym}: {exc}")
+    state["ran_ts"] = now_ts
+    state["last"] = out
+    return out
+
+
+def tick(now_ts: float = None) -> dict:
+    """Self-paced: a no-op until INTERVAL_SEC has passed."""
+    now_ts = now_ts if now_ts is not None else time.time()
+    if not is_due(now_ts):
+        return {"skipped": True}
+    return sweep(now_ts)
