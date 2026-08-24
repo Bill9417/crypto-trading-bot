@@ -98,6 +98,12 @@
 
         .tl-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px;
                    align-items: center; }
+        .tl-tab-live { border-color: rgba(239,68,68,.45) !important; }
+        .tl-livedot { margin-left: 6px; font-size: .58rem; font-weight: 800;
+                      color: #fca5a5; letter-spacing: .04em; }
+        .tl-paperdot { margin-left: 6px; font-size: .58rem; font-weight: 700;
+                       color: var(--wolf-muted); opacity: .55; }
+        .tl-srcdesc-live { color: #fcd34d !important; }
         .tl-srcdesc { flex: 1 1 100%; font-size: .68rem; color: var(--wolf-muted);
                       line-height: 1.6; margin-top: 2px; }
         .tl-tab { font-family: inherit; font-size: .74rem; font-weight: 700;
@@ -396,11 +402,26 @@
       srcName: function(k){
         var m = {
           flip: t('🚀 壓力翻支撐', '🚀 Resistance → support'),
-          zone: t('📦 供需區',     '📦 Supply / demand zones'),
+          zone: t('📦 供需區（幣安資料）', '📦 Supply / demand (Binance data)'),
+          zone_bybit: t('📦 供需區（Bybit）', '📦 Supply / demand (Bybit)'),
           thrust: t('⚡ 隧道上方爆量', '⚡ Volume surge above the tunnel')
         };
         return m[k] || k;
       },
+      // Which tab can actually place an order. Listing 供需區 (Binance) beside
+      // 供需區·Bybit with nothing to separate them made a signal on the
+      // research tab read as a missed trade.
+      srcLive: function(){ return t('🔴 真倉', '🔴 LIVE'); },
+      srcPaper: function(){ return t('紙上', 'paper'); },
+      srcLiveNote: function(n){ return t(
+        '🔴 只有這個來源會真的下單（'+n+'）。其他分頁是<b>紀錄用的</b> —— '+
+          '訊號照樣記，但不會進場，所以在那邊看到好的走勢並不是「錯過」。',
+        '🔴 Only this source places real orders ('+n+'). The other tabs are '+
+          '<b>a record</b> — signals are still logged, but nothing is traded, '+
+          'so a good move on those is not a trade you missed.'); },
+      srcPaperNote: function(){ return t(
+        '這個分頁只做紀錄，不會下單。',
+        'This tab is a record only — nothing here places an order.'); },
       srcDesc: function(k){
         var m = {
           flip: t('突破多次測試過的壓力區，回踩不破，而且上方沒有壓力 —— '+
@@ -409,8 +430,16 @@
                   'repeatedly, retests it, the old ceiling holds as a floor, '+
                   'and nothing sits overhead. All four must hold at once, '+
                   'which is why it is rare.'),
+          zone_bybit: t(
+                  '同一個偵測器，但用 <b>Bybit 自己的 K 線和幣種</b>算 —— '+
+                  '進場價、停損、停利都是帳戶真的會成交的價格，所以這裡的數字'+
+                  '才對得上真倉。',
+                  'The same detector, run on <b>Bybit\'s own candles and '+
+                  'universe</b> — entry, stop and target are the prices the '+
+                  'account actually pays, which is why only this one can be '+
+                  'checked against the real balance.'),
           zone: t('你自己那支 TradingView 指標的鏡像：強力區域守住算「反彈」，'+
-                  '收盤乾淨穿過算「突破」。區域常常在動，所以筆數多很多',
+                  '收盤乾淨穿過算「突破」。用<b>幣安</b>資料算的，只做紀錄。',
                   "A mirror of your own TradingView indicator: a strong zone "+
                   'that holds is a "bounce", a close clean through it is a '+
                   '"break". Levels resolve often, so this fires far more.'),
@@ -582,13 +611,21 @@
             for (var sn in srcs) if (best===null || srcs[sn] > srcs[best]) best=sn;
             if (best && best !== SOURCE) { SOURCE = best; PICKED = true; load(); return; }
         }
+        var LIVE = d.live_source || null;
         var tabs=Object.keys(srcs).map(function(s){
-            return '<button class="tl-tab'+(s===SOURCE?' on':'')+'" data-src="'+esc(s)+'">'+
-                   esc(T.srcName(s))+' ('+srcs[s]+')</button>';
+            return '<button class="tl-tab'+(s===SOURCE?' on':'')+
+                   (s===LIVE?' tl-tab-live':'')+'" data-src="'+esc(s)+'">'+
+                   esc(T.srcName(s))+' ('+srcs[s]+')'+
+                   (s===LIVE?'<span class="tl-livedot">'+esc(T.srcLive())+'</span>'
+                           :'<span class="tl-paperdot">'+esc(T.srcPaper())+'</span>')+
+                   '</button>';
         }).join('');
         var desc=T.srcDesc(SOURCE);
+        if (LIVE) desc = (SOURCE===LIVE ? T.srcLiveNote(T.srcName(LIVE))
+                                        : T.srcPaperNote()) + ' ' + desc;
         document.getElementById('tl-tabs').innerHTML = tabs +
-            (desc ? '<div class="tl-srcdesc">'+esc(desc)+'</div>' : '');
+            (desc ? '<div class="tl-srcdesc'+(SOURCE===LIVE?' tl-srcdesc-live':'')+
+                    '">'+desc+'</div>' : '');
 
         var v=d.variants[VARIANT]||{};
         document.getElementById('tl-table').innerHTML =

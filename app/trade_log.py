@@ -678,6 +678,21 @@ STOP_BANDS = ((0.0, 1.0), (1.0, 2.0), (2.0, 3.0), (3.0, 4.0),
               (4.0, 6.0), (6.0, 1e9))
 
 
+# The one source whose signals reach the exchange. None when nothing is armed.
+# Named here rather than on the page so there is a single answer, and it is the
+# executor's own switch that decides it rather than a hardcoded string.
+LIVE_SOURCE = "zone_bybit"
+
+
+def live_source():
+    try:
+        import strategy3_exec as X
+        import zone_bybit_exec as Z
+        return LIVE_SOURCE if (Z.enabled() and X.is_live()) else None
+    except Exception:  # noqa: BLE001 — the page must still render
+        return None
+
+
 def real_account(hours: float = 72.0, now_ts: float = None) -> dict:
     """Closed P&L from the exchange itself — not from this book.
 
@@ -865,6 +880,11 @@ def board(store: dict = None, limit: int = 500, source: str = None) -> dict:
     # straight losses, and nothing on it said so. A simulated number without
     # the realised one next to it is the shape of that failure.
     out["real"] = real_account()
+    # WHICH source can reach the account. The page listed 供需區 (Binance) and
+    # 供需區·Bybit side by side with no way to tell that only one of them can
+    # place an order — so a signal the owner watched go the right way, on a tab
+    # that never trades, read as a missed trade.
+    out["live_source"] = live_source()
     out["factors"] = factors(rows)
     out["differences"] = [
         {"variant": k, "label": out["variants"][k]["label"],

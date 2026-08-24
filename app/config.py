@@ -347,6 +347,13 @@ ZONE_BYBIT_LEVERAGE = int(os.getenv("ZONE_BYBIT_LEVERAGE", "10"))
 # exchange anyway. A cap above what fits is not a bigger position book, it is
 # a rejection message per sweep.
 ZONE_BYBIT_MAX_OPEN = int(os.getenv("ZONE_BYBIT_MAX_OPEN", "8"))
+# How many Bybit perps the sweep looks at, busiest first. Lives HERE with the
+# rest of them, not in the scanner: config is what loads .env, so a setting
+# read straight from os.getenv in another module only works if config happens
+# to have been imported first. It silently fell back to 200 otherwise, and a
+# setting that depends on import order is one that will be wrong one day
+# without saying so.
+ZONE_BYBIT_SCAN_SYMBOLS = int(os.getenv("ZONE_BYBIT_SCAN_SYMBOLS", "250"))
 # Binance deprecated ccxt's set_sandbox_mode for futures, so we point the USD-M
 # endpoints at the demo/testnet host directly. Options seen in the wild:
 #   demo-fapi.binance.com        → new "Demo Trading" (keys from demo.binance.com)

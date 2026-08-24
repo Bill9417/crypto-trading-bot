@@ -26,14 +26,16 @@ Binance sweep uses. Only the data underneath it moves.
 import os
 import time
 
+import config
 import zones
 
 STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                           "zone_bybit_scan_state.json")
 
-# The record is only useful for symbols the executor could actually take, and
-# the executor refuses anything below its minimum order size anyway.
-MAX_SYMBOLS = int(os.getenv("ZONE_BYBIT_SCAN_SYMBOLS", "200"))
+# Read through config, which is what loads .env — reading os.getenv here made
+# the setting depend on whether config had been imported first, and it
+# silently used the default when it had not.
+MAX_SYMBOLS = config.ZONE_BYBIT_SCAN_SYMBOLS
 # DERIVED from what the detector needs, never a hand-set number. A literal
 # here survives a change to zones.MIN_CANDLES and then the sweep declines every
 # symbol for want of warm-up — which looks exactly like a quiet market, and

@@ -666,10 +666,15 @@ def test_every_source_the_log_can_hold_has_a_name():
     import re
 
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(here, "strategy2_scanner.py"), encoding="utf-8") as f:
-        wired = set(re.findall(r"""trade_log\.note\([^,]+,\s*['"](\w+)['"]""",
-                               f.read()))
-    assert wired, "the scanner regex matched nothing"
+    # EVERY module that records, not just the scanner — zone_bybit_scan notes
+    # its own source and the old version of this test could not see it, so the
+    # tab shipped showing the raw key "zone_bybit".
+    wired = set()
+    for mod in ("strategy2_scanner.py", "zone_bybit_scan.py"):
+        with open(os.path.join(here, mod), encoding="utf-8") as f:
+            wired |= set(re.findall(
+                r"""trade_log\.note\([^,]+,\s*['"](\w+)['"]""", f.read()))
+    assert len(wired) >= 3, f"the regex only found {wired}"
     html = _page()
     block = html[html.index("srcName: function(k){"):html.index("srcDesc:")]
     for src in wired:
@@ -693,7 +698,7 @@ def test_the_active_source_is_explained():
     html = _page()
     js = html[html.index("<script>"):]
     assert "T.srcDesc(SOURCE)" in js, "the description is never computed"
-    assert "class=\"tl-srcdesc\"" in js, "the description is never rendered"
+    assert "tl-srcdesc" in js, "the description is never rendered"
     assert ".tl-srcdesc {" in html, "the description has no styling"
     assert "四個條件同時成立" in html      # what makes flip rare
     assert "反彈" in html and "突破" in html
@@ -1218,3 +1223,43 @@ def test_the_limit_variant_states_the_result_that_refuted_it():
     assert "winners" in v["desc_en"]
     src = open(L.__file__, encoding="utf-8").read()
     assert "ADVERSE SELECTION" in src
+
+
+# ── which tab actually trades ───────────────────────────────────────────────
+def test_the_board_says_which_source_reaches_the_account(monkeypatch):
+    """The page listed 供需區 (Binance) beside 供需區·Bybit with nothing to
+    separate them, so a signal on the research tab read as a missed trade —
+    the owner asked why BTR "didn't enter" when that tab can never enter."""
+    import strategy3_exec as X
+    import zone_bybit_exec as Z
+    monkeypatch.setattr(Z, "enabled", lambda: True)
+    monkeypatch.setattr(X, "is_live", lambda: True)
+    assert L.live_source() == "zone_bybit"
+    monkeypatch.setattr(Z, "enabled", lambda: False)
+    assert L.live_source() is None
+
+
+def test_nothing_armed_means_no_tab_is_marked_live(monkeypatch):
+    """A red LIVE badge on a disarmed system is worse than none."""
+    import zone_bybit_exec as Z
+    monkeypatch.setattr(Z, "enabled", lambda: False)
+    b = L.board(store={"rows": [_row("A", "blue", 0, 100, 2.0, "tp")],
+                       "since": 0.0})
+    assert b["live_source"] is None
+
+
+def test_the_live_source_is_the_executors_own_switch_not_a_string():
+    """A hardcoded "it is live" survives disarming the executor."""
+    import inspect
+    src = inspect.getsource(L.live_source)
+    assert "Z.enabled()" in src and "X.is_live()" in src
+
+
+def test_the_page_marks_the_live_tab_and_says_the_others_are_records():
+    html = _page()
+    js = html[html.index("<script>"):]
+    assert "d.live_source" in js
+    assert "T.srcLiveNote(" in js and "T.srcPaperNote()" in js
+    assert "tl-tab-live" in html and "tl-livedot" in html
+    assert "不是「錯過」" in html
+    assert "not a trade you missed" in html
