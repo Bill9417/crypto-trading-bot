@@ -655,22 +655,36 @@ VARIANTS = {
     # first structure worth reaching — so the R:R is whatever the structure is
     # offering rather than a flat 2.
     #
-    # BACKTESTED BEFORE SHIPPING, on 389 Bybit signals that had both brackets:
+    # BACKTESTED, then re-measured properly on 2026-08-24 when the owner
+    # asked to "enlarge the target and make the expectancy positive". The
+    # answer is that no target can, and the measurement says why.
     #
-    #     live 2R, same subset      -0.249R   wr 36%
-    #     structural exits          -0.217R   wr 40%
-    #       target from resistance  -0.394R   wr 35%   ← AIMING AT A LEVEL IS WORSE
-    #       target from open        +0.090R   wr 47%
-    #       RR 5+                   -0.917R   wr  7%   ← far targets are not reached
+    # 10,411 zone signals, 180 days, 40 Bybit perps, day-clustered intervals:
     #
-    # The expectation was that farther exits would give a larger R:R and a
-    # better result. The R:R part is not even true at the median: the next
-    # resistance is usually CLOSER than the stop, so the structure offers 0.47R
-    # half the time. And where it does offer a lot, the target is rarely
-    # reached — 7% at RR 5+.
+    #     GROSS (before any fee or slippage)
+    #       the real detector, 2R          -0.010R   wr 34%
+    #       SAME BARS, side by COIN FLIP   -0.010R   wr 34%   ← identical
     #
-    # It ships DRY because that is what was asked for, and because 45 symbols
-    # over ten days is a short look at a rule about longer holds.
+    #     target 0.75R -> 4R, gross:  -0.022 .. -0.007R, win rate 56% -> 23%
+    #
+    # The direction this detector picks carries no information. Stretching the
+    # target only slides along a fair coin's frontier — the win rate moves and
+    # the expectancy does not. What subtracts is cost, 0.32R on the median
+    # 0.95% stop, and that is arithmetic rather than an edge that went missing.
+    #
+    # The lab was verified BOTH ways before this was believed: an injected
+    # edge (15% of sides peeking at the future) reads +0.070R with the
+    # interval clear of zero, and a 5% one is under its resolution. So it can
+    # see an edge of that size, and there is none here to see.
+    #
+    # Wide stops cut the LOSS, because cost is 2x(fee+slip)/stop:
+    #     stop <1%    cost 0.458R    net -0.463R
+    #     stop 3-5%   cost 0.082R    net -0.065R
+    # That is paying less rent, not an edge. Every 30-day window of the 180 is
+    # negative, and every subset tried - overhead clear, RR>=3, open sky,
+    # longs, shorts - is flat gross with the interval across zero.
+    #
+    # It ships DRY because that is what was asked for, and stays dry.
     "swing": {
         "label": "波段（結構停利停損）",
         "label_en": "Swing (structural exits)",
