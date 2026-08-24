@@ -694,18 +694,32 @@ def live_source():
 
 
 def real_account(hours: float = 72.0, now_ts: float = None) -> dict:
-    """Closed P&L from the exchange itself — not from this book.
+    """What the BYBIT ACCOUNT actually did — read from the exchange, not from
+    this book.
 
-    Read-only, cached, and it fails to {"n": None} rather than to zero: "no
-    trades" and "could not ask" are different facts, and a zero would read as
-    "the account is flat" on the one panel meant to catch the record lying.
+    TWO THINGS IT IS CAREFUL ABOUT, both learned the hard way:
+
+    · BYBIT RETURNS ONE ROW PER CLOSING FILL, not per position. A position
+      closed in three chunks is three rows with the same entry price, and
+      counting them as three trades is what once read a single chunk-closed
+      trade as four losses and halted S3. STORJ came back as three separate
+      "wins" here for the same reason. Fills are grouped back into positions.
+
+    · IT IS THE WHOLE ACCOUNT. S1, S3 and the owner's own manual trades share
+      these keys, and the strategy_ledger can only attribute what it recorded
+      at open. So this is labelled as the account rather than as the
+      strategy's result — a total that silently includes hand trades is how
+      /winrate once showed 80% that was ~90% manual.
+
+    Fails to {"n": None} rather than to zero: "no trades" and "could not ask"
+    are different facts.
     """
     now_ts = now_ts if now_ts is not None else time.time()
     cached = _REAL_CACHE.get("data")
     if cached is not None and now_ts - _REAL_CACHE["ts"] < REAL_TTL_SEC:
         return cached
     out = {"n": None, "net": None, "wins": None, "losses": None,
-           "hours": hours, "venue": "bybit"}
+           "hours": hours, "venue": "bybit", "trades": [], "fills": None}
     try:
         import strategy3_exec as X
         if not X.keys_present():
@@ -716,10 +730,24 @@ def real_account(hours: float = 72.0, now_ts: float = None) -> dict:
         cut = now_ts - hours * 3600
         mine = [r for r in rows
                 if int(r.get("updatedTime") or 0) / 1000 >= cut]
-        pnl = [float(r.get("closedPnl") or 0) for r in mine]
-        out.update(n=len(pnl), net=round(sum(pnl), 2),
-                   wins=sum(1 for x in pnl if x > 0),
-                   losses=sum(1 for x in pnl if x < 0))
+        # group the fills back into the positions they closed
+        pos = {}
+        for r in mine:
+            key = (r.get("symbol"), str(r.get("avgEntryPrice")))
+            p = pos.setdefault(key, {"symbol": r.get("symbol"), "pnl": 0.0,
+                                     "fills": 0, "closed_ts": 0.0,
+                                     "entry": r.get("avgEntryPrice")})
+            p["pnl"] += float(r.get("closedPnl") or 0)
+            p["fills"] += 1
+            p["closed_ts"] = max(p["closed_ts"],
+                                 int(r.get("updatedTime") or 0) / 1000)
+        trades = sorted(pos.values(), key=lambda p: -p["closed_ts"])
+        for t in trades:
+            t["pnl"] = round(t["pnl"], 4)
+        out.update(n=len(trades), net=round(sum(t["pnl"] for t in trades), 2),
+                   wins=sum(1 for t in trades if t["pnl"] > 0),
+                   losses=sum(1 for t in trades if t["pnl"] < 0),
+                   fills=len(mine), trades=trades[:12])
     except Exception as exc:  # noqa: BLE001 — the page must still render
         print(f"[tradelog] real account read failed: {exc}")
         return out

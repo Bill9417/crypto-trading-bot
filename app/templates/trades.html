@@ -61,6 +61,20 @@
                         margin-top: 6px; letter-spacing: -.02em; }
         .tl-realbox span { display: block; font-size: .7rem;
                            color: var(--wolf-muted); margin-top: 4px; }
+        .tl-reallist { margin-top: 9px; border-top: 1px solid var(--wolf-border);
+                       padding-top: 7px; }
+        .tl-reallist > i { font-style: normal; display: block; font-size: .6rem;
+                           color: var(--wolf-muted); letter-spacing: .06em;
+                           text-transform: uppercase; margin-bottom: 3px; }
+        .tl-realrow { display: grid; grid-template-columns: 1fr auto auto;
+                      gap: 8px; align-items: baseline; font-size: .7rem;
+                      padding: 2px 0; }
+        .tl-realrow b { font-weight: 700; color: var(--wolf-text); }
+        .tl-realrow i { font-style: normal; color: var(--wolf-muted);
+                        font-size: .64rem; }
+        .tl-realrow u { text-decoration: none; font-weight: 700;
+                        font-variant-numeric: tabular-nums; min-width: 58px;
+                        text-align: right; }
         .tl-realbox em { display: block; font-style: normal; font-size: .68rem;
                          color: var(--wolf-muted); margin-top: 7px;
                          line-height: 1.6; }
@@ -277,8 +291,8 @@
         '⚠️ The orders that do NOT fill are disproportionately the WINNERS — '+
           'price left without you. A good number on a low fill rate is the '+
           'shape to distrust: this expectancy counts only what filled.'); },
-      realTitle: function(){ return t('真實帳戶（Bybit）',
-                                       'The real account (Bybit)'); },
+      realTitle: function(){ return t('真實帳戶（Bybit · 整個帳戶）',
+                                       'The real account (Bybit · whole account)'); },
       realNone: function(){ return t(
         '讀不到交易所資料 —— 這裡不會用 0 代替',
         'could not read the exchange — this does not substitute a zero'); },
@@ -289,10 +303,18 @@
         '最近 '+r.hours+' 小時：'+r.n+' 筆已平倉 · '+r.wins+' 賺 / '+r.losses+' 賠',
         r.n+' closed in the last '+r.hours+'h · '+r.wins+' up / '+r.losses+' down'); },
       realWhy: function(){ return t(
-        '上面那些是<b>回放</b>算出來的，下面這個是帳戶真的發生的事。'+
-          '兩者不一樣的時候，以這一個為準。',
+        '上面那些是<b>回放</b>算出來的，下面這個是帳戶真的發生的事 —— '+
+          '兩者不一樣的時候，以這一個為準。<br>'+
+          '⚠️ 這是<b>整個 Bybit 帳戶</b>，包含你自己手動下的單，'+
+          '不是只有這個策略。',
         'The cards above are what the REPLAY says. This is what the account '+
-          'actually did. When they disagree, this one is the truth.'); },
+          'actually did — when they disagree, this one is the truth.<br>'+
+          '⚠️ It is the WHOLE Bybit account, including your own manual '+
+          'trades, not just this strategy.'); },
+      realFills: function(f, n){ return t(
+        '（交易所回報 '+f+' 筆平倉成交，合併成 '+n+' 筆交易）',
+        '('+f+' closing fills from the exchange, grouped into '+n+' trades)'); },
+      realList: function(){ return t('最近平倉', 'recently closed'); },
       btcTitle: function(){ return t(
         '這個版本在 BTC 不漲的時候還賺嗎？',
         'Does this version still earn when BTC is not rising?'); },
@@ -524,7 +546,20 @@
         el.innerHTML='<div class="tl-realbox'+(r.net<0?' tl-real-down':'')+'">'+
             '<i>'+esc(T.realTitle())+'</i>'+
             '<b style="color:'+col+'">'+(r.net>0?'+':'')+num(r.net,2)+' USDT</b>'+
-            '<span>'+esc(T.realLine(r))+'</span>'+
+            '<span>'+esc(T.realLine(r))+
+              (r.fills && r.fills!==r.n ? ' '+esc(T.realFills(r.fills, r.n)) : '')+
+            '</span>'+
+            (r.trades && r.trades.length ? '<div class="tl-reallist"><i>'+
+               esc(T.realList())+'</i>'+r.trades.map(function(t){
+                 var d=new Date(t.closed_ts*1000);
+                 function p(x){return (x<10?'0':'')+x;}
+                 return '<div class="tl-realrow"><b>'+
+                   esc((t.symbol||'').replace('USDT',''))+'</b>'+
+                   '<i>'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+
+                   p(d.getHours())+':'+p(d.getMinutes())+'</i>'+
+                   '<u style="color:'+(t.pnl>0?'#86efac':'#fca5a5')+'">'+
+                   (t.pnl>0?'+':'')+num(t.pnl,2)+'</u></div>';
+               }).join('')+'</div>' : '')+
             '<em>'+T.realWhy()+'</em></div>';
     }
 

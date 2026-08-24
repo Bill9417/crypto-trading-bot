@@ -1263,3 +1263,74 @@ def test_the_page_marks_the_live_tab_and_says_the_others_are_records():
     assert "tl-tab-live" in html and "tl-livedot" in html
     assert "不是「錯過」" in html
     assert "not a trade you missed" in html
+
+
+def test_partial_closing_fills_are_one_trade_not_three(monkeypatch):
+    """Bybit returns ONE ROW PER CLOSING FILL. STORJ came back as three rows
+    with the same entry price and was counted as three wins; the same bug once
+    read a single chunk-closed trade as four losses and halted S3."""
+    import strategy3_exec as X
+    monkeypatch.setattr(L, "_REAL_CACHE", {"data": None, "ts": 0.0})
+    monkeypatch.setattr(X, "keys_present", lambda: True)
+    now = 1_700_000_000
+
+    class _C:
+        def private_get_v5_position_closed_pnl(self, _p):
+            return {"result": {"list": [
+                {"symbol": "STORJUSDT", "avgEntryPrice": "0.0438",
+                 "closedPnl": "0.436", "updatedTime": str((now - 10) * 1000)},
+                {"symbol": "STORJUSDT", "avgEntryPrice": "0.0438",
+                 "closedPnl": "3.568", "updatedTime": str((now - 9) * 1000)},
+                {"symbol": "STORJUSDT", "avgEntryPrice": "0.0438",
+                 "closedPnl": "0.672", "updatedTime": str((now - 8) * 1000)},
+                {"symbol": "CATIUSDT", "avgEntryPrice": "0.0516",
+                 "closedPnl": "-1.661", "updatedTime": str((now - 20) * 1000)},
+            ]}}
+    monkeypatch.setattr(X, "client", lambda: _C())
+    got = L.real_account(now_ts=now)
+    assert got["n"] == 2, f"{got['n']} trades from 4 fills — fills not grouped"
+    assert got["fills"] == 4
+    assert got["wins"] == 1 and got["losses"] == 1
+    assert got["net"] == pytest.approx(0.436 + 3.568 + 0.672 - 1.661, abs=0.01)
+    top = got["trades"][0]
+    assert top["symbol"] == "STORJUSDT" and top["fills"] == 3
+
+
+def test_two_positions_in_the_same_coin_are_not_merged(monkeypatch):
+    """Grouping by symbol alone would fold a second trade in the same coin
+    into the first. The entry price is what separates them."""
+    import strategy3_exec as X
+    monkeypatch.setattr(L, "_REAL_CACHE", {"data": None, "ts": 0.0})
+    monkeypatch.setattr(X, "keys_present", lambda: True)
+    now = 1_700_000_000
+
+    class _C:
+        def private_get_v5_position_closed_pnl(self, _p):
+            return {"result": {"list": [
+                {"symbol": "AUSDT", "avgEntryPrice": "1.00", "closedPnl": "2",
+                 "updatedTime": str(now * 1000)},
+                {"symbol": "AUSDT", "avgEntryPrice": "1.50", "closedPnl": "-1",
+                 "updatedTime": str((now - 60) * 1000)},
+            ]}}
+    monkeypatch.setattr(X, "client", lambda: _C())
+    assert L.real_account(now_ts=now)["n"] == 2
+
+
+def test_the_panel_says_it_is_the_whole_account():
+    """S1, S3 and hand trades share these keys. A total that silently includes
+    manual trades is how /winrate once showed 80% that was ~90% manual — and
+    the STORJ win on this page was the owner's own trade, not the bot's."""
+    html = _page()
+    assert "整個帳戶" in html and "WHOLE Bybit account" in html
+    assert "手動" in html and "manual" in html
+
+
+def test_the_panel_lists_the_actual_trades():
+    """A total alone cannot answer "which trades were these" — which is what
+    the owner asked when the page showed one coin and the account had five."""
+    html = _page()
+    js = html[html.index("<script>"):]
+    # The GUARD, not just the strings: a dead branch still contains them, so
+    # `(false ? ...)` passed a presence check while rendering nothing.
+    assert "(r.trades && r.trades.length ?" in js
+    assert "tl-realrow" in js and ".tl-realrow {" in html
