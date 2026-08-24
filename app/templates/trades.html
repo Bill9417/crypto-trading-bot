@@ -105,6 +105,9 @@
         .tl-btc-cell b { font-size: .74rem; font-variant-numeric: tabular-nums; }
         .tl-btc-wl { display: block; font-size: .58rem; font-weight: 600;
                      color: var(--wolf-muted); margin-top: 1px; }
+        .tl-tie { color: #fcd34d !important;
+                  background: rgba(251,191,36,.10) !important;
+                  border-color: rgba(251,191,36,.30) !important; }
         .tl-warn { font-size: .67rem; line-height: 1.6; margin-top: 6px;
                    padding: 6px 9px; border-radius: 8px;
                    color: #fcd34d; background: rgba(251,191,36,.09);
@@ -286,6 +289,18 @@
           (f.why.no_fill||0)+' never hit / '+(f.why.invalidated||0)+
           ' cancelled, '+f.offered+' orders placed)'); },
       // The one rule here with no backtest behind it.
+      tieName: function(){ return t('中性放行', 'allowed on a tie'); },
+      tieLine: function(f){
+        function part(d, lbl){
+          return lbl+' '+d.n+(d.exp!=null
+            ? '（'+(d.exp>0?'+':'')+num(d.exp,3)+'R）' : '');
+        }
+        return t(
+          '其中 '+part(f.on,'幣種分析中性放行的')+'，'+
+            part(f.off,'分析同向的')+' —— 分開記，之後才看得出中性那批是不是輸的那半',
+          part(f.on,'taken on a tie:')+', '+part(f.off,'analysis agreed:')+
+            ' — kept apart so the ties can be judged later'); },
+      tieBadge: function(){ return t('中性', 'tie'); },
       noBacktest: function(){ return t(
         '⚠️ 這條規則<b>沒有回測</b> —— 幣種分析讀的是當下的資金費率、未平倉、'+
           '多空比，沒辦法還原過去某根 K 當時會怎麼判。所以它從 0 筆開始，'+
@@ -519,6 +534,9 @@
           // sometimes reads its absence as a clean bill of health.
           (st.n ? '<div class="tl-vrow" style="opacity:.62">'+
              esc(T.sample(st))+'</div>' : '')+
+          (v.flagged && v.flagged.on && v.flagged.on.n
+             ? '<div class="tl-vrow" style="opacity:.72">'+
+               esc(T.tieLine(v.flagged))+'</div>' : '')+
           (name==='blue_agree'
              ? '<div class="tl-warn">'+T.noBacktest()+'</div>' : '')+
           (v.fills && v.fills.rate!=null
@@ -612,6 +630,10 @@
                 : r.overhead==='blocked'
                 ? '<span class="tl-pill tl-ceil">'+T.ceil()+'</span>'
                 : '<span class="tl-pill">'+T.unmeasured()+'</span>';
+            // A trade let through on a tie is still a trade the rule chose.
+            // Marked on the row so it is visible without reading the numbers.
+            if (r.ca_read === 'neutral')
+                seg += '<span class="tl-pill tl-tie">'+esc(T.tieBadge())+'</span>';
             return '<tr>'+
               '<td class="tl-sym"><a href="/coin/'+encodeURIComponent(r.base||'')+'">'+
                 esc(r.base||'')+'</a>'+seg+'</td>'+

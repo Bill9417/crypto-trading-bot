@@ -486,18 +486,34 @@ def overhead(row: dict) -> str:
 
 
 # ── does 幣種分析 agree with the trade? ──────────────────────────────────────
-def analysis_agrees(row: dict) -> bool:
-    """多 > 空 for a long, 空 > 多 for a short.
+def analysis_read(row: dict) -> str:
+    """'agrees' | 'neutral' | 'disagrees' | 'unmeasured'.
 
-    Asked for after a long was taken on a coin the analysis called 偏空. A
-    MISSING read is not a passing one — same rule as an unmeasured overhead:
-    "might agree" is not agreement, and 22 of the swept Bybit perps have no
-    Binance listing for the analysis to read.
+    Three states rather than a boolean, because a TIE is not a disagreement
+    and the owner wanted those traded — but marked, so that later the two can
+    be told apart. Folding neutral into either side would make that question
+    unanswerable after the fact, and there is no way to reconstruct the
+    verdict: coin_analysis reads the CURRENT funding, OI and long/short ratio.
     """
     lc, sc = row.get("ca_long"), row.get("ca_short")
     if not isinstance(lc, int) or not isinstance(sc, int):
-        return False
-    return lc > sc if (row.get("side") or "long") == "long" else sc > lc
+        return "unmeasured"
+    if lc == sc:
+        return "neutral"
+    leans_long = lc > sc
+    return "agrees" if leans_long == ((row.get("side") or "long") == "long") \
+        else "disagrees"
+
+
+def analysis_agrees(row: dict) -> bool:
+    """What the GATE asks: does the analysis actively argue against this trade?
+
+    A tie passes — the owner's call, 2026-08-24: "if it is 中性 still trade but
+    need to have a flag". An ABSENT reading does not, and that is a different
+    thing from a tie: 22 of the 250 swept Bybit perps are not listed on
+    Binance, so there is no verdict to be neutral about.
+    """
+    return analysis_read(row) in ("agrees", "neutral")
 
 
 # ── the variants ─────────────────────────────────────────────────────────────
@@ -591,13 +607,16 @@ VARIANTS = {
     "blue_agree": {
         "label": "跳過上方有壓＋幣種分析同向",
         "label_en": "Clear overhead + coin analysis agrees",
-        "desc": "在「跳過上方有壓」之上，再要求幣種分析的多空票數同向 —— "
-                "做多就要 多>空。分析讀不到的（幣安沒上市）也不做",
-        "desc_en": "Clear overhead, plus the coin analysis must lean the "
-                   "same way as the trade — a long needs more bullish factors "
-                   "than bearish. No reading means no trade, including coins "
-                   "Binance does not list.",
+        "desc": "在「跳過上方有壓」之上，只擋掉幣種分析<b>反向</b>的 —— "
+                "做多而分析偏空就不做。中性（票數相同）照做，但會標記起來；"
+                "分析讀不到的（幣安沒上市）不做",
+        "desc_en": "Clear overhead, and the coin analysis must not argue "
+                   "AGAINST the trade — a long is declined when the analysis "
+                   "leans short. A tie still trades and is flagged. No "
+                   "reading at all means no trade, including coins Binance "
+                   "does not list.",
         "keep": lambda r: overhead(r) == "clear" and analysis_agrees(r),
+        "flagged": lambda r: analysis_read(r) == "neutral",
     },
     "limit_entry": {
         "label": "掛單進場（不追價）",
@@ -867,6 +886,19 @@ def sources(store: dict = None) -> dict:
     return out
 
 
+def _flag_split(variant: dict, taken: list, score: str):
+    """{n, exp, ...} for the flagged trades and the rest, or None when the
+    variant flags nothing."""
+    fn = variant.get("flagged")
+    if not fn:
+        return None
+    flagged = [r for r in taken if fn(r)]
+    clean = [r for r in taken if not fn(r)]
+    return {"label": "中性放行", "label_en": "allowed on a tie",
+            "on": {k: stats(flagged, score)[k] for k in ("n", "exp", "wr", "open")},
+            "off": {k: stats(clean, score)[k] for k in ("n", "exp", "wr", "open")}}
+
+
 def board(store: dict = None, limit: int = 500, source: str = None) -> dict:
     """Every variant, computed from the same rows, with the full trade list.
 
@@ -946,11 +978,17 @@ def board(store: dict = None, limit: int = 500, source: str = None) -> dict:
             "skipped": by_reason,
             "would_miss_at_cap": would_miss,
             "score": score, "fills": fills,
+            # WHICH of the taken trades carry a flag, and how they did. A
+            # trade allowed through on a tie is still a trade the rule chose;
+            # counting it separately is the only way to find out later whether
+            # the ties were the losing half.
+            "flagged": _flag_split(v, res["taken"], score),
             "btc": btc,
             # Newest first — the list is read, not scrolled from the start.
             # Stamped here, not re-derived in JS: the pill on the page and
             # the rule that skipped a trade must be the same reading.
-            "trades": [{**r, "overhead": overhead(r)} for r in
+            "trades": [{**r, "overhead": overhead(r),
+                        "ca_read": analysis_read(r)} for r in
                        sorted(res["taken"],
                               key=lambda r: -(r.get("fired_ts") or 0))[:limit]],
         }

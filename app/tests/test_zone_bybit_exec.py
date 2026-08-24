@@ -366,11 +366,15 @@ def _ca(side="long", lc=4, sc=0):
     return s
 
 
-def test_a_long_needs_the_analysis_to_lean_long():
-    """Asked for after a long was taken on a coin 幣種分析 called 偏空."""
+def test_a_long_is_declined_when_the_analysis_argues_against_it():
+    """Asked for after a long was taken on a coin 幣種分析 called 偏空.
+
+    The gate asks whether the analysis ARGUES AGAINST the trade, not whether
+    it agrees — a tie trades and is flagged instead (2026-08-24, the owner's
+    call). See test_a_tie_is_traded_not_declined.
+    """
     assert Z.takes(_ca("long", lc=4, sc=0)) is True
     assert Z.takes(_ca("long", lc=1, sc=5)) is False
-    assert Z.takes(_ca("long", lc=3, sc=3)) is False, "a tie is not agreement"
 
 
 def test_a_short_needs_the_analysis_to_lean_short():
@@ -433,3 +437,83 @@ def test_the_analysis_is_only_asked_for_candidates():
     import zone_bybit_scan as S
     body = inspect.getsource(S.sweep)
     assert "_ZX.takes(sig)" in body, "the analysis is fetched for every signal"
+
+
+# ── a tie trades, but is remembered ─────────────────────────────────────────
+def test_a_tie_is_traded_not_declined():
+    """The owner's call 2026-08-24: "if it is 中性 still trade but need to
+    have a flag". A tie is not the analysis arguing against the trade."""
+    assert Z.takes(_ca("long", lc=3, sc=3)) is True
+
+
+def test_the_analysis_arguing_against_it_still_declines():
+    assert Z.takes(_ca("long", lc=1, sc=5)) is False
+    s = _ca("short", lc=5, sc=1)
+    s["blue_sky"], s["room_pct"] = True, None
+    assert Z.takes(s) is False
+
+
+def test_a_missing_reading_is_not_a_tie():
+    """22 of the 250 swept perps have no Binance listing, so there is no
+    verdict to be neutral ABOUT. Absent and tied are different facts and only
+    one of them trades."""
+    import trade_log as TL
+    assert TL.analysis_read({"ca_long": 3, "ca_short": 3}) == "neutral"
+    assert TL.analysis_read({}) == "unmeasured"
+    probe = _sig()
+    probe.pop("ca_long"); probe.pop("ca_short")
+    assert Z.takes(probe) is False
+
+
+def test_the_tie_trades_are_counted_apart_from_the_rest():
+    """The whole point of the flag. If ties turn out to be the losing half,
+    that has to be answerable later — and it cannot be reconstructed, because
+    coin_analysis reads the CURRENT funding and OI."""
+    import trade_log as TL
+
+    def row(key, lc, sc, r):
+        x = {"key": key, "source": "zone_bybit", "base": key, "side": "long",
+             "symbol": f"{key}/USDT:USDT", "entry": 10.0, "sl": 9.0, "tp": 12.0,
+             "stop_pct": 10.0, "blue_sky": True, "room_pct": None,
+             "ca_long": lc, "ca_short": sc, "fired_ts": 1.0, "exit_ts": 2.0,
+             "outcome": "tp" if r > 0 else "sl", "r": r, "r_gross": r,
+             "cost_r": 0.0}
+        return x
+    rows = [row("A", 4, 0, 2.0), row("B", 3, 3, -1.0), row("C", 3, 3, -1.0)]
+    v = TL.board(store={"rows": rows, "since": 0.0},
+                 source="zone_bybit")["variants"]["blue_agree"]
+    assert v["stats"]["n"] == 3, "the tie trades were not taken"
+    f = v["flagged"]
+    assert f["on"]["n"] == 2 and f["off"]["n"] == 1
+    assert f["on"]["exp"] == pytest.approx(-1.0)
+    assert f["off"]["exp"] == pytest.approx(2.0)
+
+
+def test_only_the_rule_that_allows_ties_carries_the_flag():
+    """A "0 allowed on a tie" line under a rule that never faces the question
+    is noise."""
+    import trade_log as TL
+    assert TL.VARIANTS["blue_agree"].get("flagged")
+    for name in ("all", "blue_only", "long_above_tunnel"):
+        assert not TL.VARIANTS[name].get("flagged"), name
+
+
+def test_the_row_and_the_card_both_show_the_flag():
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "templates", "trades.html"),
+              encoding="utf-8") as f:
+        html = f.read()
+    assert "r.ca_read === 'neutral'" in html, "no badge on the row"
+    assert "T.tieLine(v.flagged)" in html, "no split on the card"
+    assert "中性放行" in html and "allowed on a tie" in html
+
+
+def test_the_card_describes_the_rule_that_is_running():
+    """It said "做多就要 多>空" after ties began trading. A description that
+    contradicts the behaviour is worse than none — it is the one thing a
+    reader checks the numbers against."""
+    import trade_log as TL
+    v = TL.VARIANTS["blue_agree"]
+    assert "中性" in v["desc"] and "標記" in v["desc"]
+    assert "多>空" not in v["desc"], "still describes a tie as declined"
+    assert "tie still trades" in v["desc_en"]
