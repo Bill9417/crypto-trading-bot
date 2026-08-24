@@ -36,6 +36,37 @@ SLIPPAGE = float(os.getenv("COST_SLIPPAGE", "0.0010"))      # per side
 # 100-240R each and scored as costless — dragging a -0.50R sample to -0.07R.
 MIN_STOP_FRAC = float(os.getenv("COST_MIN_STOP_FRAC", "0.001"))
 
+# ── the maker side ───────────────────────────────────────────────────────────
+# A RESTING LIMIT entry pays the maker fee and gives up almost no slippage: the
+# order fills at its own price or it does not fill at all. The EXIT is still a
+# taker fill, because a stop and a target are market-triggered.
+#
+# This matters more than it looks. Measured 2026-08-24 over 608 Bybit trades,
+# the long+above-tunnel subset is +0.389R GROSS and the taker round trip costs
+# 0.329R of it on a 1.04% median stop. The same trades on a maker entry pay
+# about 0.085R.
+#
+# WHAT THIS MODEL CANNOT SEE, and it must be said next to the number: an order
+# that does not fill is disproportionately a WINNER — price left without you.
+# So a maker cost applied to the same population is an UPPER BOUND. The only
+# way to know is to record fills and no-fills separately, which is what the
+# limit variant does.
+MAKER_FEE = float(os.getenv("COST_MAKER_FEE", "0.0002"))
+LIMIT_SLIPPAGE = float(os.getenv("COST_LIMIT_SLIPPAGE", "0.0002"))
+
+
+def limit_cost_r(stop_pct: float) -> float:
+    """Round trip for a RESTING entry: maker in, taker out."""
+    try:
+        frac = float(stop_pct) / 100.0
+    except (TypeError, ValueError):
+        return 0.0
+    if frac <= 0:
+        return 0.0
+    entry = MAKER_FEE + LIMIT_SLIPPAGE
+    exit_ = TAKER_FEE + SLIPPAGE
+    return (entry + exit_) / max(frac, MIN_STOP_FRAC)
+
 
 def cost_r(stop_pct: float) -> float:
     """Round-trip cost of one trade, in units of its own R.

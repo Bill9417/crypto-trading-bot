@@ -16,6 +16,8 @@ what most of this file tests.
 """
 import os
 
+import pytest
+
 import trade_log as L
 
 BASE_TS = 1_700_000_000.0
@@ -277,50 +279,48 @@ def test_the_page_explains_that_the_rule_sets_differ():
 
 
 def test_only_means_no_other_rule_set_took_it():
-    """With three variants a pairwise diff overstates the count: a trade two
-    rule-sets both took is unique to neither. Here `all` is full of ceiling
-    positions when B fires, so blue_only AND tight_blue both take B — and B is
-    therefore "only" nobody\'s."""
+    """`only` must mean "no OTHER rule-set took this", not "the next one
+    didn't" — with four variants a pairwise diff counts a shared trade twice.
+
+    Built from explicit rows rather than by filling slots: the replay is
+    UNCAPPED now, so a fixture that leaned on MAX_CONCURRENT silently produced
+    no rows at all and asserted nothing.
+    """
     import trade_log as TL
-    rows = [_row(f"C{i}", "ceiling", 0, 10_000, None, None)
-            for i in range(TL.MAX_CONCURRENT)]          # all 8 slots, still open
-    b_row = _row("B", "blue", 10, 200, 2.0, "tp")
-    b_row["stop_pct"] = 2.0                             # inside the stop band
-    rows.append(b_row)
-    b = TL.board(store={"rows": rows, "since": 0.0})
+    # taken by `all` alone: overhead blocked, short, no resting fill
+    solo = _row("C", "ceiling", 0, 100, -1.0, "sl")
+    solo["side"] = "short"
+    solo["tunnel"] = "below"
+    # taken by EVERY variant: clear overhead, long, above the band, filled
+    shared = _row("B", "blue", 10, 200, 2.0, "tp")
+    shared["side"], shared["tunnel"] = "long", "above"
+    shared["limit"] = {"filled": True, "why": "filled", "outcome": "tp",
+                       "r": 1.8, "r_gross": 2.0, "cost_r": 0.2}
+    b = TL.board(store={"rows": [solo, shared], "since": 0.0})
     only = {d["variant"]: d["only"] for d in b["differences"]}
     assert set(only) == set(TL.VARIANTS)
-    assert only["all"] == TL.MAX_CONCURRENT             # the ceilings, uniquely
-    assert only["blue_only"] == 0 and only["tight_blue"] == 0, \
-        "B was counted as unique to a variant that shares it"
+    assert only["all"] == 1, "the row only `all` took is not counted"
+    for name in ("blue_only", "long_above_tunnel", "limit_entry"):
+        assert only[name] == 0, f"{name} claimed a trade every variant shares"
 
 
-def test_type_three_skips_a_stop_that_is_too_wide_or_too_narrow():
-    """The band is the whole of what Type 3 adds over Type 2. Without this the
-    variant is just Type 2 under a different name and the page would show two
-    identical numbers as if they were a comparison."""
-    wide = _row("W", "blue", 0, 100, -1.0, "sl")
-    wide["stop_pct"] = 7.4
-    narrow = _row("N", "blue", 10, 100, -1.0, "sl")
-    narrow["stop_pct"] = 0.4
-    ok = _row("K", "blue", 20, 100, 2.0, "tp")
-    ok["stop_pct"] = 2.5
-    res = L.replay([wide, narrow, ok], keep=L.VARIANTS["tight_blue"]["keep"])
-    assert [r["key"] for r in res["taken"]] == ["K"]
-    assert {r["key"]: r["skipped_because"] for r in res["skipped"]} == {
-        "W": "filter", "N": "filter"}
-    # ...and Type 2 takes all three, so the two variants really do differ
-    two = L.replay([wide, narrow, ok], keep=L.VARIANTS["blue_only"]["keep"])
-    assert len(two["taken"]) == 3
 
+def test_the_stop_band_rule_is_gone_and_stays_gone():
+    """"tight_blue" skipped stops outside 1-4%, on the theory that a tight one
+    is eaten by fees and a wide one cannot reach 2R. The first half was right
+    and the conclusion was backwards — measured over 608 Bybit trades the EDGE
+    LIVES IN THE TIGHT STOPS:
 
-def test_a_row_with_no_stop_distance_is_not_waved_through():
-    """`None <= x` throws in Python 3, and a bare try/except round the filter
-    would have turned that into "keep it". An unmeasured stop is not a stop
-    inside the band."""
-    r = _row("A", "blue", 0, 100, 2.0, "tp")
-    r["stop_pct"] = None
-    assert L.VARIANTS["tight_blue"]["keep"](r) is False
+        stop     n     GROSS      cost     NET
+        <1%     312   +0.163R    0.453R   -0.289R
+        2-3%     41   -0.415R    0.128R   -0.543R
+
+    Excluding them threw away the only place the shape works, so the rule is
+    RETIRED rather than retuned — no stop band can fix a cost problem.
+    """
+    assert "tight_blue" not in L.VARIANTS
+    for v in L.VARIANTS.values():
+        assert "STOP_MIN_PCT" not in str(v.get("desc", ""))
 
 
 def test_the_stop_distance_is_stored_as_a_positive_number():
@@ -459,7 +459,6 @@ def test_an_unmeasured_row_is_not_taken_by_the_clear_overhead_rules():
     would put trades in the filtered book that the filter never checked."""
     r = _row("A", None, 0, 100, 1.0, "tp")
     assert L.VARIANTS["blue_only"]["keep"](r) is False
-    assert L.VARIANTS["tight_blue"]["keep"](r) is False
     assert L.VARIANTS["all"]["keep"](r) is True
 
 
@@ -1098,3 +1097,124 @@ def test_the_real_panel_is_not_priced_off_this_book():
     src = inspect.getsource(L.real_account)
     assert "closed_pnl" in src or "closed-pnl" in src
     assert "load(" not in src and "rows" not in src.split("def real_account")[0][-1:]
+
+
+# ── the resting limit entry ─────────────────────────────────────────────────
+BT = 1_700_000_000_000
+
+
+def _lrow(side="long", entry=100.0, sl=99.0, tp=102.0, fired_off=170):
+    return {"key": "K", "source": "zone", "symbol": "A/USDT:USDT", "base": "A",
+            "side": side, "entry": entry, "sl": sl, "tp": tp, "stop_pct": 1.0,
+            "bar_ts": BT, "fired_ts": BT / 1000 + 900 + fired_off}
+
+
+def _c(i, o, h, lo, cl):
+    return [BT + (i + 1) * 900_000, o, h, lo, cl, 1]
+
+
+def test_an_order_that_never_gets_hit_is_a_no_fill_not_a_zero():
+    """The whole reason this is modelled rather than assumed. A no-fill is an
+    absence of a trade — counting it as a 0R trade would dilute every real
+    one and make the fill rate invisible."""
+    away = [_c(i, 101, 102.5, 100.6, 101.5) for i in range(2, 8)]
+    got = L.limit_result(_lrow(), away, BT / 1000 + 99_999)
+    assert got["filled"] is False and got["why"] == "no_fill"
+    assert got["r"] is None and got["outcome"] is None
+
+
+def test_a_price_that_comes_back_fills_at_the_resting_price():
+    """That is what a limit order is for: your price or nothing."""
+    bars = [_c(2, 101, 101.5, 99.5, 101.0),      # trades through 100
+            _c(3, 101, 102.5, 100.8, 102.2)]     # runs to the target
+    got = L.limit_result(_lrow(), bars, BT / 1000 + 99_999)
+    assert got["filled"] is True and got["outcome"] == "tp"
+    assert got["r_gross"] > 1.9
+
+
+def test_a_broken_level_cancels_the_order_before_it_fills():
+    """"if the coin's situation change then should cancel". A close beyond the
+    stop means the level the trade leans on has broken, so the reason for the
+    order is gone — waiting there would fill into a market that already said
+    no."""
+    bars = [_c(2, 100.5, 100.8, 98.0, 98.2),     # closes BELOW the stop
+            _c(3, 98.0, 101.0, 97.5, 100.5)]     # comes back through 100 later
+    got = L.limit_result(_lrow(), bars, BT / 1000 + 99_999)
+    assert got["filled"] is False and got["why"] == "invalidated"
+
+
+def test_the_order_does_not_rest_for_ever():
+    assert L.LIMIT_GOOD_FOR_BARS > 0
+    long_wait = [_c(i, 101, 102.5, 100.6, 101.5)
+                 for i in range(2, 2 + L.LIMIT_GOOD_FOR_BARS + 6)]
+    long_wait.append(_c(90, 101, 101.5, 99.0, 101.0))   # would fill, too late
+    got = L.limit_result(_lrow(), long_wait, BT / 1000 + 99_999)
+    assert got["filled"] is False
+
+
+def test_a_resting_entry_pays_maker_and_a_market_entry_pays_taker():
+    """The whole point of the variant. Same trade, cheaper entry."""
+    import trade_costs as TC
+    assert TC.limit_cost_r(1.0) < TC.cost_r(1.0)
+    bars = [_c(2, 101, 101.5, 99.5, 101.0), _c(3, 101, 102.5, 100.8, 102.2)]
+    got = L.limit_result(_lrow(), bars, BT / 1000 + 99_999)
+    assert got["cost_r"] == pytest.approx(TC.limit_cost_r(1.0))
+
+
+def test_the_variant_scores_only_orders_that_filled():
+    """An unfilled order is not a trade. If they counted, a rule that never
+    fills would show a perfect record over nothing."""
+    filled = _row("F", "blue", 0, 100, 2.0, "tp")
+    filled["limit"] = {"filled": True, "why": "filled", "outcome": "tp",
+                       "r": 1.8, "r_gross": 2.0, "cost_r": 0.2}
+    missed = _row("M", "blue", 1, 100, -1.0, "sl")
+    missed["limit"] = {"filled": False, "why": "no_fill", "outcome": None,
+                       "r": None}
+    b = L.board(store={"rows": [filled, missed], "since": 0.0})
+    v = b["variants"]["limit_entry"]
+    assert v["stats"]["n"] == 1 and v["stats"]["exp"] == pytest.approx(1.8)
+    assert v["score"] == "limit"
+
+
+def test_the_fill_rate_is_reported_beside_the_expectancy():
+    """An entry that only fills on the losers shows a fine expectancy on a
+    tiny fill rate. The two numbers are meaningless apart."""
+    rows = []
+    for i in range(4):
+        r = _row(f"R{i}", "blue", i, 100, 2.0, "tp")
+        r["limit"] = ({"filled": True, "why": "filled", "outcome": "tp",
+                       "r": 1.8, "r_gross": 2.0, "cost_r": 0.2} if i == 0
+                      else {"filled": False, "why": "no_fill", "r": None})
+        rows.append(r)
+    f = L.board(store={"rows": rows, "since": 0.0})["variants"]["limit_entry"]["fills"]
+    assert f["offered"] == 4 and f["rate"] == 25.0
+    assert f["why"]["no_fill"] == 3 and f["why"]["filled"] == 1
+
+
+def test_a_market_variant_carries_no_fill_rate():
+    """It would be a meaningless number there, and a 100% would read as a
+    claim rather than an absence."""
+    b = L.board(store={"rows": [_row("A", "blue", 0, 100, 2.0, "tp")],
+                       "since": 0.0})
+    assert b["variants"]["all"]["fills"] is None
+
+
+def test_the_fill_rate_and_its_caveat_are_on_the_card():
+    """A resting entry that only fills on the losers shows a fine expectancy
+    on a tiny fill rate. Printing the expectancy alone is the failure."""
+    html = _page()
+    js = html[html.index("<script>"):]
+    assert "T.fillLine(v.fills)" in js and "T.fillWarn()" in js
+    assert "沒成交的單子多半是" in html
+    assert "disproportionately the WINNERS" in html
+
+
+def test_the_limit_variant_states_the_result_that_refuted_it():
+    """It was built on an estimate that said +0.304R and measured -0.325R,
+    worse than the market entry it was meant to beat. A card describing it as
+    "cheaper, so better" would be selling the estimate over the measurement."""
+    v = L.VARIANTS["limit_entry"]
+    assert "-0.325R" in v["desc_en"] and "0.325R" in v["desc"]
+    assert "winners" in v["desc_en"]
+    src = open(L.__file__, encoding="utf-8").read()
+    assert "ADVERSE SELECTION" in src

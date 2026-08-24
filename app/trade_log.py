@@ -348,6 +348,10 @@ def evaluate(client=None, store: dict = None, now_ts: float = None,
         row.update({k: closed.get(k) for k in
                     ("outcome", "exit_price", "exit_ts", "r", "r_gross",
                      "cost_r", "mae", "mfe", "bars")})
+        # The same candles answer a second question: what a RESTING entry at
+        # the signal price would have done. Computed here so it costs no extra
+        # fetch, and stored so the variant does not re-derive it.
+        row["limit"] = limit_result(row, candles, now_ts)
         done["settled"] += 1
     rows = store.get("rows") or []
     if len(rows) > KEEP:
@@ -365,6 +369,71 @@ def tick(client=None, now_ts: float = None) -> dict:
     save(store)
     return {**done, "rows": len(store.get("rows") or []),
             "open": len(open_rows(store))}
+
+
+# ── the resting-limit entry ─────────────────────────────────────────────────
+# Asked for 2026-08-24, and it is the one lever the factor analysis found. The
+# strategy is +0.076R GROSS and -0.256R NET over 608 Bybit trades: cost is 4.4x
+# the edge, because the median stop is ~1% and a taker round trip on a 1% stop
+# is 0.31R. A resting entry pays maker instead, roughly a third of that.
+#
+# THE HONEST PART, and the reason this is MODELLED rather than assumed: an
+# order that never fills is disproportionately a WINNER — price left without
+# you. So no-fills are counted, not discarded, and the fill rate is on the
+# card. If the edge survives only because the losers filled and the winners
+# did not, that shows up here as a low fill rate on a good-looking number.
+#
+# The order rests at the signal price. It fills when a later bar trades THROUGH
+# it, and it is cancelled if the setup dies first — a close beyond the stop
+# means the level broke and the reason for the trade is gone.
+LIMIT_GOOD_FOR_BARS = int(os.getenv("TRADELOG_LIMIT_BARS", "8"))
+
+
+def limit_result(row: dict, candles: list, now_ts: float = None) -> dict:
+    """What a RESTING entry at the signal price would have done.
+
+    {filled, why, fill_ts, outcome, r, r_gross, cost_r, waited_bars}
+    `why` is 'filled' | 'no_fill' | 'invalidated', and the last two are
+    outcomes in their own right rather than missing data.
+    """
+    import strategy4_outcomes as S4O
+    out = {"filled": False, "why": "no_fill", "fill_ts": None, "outcome": None,
+           "r": None, "r_gross": None, "cost_r": None, "waited_bars": None}
+    entry, sl, tp = row.get("entry"), row.get("sl"), row.get("tp")
+    if not entry or not sl or not tp:
+        return out
+    long_ = (row.get("side") or "long") == "long"
+    bar_ts = int(row.get("bar_ts") or 0)
+    nb = _actionable(row) or 0
+    after = [c for c in (candles or [])
+             if int(c[0]) > bar_ts and int(c[0]) >= nb]
+    if not after:
+        return out
+    for k, c in enumerate(after[:LIMIT_GOOD_FOR_BARS]):
+        high, low, close = float(c[2]), float(c[3]), float(c[4])
+        # Dead before it filled: price closed beyond the stop, so the level
+        # this trade was leaning on has broken. Cancel rather than wait.
+        if (close <= sl) if long_ else (close >= sl):
+            return {**out, "why": "invalidated", "waited_bars": k + 1}
+        touched = (low <= entry) if long_ else (high >= entry)
+        if not touched:
+            continue
+        # Filled AT the resting price — that is what a limit order is for.
+        rest = after[k:]
+        probe = {**row, "bar_ts": int(c[0]) - 1}
+        done = S4O.settle(probe, rest, now_ts, track_hours=TRACK_HOURS)
+        res = {**out, "filled": True, "why": "filled",
+               "fill_ts": int(c[0]) / 1000, "waited_bars": k}
+        if not done:
+            return res                      # filled and still running
+        import trade_costs as TC
+        cost = TC.limit_cost_r(row.get("stop_pct"))
+        res.update(outcome=done.get("outcome"), r_gross=done.get("r_gross"),
+                   cost_r=cost,
+                   r=(None if done.get("r_gross") is None
+                      else round(done["r_gross"] - cost, 4)))
+        return res
+    return {**out, "waited_bars": min(len(after), LIMIT_GOOD_FOR_BARS)}
 
 
 # ── is there resistance in the way? ─────────────────────────────────────────
@@ -419,15 +488,6 @@ VARIANTS = {
                    "above is skipped, and its slot goes to a later signal.",
         "keep": lambda r: overhead(r) == "clear",
     },
-    # Type 3, added 2026-08-23 after reading the dry-run book. Two losing
-    # factors showed up, and only one of them is a judgement call:
-    #   · overhead resistance   -0.667R over 16 trades, 19% win
-    #   · the stop distance     a U-shape - under 1% the fee-and-noise cost
-    #     eats the edge, and over 4% the 2R target is arithmetically out of
-    #     reach (a 7% stop needs +24.4% inside 48h; 0 of 7 got there).
-    # The band is NOT fitted to that book: 1-4% is the gate strategy4 has
-    # shipped with since long before this log existed, so it is a rule brought
-    # from elsewhere rather than a line drawn around these winners.
     # Asked for 2026-08-23 after the owner noticed the log was full of zone
     # longs taken under the tunnel. Measured on 52 perps x ~10 days, LONGS:
     #   above the band   +0.112R  n=248
@@ -438,9 +498,9 @@ VARIANTS = {
     # not "must not be below". Excluding only `below` leaves the inside-band
     # trades, and those are the worst bucket of the three.
     #
-    # It is not a proven winner: +0.112R has an interval containing zero, and
-    # without the best five symbols it is -0.002R. What it does is remove a
-    # measured loser.
+    # Re-measured 2026-08-24 on Bybit's own candles, n=324: +0.060R net and
+    # +0.389R GROSS with an interval clear of zero. The shape works there; the
+    # taker round trip is what eats it — which is what limit_entry tests.
     "long_above_tunnel": {
         "label": "只做多＋站上隧道",
         "label_en": "Longs above the tunnel only",
@@ -451,17 +511,53 @@ VARIANTS = {
         "keep": lambda r: (r.get("side") == "long"
                            and r.get("tunnel") == "above"),
     },
-    "tight_blue": {
-        "label": "跳過上方有壓＋停損太寬",
-        "label_en": "Skip resistance overhead + out-of-band stops",
-        "desc": "再多跳過停損距離不在 1–4% 的：太窄被手續費和雜訊吃掉，"
-                "太寬則 2R 目標根本走不到",
-        "desc_en": "Also skips a stop outside 1–4%: tighter and fees and "
-                   "noise eat it, wider and the 2R target is out of reach.",
-        "keep": lambda r: (
-            overhead(r) == "clear"
-            and isinstance(r.get("stop_pct"), (int, float))
-            and STOP_MIN_PCT <= abs(r["stop_pct"]) <= STOP_MAX_PCT),
+    # RETIRED 2026-08-24. "tight_blue" skipped stops outside 1-4% on the
+    # theory that a tight stop is eaten by fees and a wide one cannot reach 2R.
+    # The first half was right and the conclusion was backwards: measured over
+    # 608 Bybit trades the EDGE LIVES IN THE TIGHT STOPS —
+    #
+    #     stop     n     GROSS      cost     NET
+    #     <1%     312   +0.163R    0.453R   -0.289R
+    #     2-3%     41   -0.415R    0.128R   -0.543R
+    #
+    # — so excluding them threw away the only place the shape works. Widening
+    # the stop lowers the cost and loses the edge with it. No stop band fixes
+    # this, which is why the rule is gone rather than retuned.
+    #
+    # Type 4, its replacement: pay MAKER instead of TAKER. Same trades, same
+    # levels, entry rests at the signal price instead of crossing the spread.
+    #
+    # BACKTESTED BEFORE SHIPPING, and it did NOT work — the estimate that
+    # justified building it was wrong, and by more than its own error bar:
+    #
+    #     MARKET entry   n=608   -0.256R  CI [-0.370,-0.142]
+    #     LIMIT  entry   n=476   -0.325R  CI [-0.448,-0.201]   79% filled
+    #
+    # The arithmetic said cost falls 0.33R -> 0.19R, so net should have gone
+    # +0.060R -> +0.304R on the long+above subset. It went the other way,
+    # because ADVERSE SELECTION is bigger than the fee saving: the 21% that
+    # never fill are the trades where price left without coming back, and
+    # those are the winners. Same total loss on 132 fewer trades.
+    #
+    # It ships anyway, DRY, for two reasons: nine days is a short backtest,
+    # and a rule whose failure mode is known is worth watching forward. The
+    # card carries the fill rate next to the expectancy so the mechanism stays
+    # visible rather than being re-argued.
+    "limit_entry": {
+        "label": "掛單進場（不追價）",
+        "label_en": "Resting limit entry",
+        "desc": "價格回到訊號價才成交；沒回來就不做，區間破了就撤單。"
+                "手續費便宜，但回測 608 筆的結果是 −0.325R，比市價單的 "
+                "−0.256R 還差 —— 沒成交的那 21% 正是會賺的那些",
+        "desc_en": "Fills only if price comes back to the signal price; no "
+                   "fill means no trade, and a broken level cancels it. "
+                   "Cheaper fees, but backtested at -0.325R against the "
+                   "market entry's -0.256R: the 21% that never fill are the "
+                   "winners.",
+        # Only orders that actually FILLED are trades. A no-fill is not a
+        # zero-return trade, it is an absence of one.
+        "keep": lambda r: bool((r.get("limit") or {}).get("filled")),
+        "score": "limit",
     },
 }
 
@@ -499,11 +595,21 @@ def replay(rows: list, keep=None, max_concurrent: int = None) -> dict:
     return {"taken": taken, "skipped": skipped}
 
 
-def stats(taken: list) -> dict:
+def _score_of(row: dict, score: str) -> tuple:
+    """(outcome, r) under a given fill model. 'limit' reads what a RESTING
+    entry did; anything else reads the market entry the row was settled on."""
+    if score == "limit":
+        lim = row.get("limit") or {}
+        return lim.get("outcome"), lim.get("r")
+    return row.get("outcome"), row.get("r")
+
+
+def stats(taken: list, score: str = "market") -> dict:
     """Only SETTLED rows score. An open trade has no result yet, and counting
     it as a zero would be a fabricated outcome."""
-    done = [r for r in taken if r.get("outcome") is not None
-            and isinstance(r.get("r"), (int, float))]
+    done = [r for r in taken
+            if _score_of(r, score)[0] is not None
+            and isinstance(_score_of(r, score)[1], (int, float))]
     n = len(done)
     out = {"n": n, "open": len(taken) - n, "wins": 0, "losses": 0,
            "exp": None, "net": None, "wr": None, "ci": None, "gross_exp": None,
@@ -511,14 +617,17 @@ def stats(taken: list) -> dict:
            "distinct_symbols": 0, "max_loss_rate": None, "max_win_rate": None}
     if not n:
         return out
-    rs = [float(r["r"]) for r in done]
+    rs = [float(_score_of(r, score)[1]) for r in done]
     out["wins"] = sum(1 for x in rs if x > 0)
     out["losses"] = n - out["wins"]
     out["net"] = round(sum(rs), 3)
     out["exp"] = round(sum(rs) / n, 4)
     out["wr"] = round(out["wins"] / n * 100, 1)
-    gross = [float(r["r_gross"]) for r in done
-             if isinstance(r.get("r_gross"), (int, float))]
+    def _g(r):
+        if score == "limit":
+            return (r.get("limit") or {}).get("r_gross")
+        return r.get("r_gross")
+    gross = [float(_g(r)) for r in done if isinstance(_g(r), (int, float))]
     out["gross_exp"] = round(sum(gross) / len(gross), 4) if gross else None
     # ── how concentrated is this sample? ────────────────────────────────
     # n is not the number of INDEPENDENT observations. Ten longs taken inside
@@ -685,8 +794,9 @@ def board(store: dict = None, limit: int = 500, source: str = None) -> dict:
 
     taken = {}
     for name, v in VARIANTS.items():
+        score = v.get("score", "market")
         res = replay(rows, keep=v["keep"])
-        st = stats(res["taken"])
+        st = stats(res["taken"], score)
         by_reason = {}
         for r in res["skipped"]:
             by_reason[r["skipped_because"]] = by_reason.get(
@@ -700,7 +810,7 @@ def board(store: dict = None, limit: int = 500, source: str = None) -> dict:
         for bkt in BTC.BUCKETS + ("unknown",):
             members = [r for r in res["taken"]
                        if BTC.bucket(_btc_at(r)) == bkt]
-            st_b = stats(members)
+            st_b = stats(members, score)
             if st_b["n"] or bkt != "unknown":
                 btc[bkt] = {"n": st_b["n"], "exp": st_b["exp"],
                             "wr": st_b["wr"], "open": st_b["open"],
@@ -713,6 +823,20 @@ def board(store: dict = None, limit: int = 500, source: str = None) -> dict:
         # What a REFERENCE_CAP-sized book would have cost this rule-set. The
         # replay above is uncapped, so this is context on the same trades
         # rather than a different result.
+        # HOW OFTEN THE ORDER ACTUALLY FILLED. A resting entry that only
+        # fills on the losers would show a fine expectancy on a tiny fill
+        # rate, so the two numbers have to be read together.
+        if score == "limit":
+            offered = [r for r in rows if r.get("limit")]
+            why = {}
+            for r in offered:
+                w = (r.get("limit") or {}).get("why") or "no_fill"
+                why[w] = why.get(w, 0) + 1
+            fills = {"offered": len(offered), "why": why,
+                     "rate": (round(why.get("filled", 0) / len(offered) * 100, 1)
+                              if offered else None)}
+        else:
+            fills = None
         capped = replay(rows, keep=v["keep"], max_concurrent=REFERENCE_CAP)
         would_miss = sum(1 for r in capped["skipped"]
                          if r["skipped_because"] == "no_slot")
@@ -722,6 +846,7 @@ def board(store: dict = None, limit: int = 500, source: str = None) -> dict:
             "stats": st,
             "skipped": by_reason,
             "would_miss_at_cap": would_miss,
+            "score": score, "fills": fills,
             "btc": btc,
             # Newest first — the list is read, not scrolled from the start.
             # Stamped here, not re-derived in JS: the pill on the page and

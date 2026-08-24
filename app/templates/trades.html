@@ -255,6 +255,22 @@
         '⚠️ No loss seen yet — which is not the same as not losing. '+st.n+
           ' straight wins is still consistent with a true loss rate as high '+
           'as '+st.max_loss_rate+'%, so no interval is shown'); },
+      // A resting entry that only fills on the losers shows a fine
+      // expectancy on a tiny fill rate. The two are meaningless apart, so
+      // they are printed together and the caveat travels with them.
+      fillLine: function(f){ return t(
+        '成交率 '+f.rate+'%（'+(f.why.filled||0)+' 成交 / '+
+          (f.why.no_fill||0)+' 沒等到 / '+(f.why.invalidated||0)+' 區間破了撤單，'+
+          '共 '+f.offered+' 次掛單）',
+        f.rate+'% filled ('+(f.why.filled||0)+' filled / '+
+          (f.why.no_fill||0)+' never hit / '+(f.why.invalidated||0)+
+          ' cancelled, '+f.offered+' orders placed)'); },
+      fillWarn: function(){ return t(
+        '⚠️ 沒成交的單子多半是<b>會賺的</b> —— 價格直接走掉，沒回來讓你上車。'+
+          '所以成交率低的漂亮數字要當心：這個版本的期望值只算成交的那些。',
+        '⚠️ The orders that do NOT fill are disproportionately the WINNERS — '+
+          'price left without you. A good number on a low fill rate is the '+
+          'shape to distrust: this expectancy counts only what filled.'); },
       realTitle: function(){ return t('真實帳戶（Bybit）',
                                        'The real account (Bybit)'); },
       realNone: function(){ return t(
@@ -441,6 +457,11 @@
           // sometimes reads its absence as a clean bill of health.
           (st.n ? '<div class="tl-vrow" style="opacity:.62">'+
              esc(T.sample(st))+'</div>' : '')+
+          (v.fills && v.fills.rate!=null
+             ? '<div class="tl-vrow" style="opacity:.72">'+
+               esc(T.fillLine(v.fills))+'</div>'+
+               '<div class="tl-warn">'+T.fillWarn()+'</div>'
+             : '')+
           btcRow(v.btc)+
           (st.max_loss_rate!=null ? '<div class="tl-warn">'+
              esc(T.noLoss(st))+'</div>' : '')+
