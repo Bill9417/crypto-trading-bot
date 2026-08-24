@@ -767,7 +767,7 @@ def sync_record_states_in_scan_data() -> None:
 # this ONE value whenever app.css / i18n.js change and every template busts its
 # cache — no more hunting down 10 hardcoded copies (which once shipped an
 # unstyled page to users). Templates reference it as ?v={{ asset_ver }}.
-ASSET_VER = "20260827"
+ASSET_VER = "20260829"
 
 
 @app.context_processor
@@ -3587,6 +3587,7 @@ def _strategies_params() -> dict:
         # rules page quoting a literal is a rules page that lies the first time
         # one moves.
         "s4": _s4_params(),
+        "s5": _s5_params(),
     }
 
 
@@ -5062,6 +5063,46 @@ def s4_page():
         view = {"signals": [], "error": str(exc)[:200],
                 "disclaimer": strategy4.DISCLAIMER}
     return render_template("s4.html", s4=view, user=current_user)
+
+
+def _s5_params() -> dict:
+    """S5 順勢回檔 — the rule's live numbers AND its own measurement, together.
+
+    The measured figures are hard-coded HERE rather than recomputed, because
+    they describe a 180-day study that is not re-run per request; and they sit
+    beside the live record so the page can show the claim and the evidence for
+    it failing or holding, on the same screen.
+    """
+    try:
+        import strategy5 as S5
+        import strategy5_outcomes as S5O
+        return {
+            "rsi_max": int(S5.RSI_MAX), "ema": S5.EMA_TREND,
+            "hold_h": S5.HOLD_BARS // 4, "tf": S5.TIMEFRAME,
+            "measured": {
+                "in_sample": 0.381, "in_n": 283,
+                "oos": 0.203, "oos_n": 475,
+                "pooled": 0.268, "pooled_maker": 0.383, "pooled_n": 751,
+                "ci_lo": -0.288, "ci_hi": 0.840,
+                "vs_random": 1.509, "vs_lo": 0.587, "vs_hi": 2.579,
+                "median_trade": -0.031, "days": 180, "coins": 119,
+            },
+            "record": S5O.stats(),
+        }
+    except Exception as exc:  # noqa: BLE001 — a missing book must not 500 the hub
+        return {"error": str(exc)[:200]}
+
+
+@app.route("/api/s5")
+@login_required
+def api_s5():
+    """The S5 順勢回檔 forward book. Login-gated like the rest: it carries
+    entries and open positions, not public market data."""
+    try:
+        import strategy5_outcomes
+        return jsonify(strategy5_outcomes.web_view())
+    except Exception as exc:  # noqa: BLE001
+        return jsonify({"stats": {"n": 0}, "rows": [], "error": str(exc)[:200]}), 200
 
 
 @app.route("/api/s4")

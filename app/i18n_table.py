@@ -31,6 +31,14 @@ WHAT IS DELIBERATELY NOT TRANSLATED:
 # ── card titles and page chrome ──────────────────────────────────────────────
 TITLES = {
     "📒 交易紀錄": "📒 Trade Log", "交易紀錄": "Trade Log",
+    # S5. Longer keys first is what the generator already guarantees, and it
+    # is what stops the SUB entry '順勢' rewriting the inside of '順勢回檔'
+    # — which it did, rendering the tab as "with trend回檔".
+    "策略五 · 順勢回檔": "Strategy 5 · Trend Pullback",
+    "順勢回檔": "Trend Pullback",
+    "純紙上．不下單": "Paper only · no orders",
+    "量到的數字": "What it measured",
+    "實際紀錄": "Forward record",
     "🏆 綜合前三名 · 買 / 賣": "🏆 Top 3 Combined · Buy / Sell",
     "🏆 綜合前三名 買/賣": "🏆 Top 3 Combined Buy/Sell",
     "👀 每日觀察清單": "👀 Daily Watchlist",

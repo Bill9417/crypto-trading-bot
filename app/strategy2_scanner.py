@@ -1021,6 +1021,26 @@ def main() -> None:
                       f"fired {_zb.get('fired')} · errors {_zb.get('errors')}")
         except Exception as exc:  # noqa: BLE001
             print(f"[zone-bybit] sweep error: {exc}")
+        # 📉📈 S5 順勢回檔 — pullback inside an uptrend, 24h hold, PAPER.
+        # The only rule in this stack that measured positive out-of-sample on
+        # coins it was never fitted on (+0.203%, n=475). Its interval still
+        # includes zero, so what is wanted from it is more trades, not a
+        # position — the sweep records and cannot order.
+        try:
+            import strategy5_scan
+            _s5 = strategy5_scan.tick()
+            if not _s5.get("skipped"):
+                print(f"[s5] swept {_s5.get('scanned')} · fired {_s5.get('fired')}"
+                      f" · holding {_s5.get('held')} · errors {_s5.get('errors')}")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[s5] sweep error: {exc}")
+        try:
+            import strategy5_outcomes
+            _s5o = strategy5_outcomes.tick()
+            if _s5o.get("settled"):
+                print(f"[s5] settled {_s5o['settled']} · {_s5o['open']} open")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[s5] outcomes error: {exc}")
         # ₿ What BTC was doing, hour by hour. Refreshed HERE and never from a
         # web request: the /trades page must not wait on an exchange, and a
         # page that fell back to "flat" on a failed fetch would assert a

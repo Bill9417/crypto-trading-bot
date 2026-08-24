@@ -1,0 +1,110 @@
+"""
+🔎 S5 順勢回檔 sweep — Bybit's own candles, Bybit's own universe.
+
+PAPER ONLY. Nothing in this module can place an order and there is a test that
+says so. What it produces is a forward RECORD, which is the deliverable: the
+rule measured +0.268% per trade over 180 days with an interval that still
+includes zero, so the thing worth having is more trades, not a position.
+
+One position per coin at a time — a coin that stays under RSI 30 for six hours
+would otherwise book twenty-four overlapping trades off one dip and the record
+would count that afternoon twenty-four times.
+"""
+import os
+import time
+
+import strategy5 as S5
+import strategy5_outcomes as S5O
+
+STATE_FILE = os.path.join(os.path.dirname(__file__), "s5_scan_state.json")
+SCAN_SYMBOLS = int(os.getenv("S5_SCAN_SYMBOLS", "120"))
+EVERY_MIN = int(os.getenv("S5_EVERY_MIN", "15"))
+PACE_SEC = float(os.getenv("S5_PACE_SEC", "0.12"))
+# Derived from the detector, not written as a literal here: a warm-up raised
+# in strategy5 and left stale in this fetch is the exact shape that made S2
+# fire nothing for three days.
+CANDLES = max(int(os.getenv("S5_CANDLES", "0")), S5.MIN_CANDLES + 20)
+_UNIVERSE = {"ts": 0.0, "syms": []}
+
+
+def universe(client) -> list:
+    """Top linear USDT perps by turnover, cached an hour. TradFi perps out —
+    stock and commodity perps are a different asset class and have caused
+    -4411 order spam before."""
+    now = time.time()
+    if _UNIVERSE["syms"] and now - _UNIVERSE["ts"] < 3600:
+        return _UNIVERSE["syms"]
+    mk = client.markets or client.load_markets()
+    tk = client.fetch_tickers()
+    syms = [s for s, m in mk.items()
+            if m.get("swap") and m.get("quote") == "USDT" and m.get("active")
+            and m.get("linear") and not m.get("info", {}).get("symbolType")]
+    syms.sort(key=lambda s: -(float((tk.get(s) or {}).get("quoteVolume") or 0)))
+    _UNIVERSE["syms"] = syms[:SCAN_SYMBOLS]
+    _UNIVERSE["ts"] = now
+    return _UNIVERSE["syms"]
+
+
+def _open_symbols(store) -> set:
+    return {r["symbol"] for r in store["rows"] if r.get("exit_price") is None}
+
+
+def sweep(client=None, now_ts: float = None) -> dict:
+    if client is None:
+        import strategy3_exec as X
+        client = X.client()
+    now_ts = now_ts if now_ts is not None else time.time()
+    store = S5O.load()
+    held = _open_symbols(store)
+    out = {"scanned": 0, "fired": 0, "errors": 0, "held": len(held)}
+    for sym in universe(client):
+        if sym in held:                    # one position per coin
+            continue
+        try:
+            rows = client.fetch_ohlcv(sym, S5.TIMEFRAME, limit=CANDLES)
+        except Exception:  # noqa: BLE001 — one dead symbol must not stop a sweep
+            out["errors"] += 1
+            continue
+        finally:
+            time.sleep(PACE_SEC)
+        out["scanned"] += 1
+        try:
+            sig = S5.signal(rows)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[s5] {sym}: {exc}")
+            out["errors"] += 1
+            continue
+        if not sig:
+            continue
+        base = sym.split("/")[0]
+        if S5O.note(sig, sym, base, store=store, now_ts=now_ts):
+            out["fired"] += 1
+            held.add(sym)
+            print(f"[s5] 順勢回檔 {base} RSI {sig['rsi']} "
+                  f"· {sig['above_pct']:+.2f}% above EMA{S5.EMA_TREND}")
+    if out["fired"]:
+        S5O.save(store)
+    return out
+
+
+def is_due(state: dict, now_ts: float) -> bool:
+    return now_ts - float(state.get("last_sweep") or 0) >= EVERY_MIN * 60
+
+
+def tick(client=None, now_ts: float = None) -> dict:
+    import json
+    now_ts = now_ts if now_ts is not None else time.time()
+    try:
+        with open(STATE_FILE, encoding="utf-8") as f:
+            state = json.load(f)
+    except Exception:  # noqa: BLE001
+        state = {}
+    if not is_due(state, now_ts):
+        return {"skipped": True}
+    res = sweep(client, now_ts)
+    state["last_sweep"] = now_ts
+    tmp = f"{STATE_FILE}.{os.getpid()}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(state, f)
+    os.replace(tmp, STATE_FILE)
+    return res

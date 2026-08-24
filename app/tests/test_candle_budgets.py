@@ -39,6 +39,10 @@ BUDGETS = [
     # same warm-up: EMA200 plus a pivot window either side of it.
     ("zone_bybit_scan", "CANDLES",
      lambda: importlib.import_module("zones").MIN_CANDLES),
+    # S5 順勢回檔 needs the 200 EMA warm and then some room for it to mean
+    # anything, which is what strategy5.MIN_CANDLES is.
+    ("strategy5_scan", "CANDLES",
+     lambda: importlib.import_module("strategy5").MIN_CANDLES),
 ]
 
 
@@ -70,12 +74,15 @@ def test_raising_the_requirement_raises_the_fetch(mod_name, attr, monkeypatch):
                         strategy3_signal.MIN_CANDLES + 2000)
     import zones
     monkeypatch.setattr(zones, "MIN_CANDLES", zones.MIN_CANDLES + 2000)
+    import strategy5
+    monkeypatch.setattr(strategy5, "MIN_CANDLES", strategy5.MIN_CANDLES + 2000)
     mod = importlib.reload(importlib.import_module(mod_name))
     try:
         import zones
         need = {"vegas_scan": lambda: vegas_reclaim.WARMUP + 1,
                 "strategy3_scanner": lambda: strategy3_signal.MIN_CANDLES,
                 "zone_bybit_scan": lambda: zones.MIN_CANDLES,
+                "strategy5_scan": lambda: strategy5.MIN_CANDLES,
                 }.get(mod_name, _meter_need)()
         assert getattr(mod, attr) >= need, (
             f"{mod_name}.{attr} did not follow its requirement up — it is a "

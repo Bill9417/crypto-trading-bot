@@ -74,6 +74,8 @@
         /* ── Tab strip (page-specific, blue-accent to match) ── */
         .tabs { display: grid; grid-template-columns: repeat(4,1fr); gap: 9px; margin-bottom: 16px; }
         .tabs.tabs-3 { grid-template-columns: repeat(3,1fr); }
+        .tabs.tabs-5 { grid-template-columns: repeat(5,1fr); }
+        @media (max-width: 1180px) { .tabs.tabs-5 { grid-template-columns: repeat(3,1fr); } }
         @media (max-width: 980px) { .tabs { grid-template-columns: repeat(2,1fr); } }
         @media (max-width: 620px) { .tabs { grid-template-columns: 1fr; } }
         .tab {
@@ -177,7 +179,8 @@
        between deploying and restarting, which is exactly what happened when
        this panel was added. The tab simply is not there until the restart. #}
     {% set s4 = p.s4 if p.s4 is defined and p.s4 else none %}
-    <div class="tabs{% if not s4 %} tabs-3{% endif %}" id="tabs">
+    {% set s5 = p.s5 if p.s5 is defined and p.s5 and not p.s5.error else none %}
+    <div class="tabs{% if not s4 %} tabs-3{% elif s5 %} tabs-5{% endif %}" id="tabs">
         <button class="tab active" data-tab="s1">
             <div class="tnum">Strategy 1</div>
             <div class="tname"><span class="tdot" id="dot-s1"></span>多重共振</div>
@@ -198,6 +201,13 @@
             <div class="tnum">Strategy 4</div>
             <div class="tname"><span class="tdot" id="dot-s4"></span>永續掃描</div>
             <div class="tsub">Perp Scanner · Bybit</div>
+        </button>
+        {% endif %}
+        {% if s5 %}
+        <button class="tab" data-tab="s5">
+            <div class="tnum">Strategy 5</div>
+            <div class="tname"><span class="tdot" id="dot-s5"></span>順勢回檔</div>
+            <div class="tsub">Trend Pullback · 紙上</div>
         </button>
         {% endif %}
     </div>
@@ -342,10 +352,109 @@
         </div>
     </section>
     {% endif %}
+
+    {% if s5 %}
+    {% set m = s5.measured %}
+    <!-- ══════════════ STRATEGY 5 ══════════════ -->
+    <section class="panel" id="panel-s5">
+        <div class="shead">
+            <h2>策略五 · 順勢回檔</h2>
+            <span class="sbadge tf">{{ s5.tf }}</span>
+            <span class="sbadge alert">純紙上．不下單</span>
+        </div>
+        <div class="grid">
+            <div class="card">
+                <div class="card-h"><span class="ic">📋</span><h2>規則</h2><span class="scope">Rules</span></div>
+                <ul class="rules">
+                    <li><b>只做多。</b>收盤價要在 <code class="k">EMA{{ s5.ema }}</code> <b>之上</b>（長線是漲的），
+                        同時 <code class="k">RSI({{ 14 }}) &lt; {{ s5.rsi_max }}</code>（短線剛被打下來）。</li>
+                    <li>進場後<b>抱 {{ s5.hold_h }} 小時</b>就以市價出場。同一檔同時只留一單。</li>
+                    <li><b>沒有停損</b> —— 這是量出來的，不是忘了設。照真實 K 線逐根走過，
+                        每一種停損都讓結果變差：不設 <code class="k">+0.381%</code>、
+                        −5% 停損 <code class="k">+0.280%</code>、−1% 停損 <code class="k">−0.113%</code>。
+                        這套賺的就是「跌下去又回來」那一段，停損等於把它賣給願意等的人。</li>
+                    <li>為什麼是這兩個條件：把這個系統算得出來的每一個指標拿去對「未來報酬」掃過一遍
+                        （67 萬筆 K 棒），答案七次都一樣 —— <b>短線走太多會回頭</b>（動能、RSI、
+                        在區間的位置、離 EMA20 的距離，全部預測<b>負</b>報酬），
+                        <b>長線趨勢會延續</b>（離 EMA200 的距離、EMA20/50 通道，預測<b>正</b>報酬）。
+                        這條規則就是這兩句話，沒有再多加東西。</li>
+                </ul>
+            </div>
+            <div class="card">
+                <div class="card-h"><span class="ic">🔬</span><h2>量到的數字</h2><span class="scope">What it measured</span></div>
+                <ul class="rules">
+                    <li>{{ m.days }} 天、{{ m.coins }} 個幣、Bybit 15 分 K：
+                        <b>樣本內</b>（成交額前 40）<code class="k">{{ '%+.3f'|format(m.in_sample) }}%</code>／筆（n={{ m.in_n }}）、
+                        <b>樣本外</b>（第 41–120 名，<b>沒有拿來調參數</b>）<code class="k">{{ '%+.3f'|format(m.oos) }}%</code>（n={{ m.oos_n }}）。</li>
+                    <li>合併 n={{ m.pooled_n }}：<code class="k">{{ '%+.3f'|format(m.pooled) }}%</code>（吃單）、
+                        <code class="k">{{ '%+.3f'|format(m.pooled_maker) }}%</code>（掛單進場）。已扣手續費和滑價。</li>
+                    <li>跟<b>同一天、同一個幣的隨機進場</b>比，贏 <code class="k">{{ '%+.3f'|format(m.vs_random) }}%</code>，
+                        信賴區間 <code class="k">[{{ '%+.2f'|format(m.vs_lo) }}, {{ '%+.2f'|format(m.vs_hi) }}]</code>
+                        —— <b>完全不碰零</b>。這是目前整個專案唯一在沒調過參數的幣上還成立的訊號。</li>
+                </ul>
+                <p class="muted" style="font-size:.7rem;line-height:1.7;margin:8px 0 0">
+                    ⚠️ <b>會賺</b>還沒被證明，只證明了<b>比亂進場好</b>。合併後每筆的區間是
+                    <code class="k">[{{ '%+.3f'|format(m.ci_lo) }}, {{ '%+.3f'|format(m.ci_hi) }}]</code>，<b>還包含 0</b>。<br>
+                    ⚠️ <b>靠尾巴賺錢。</b>283 筆裡最好的 10 筆就佔了全部獲利的 137%，
+                    中位數那筆是 <code class="k">{{ '%+.3f'|format(m.median_trade) }}%</code>。大部分單子什麼都沒發生 ——
+                    筆數不夠多，是看不到這個平均值的。<br>
+                    ⚠️ <b>倖存者偏差。</b>幣是用今天的成交額排的，跌下去沒回來的幣不在名單裡。
+                    照各幣自己 180 天的漲跌分開看，跌的那組還是正的（+0.107%）但明顯較弱（漲的那組 +0.354%）。<br>
+                    ⚠️ 只有 180 天、一種行情。而且一個看起來很棒的「BTC 濾網」<b>是偷看未來</b>：
+                    用整天漲跌分組會得到 +0.857%，改成只看訊號當下之前的資料，結論直接反過來。已經拿掉了。
+                </p>
+            </div>
+            <div class="card">
+                <div class="card-h"><span class="ic">📓</span><h2>實際紀錄</h2><span class="scope">Forward record</span></div>
+                <div id="live-s5"><span class="muted">載入中…</span></div>
+            </div>
+        </div>
+    </section>
+    {% endif %}
 </div>
 
 <script>
 var S = {{ status|tojson }};
+var S5M = {{ (s5.measured if s5 else {})|tojson }};
+
+/* ── S5's forward book. Own fetch: it is a percent-per-trade record, not the
+      R-based status the other panels share, and folding it into that payload
+      would have meant inventing a stop this rule does not have. ── */
+(function(){
+  var el = document.getElementById('live-s5');
+  if (!el) return;
+  function pct(v, d){ return (v>=0?'+':'') + Number(v).toFixed(d==null?3:d) + '%'; }
+  fetch('/api/s5').then(function(r){ return r.json(); }).then(function(d){
+    var s = (d && d.stats) || {};
+    if (!s.n && !s.open){
+      el.innerHTML = '<p class="muted" style="font-size:.78rem;line-height:1.7">'+
+        '還沒有任何一筆 —— 這是剛開始跑的紀錄，不是空的結果。<br>'+
+        '<span style="opacity:.7">RSI 要跌破 '+(S5M.rsi_max||30)+' 而且價格還在 EMA200 上面，'+
+        '這種組合本來就不常出現：180 天 119 個幣才 '+(S5M.pooled_n||751)+' 次。</span></p>';
+      return;
+    }
+    var col = s.mean==null ? 'var(--muted)' : (s.mean>0 ? '#86efac' : '#fca5a5');
+    var h = '<div style="font-size:1.5rem;font-weight:900;color:'+col+'">'+
+            (s.mean==null ? '尚未結算' : pct(s.mean))+
+            '<span style="font-size:.62rem;color:var(--muted);font-weight:700"> ／筆</span></div>';
+    h += '<div class="muted" style="font-size:.72rem;margin-top:6px;line-height:1.7">';
+    h += '已結算 <b>'+(s.n||0)+'</b> 筆・進行中 <b>'+(s.open||0)+'</b> 筆';
+    if (s.wr!=null) h += '・勝率 '+s.wr.toFixed(0)+'%';
+    /* The median travels with the mean everywhere this number is shown. For a
+       tail-driven rule they disagree in sign, and either one alone is half. */
+    if (s.median!=null) h += '<br>中位數那筆 <b>'+pct(s.median)+'</b>'+
+        ' <span style="opacity:.7">（跟平均不一樣是正常的，這套就是靠少數大單）</span>';
+    if (s.total!=null) h += '<br>累計 '+pct(s.total,2)+'・已扣成本 '+Number(s.cost_pct).toFixed(2)+'%／筆';
+    h += '</div>';
+    if (s.n>0 && s.n < 30)
+      h += '<p class="muted" style="font-size:.68rem;margin-top:9px;line-height:1.6">'+
+           '⚠️ '+s.n+' 筆還太少。回測的平均值要幾百筆才看得出來 —— '+
+           '最好的 10 筆就佔了獲利的 137%，這幾筆裡很可能一筆都還沒遇到。</p>';
+    el.innerHTML = h;
+  }).catch(function(){
+    el.innerHTML = '<span class="muted">讀不到紀錄 —— 這裡不會用 0 代替</span>';
+  });
+})();
 
 /* ── tab switching (remembers last tab) ── */
 (function () {

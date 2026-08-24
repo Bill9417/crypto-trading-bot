@@ -37,7 +37,8 @@ def _sweep_calls():
 # Every book that a live scanner writes into. Adding an engine without adding
 # it here does not fail — but the completeness test below fails if a module
 # named *_outcomes exists and is not listed.
-BOOKS = ["flip_outcomes", "zone_outcomes", "vegas_outcomes", "thrust_outcomes"]
+BOOKS = ["flip_outcomes", "zone_outcomes", "vegas_outcomes", "thrust_outcomes",
+         "strategy5_outcomes"]
 
 
 @pytest.mark.parametrize("book", BOOKS)
