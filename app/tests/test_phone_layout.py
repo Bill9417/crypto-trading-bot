@@ -193,7 +193,11 @@ def test_text_is_readable(page):
             if (fs > 0 && fs < 10) n++;
           }});
         return n; }""")
-    assert tiny <= 70, f"{tiny} elements under 10px — the phone pass has regressed"
+    # 83 → 39 on 2026-08-24, when a 10px floor was added for phones. The
+    # ceiling tracks the real number rather than sitting far above it: the
+    # last one drifted to 83 without failing, which is the whole failure mode
+    # a slack threshold has.
+    assert tiny <= 45, f"{tiny} elements under 10px — the phone pass has regressed"
 
 
 def test_controls_are_thumb_sized(page):

@@ -311,6 +311,37 @@
           'starts at zero and can only be measured forward. Every other '+
           'version here arrived with a number; this one arrived with a '+
           'reason.'); },
+      // 波段. The name says wide targets; the map mostly does not offer
+      // them. The distribution goes on the card so the label cannot outrun
+      // the trades it stands for.
+      swingLine: function(w){
+        var parts = [];
+        if (w.median_rr != null) parts.push(t(
+          '結構給的盈虧比中位數 '+num(w.median_rr,2)+'（'+w.below_1+'/'+
+            w.n_rr+' 不到 1）',
+          'median R:R the structure offered '+num(w.median_rr,2)+' ('+
+            w.below_1+' of '+w.n_rr+' below 1)'));
+        for (var k in (w.by_source||{})) {
+          var d = w.by_source[k];
+          var nm = (k==='resistance') ? t('打到壓力','target = a level')
+                                      : t('上方無壓','open above');
+          parts.push(nm+' '+d.n+(d.exp!=null
+            ? '（'+(d.exp>0?'+':'')+num(d.exp,3)+'R）' : ''));
+        }
+        return parts.join(t('、', ' · ')); },
+      swingWarn: function(){ return t(
+        '⚠️ 這條是<b>照要求做的，不是因為測起來比較好</b>。同樣 389 筆訊號上，'+
+          '結構出場 −0.217R、固定 2R −0.249R —— 差距在誤差裡。而且「盈虧比會'+
+          '變大」並不成立：下一個壓力通常比停損還近，中位數只有 0.47R。'+
+          '真正差的是<b>瞄準某個壓力</b>（−0.394R），上方無壓才 +0.090R；'+
+          '拉到 5R 以上只有 7% 走得到。<b>純模擬，不下單。</b>',
+        '⚠️ This one ships <b>because it was asked for, not because it '+
+          'measured better</b>. On the same 389 signals: structural exits '+
+          '−0.217R vs a flat 2R −0.249R — inside the noise. And the premise '+
+          'does not hold: the next resistance is usually CLOSER than the '+
+          'stop, median R:R 0.47. What actually hurts is <b>aiming at a '+
+          'level</b> (−0.394R); open sky pays +0.090R. Past RR 5, only 7% '+
+          'ever get there. <b>Simulated only — no orders.</b>'); },
       fillWarn: function(){ return t(
         '⚠️ 沒成交的單子多半是<b>會賺的</b> —— 價格直接走掉，沒回來讓你上車。'+
           '所以成交率低的漂亮數字要當心：這個版本的期望值只算成交的那些。',
@@ -537,6 +568,10 @@
           (v.flagged && v.flagged.on && v.flagged.on.n
              ? '<div class="tl-vrow" style="opacity:.72">'+
                esc(T.tieLine(v.flagged))+'</div>' : '')+
+          (v.swing
+             ? ((v.swing.n_rr ? '<div class="tl-vrow" style="opacity:.72">'+
+                 esc(T.swingLine(v.swing))+'</div>' : '')+
+                '<div class="tl-warn">'+T.swingWarn()+'</div>') : '')+
           (name==='blue_agree'
              ? '<div class="tl-warn">'+T.noBacktest()+'</div>' : '')+
           (v.fills && v.fills.rate!=null

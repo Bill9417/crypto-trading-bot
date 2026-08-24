@@ -2015,6 +2015,25 @@
             .analytics-panel a[style*="min-width:142px"],
             .analytics-panel a[style*="min-width:150px"] { min-width: 160px !important; }
         }
+
+        /* ── the 10px floor, phones only ────────────────────────────────
+           Eighty-three separate labels on this page computed below 10px on
+           a 390px screen — captions, tags, plan legs, tile subtitles. Each
+           one looked fine in isolation next to its own heading; together
+           they are most of the page's text, and none of it is readable at
+           arm's length.
+
+           A floor rather than a rewrite of each rule: these sizes were all
+           chosen relative to their neighbours, and the ratios are worth
+           keeping. max() only lifts the ones that fell through, so a label
+           already at 11px is untouched. */
+        @media (max-width: 768px) {
+          .coin-tile div span, .s4d-plan div span, .trend-stats div span,
+          .breadth-foot div span, .donut-mid span,
+          .s4d-tag, .sect-caret, .m-k, .hd, .d, .sl, .tp,
+          .flow-foot, .mg-note, .cp-meta, .pulse-of,
+          .signal-count-pill, .dotpill { font-size: max(10px, 1em); }
+        }
         </style>
     {# The saved layout, rendered server-side. Doing this in JavaScript after
        load would paint the default order and then visibly jump, every view. #}

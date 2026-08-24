@@ -168,6 +168,9 @@ def record(sig: dict, source: str, store: dict = None,
         # first 217 live rows lost exactly this.
         # 📊 幣種分析's verdict at signal time. Stored so the gate can be
         # scored later instead of only obeyed.
+        # 📈 The structural bracket for the same signal. Stored whole so the
+        # variant scores the levels that were actually read at the time.
+        "swing_plan": sig.get("swing"),
         "ca_lean": sig.get("ca_lean"),
         "ca_long": sig.get("ca_long"),
         "ca_short": sig.get("ca_short"),
@@ -369,6 +372,7 @@ def evaluate(client=None, store: dict = None, now_ts: float = None,
         # the signal price would have done. Computed here so it costs no extra
         # fetch, and stored so the variant does not re-derive it.
         row["limit"] = limit_result(row, candles, now_ts)
+        row["swing"] = swing_result(row, candles, now_ts)
         done["settled"] += 1
     rows = store.get("rows") or []
     if len(rows) > KEEP:
@@ -404,6 +408,34 @@ def tick(client=None, now_ts: float = None) -> dict:
 # it, and it is cancelled if the setup dies first — a close beyond the stop
 # means the level broke and the reason for the trade is gone.
 LIMIT_GOOD_FOR_BARS = int(os.getenv("TRADELOG_LIMIT_BARS", "8"))
+
+
+def swing_result(row: dict, candles: list, now_ts: float = None):
+    """Settle the STRUCTURAL bracket on the same candles as the live one.
+
+    None when the structure offered nothing at signal time — 43 of 415 in the
+    replay had no band to lean a stop on. That is an absence of a setup, not a
+    flat trade, and it must not be scored as one.
+    """
+    import strategy4_outcomes as S4O
+    sp = row.get("swing_plan")
+    if not isinstance(sp, dict) or not sp.get("sl") or not sp.get("tp"):
+        return None
+    probe = {**row, "entry": sp["entry"], "sl": sp["sl"], "tp": sp["tp"],
+             "stop_pct": sp["stop_pct"]}
+    done = S4O.settle(probe, candles, now_ts, track_hours=TRACK_HOURS,
+                      not_before_ms=_actionable(row))
+    out = {"rr": sp.get("rr"), "target_from": sp.get("target_from"),
+           "entry": sp["entry"], "sl": sp["sl"], "tp": sp["tp"],
+           "stop_pct": sp.get("stop_pct"), "outcome": None, "r": None,
+           "r_gross": None, "cost_r": None,
+           "exit_price": None, "exit_ts": None}
+    if done:
+        out.update(outcome=done.get("outcome"), r_gross=done.get("r_gross"),
+                   cost_r=done.get("cost_r"), r=done.get("r"),
+                   exit_price=done.get("exit_price"),
+                   exit_ts=done.get("exit_ts"))
+    return out
 
 
 def limit_result(row: dict, candles: list, now_ts: float = None) -> dict:
@@ -618,6 +650,41 @@ VARIANTS = {
         "keep": lambda r: overhead(r) == "clear" and analysis_agrees(r),
         "flagged": lambda r: analysis_read(r) == "neutral",
     },
+    # Type 6, asked for 2026-08-24: 波段. Same signals, same 幣種分析 gate,
+    # but exits read off the MAP — stop under the next support, target the
+    # first structure worth reaching — so the R:R is whatever the structure is
+    # offering rather than a flat 2.
+    #
+    # BACKTESTED BEFORE SHIPPING, on 389 Bybit signals that had both brackets:
+    #
+    #     live 2R, same subset      -0.249R   wr 36%
+    #     structural exits          -0.217R   wr 40%
+    #       target from resistance  -0.394R   wr 35%   ← AIMING AT A LEVEL IS WORSE
+    #       target from open        +0.090R   wr 47%
+    #       RR 5+                   -0.917R   wr  7%   ← far targets are not reached
+    #
+    # The expectation was that farther exits would give a larger R:R and a
+    # better result. The R:R part is not even true at the median: the next
+    # resistance is usually CLOSER than the stop, so the structure offers 0.47R
+    # half the time. And where it does offer a lot, the target is rarely
+    # reached — 7% at RR 5+.
+    #
+    # It ships DRY because that is what was asked for, and because 45 symbols
+    # over ten days is a short look at a rule about longer holds.
+    "swing": {
+        "label": "波段（結構停利停損）",
+        "label_en": "Swing (structural exits)",
+        "desc": "一樣的訊號和幣種分析，但停損放在下一個支撐下面、停利放在"
+                "上一個值得走的壓力 —— 盈虧比由結構決定，不是固定 2R。"
+                "結構給不出來的就不做",
+        "desc_en": "Same signals and the same coin-analysis gate, but the stop "
+                   "sits under the next support and the target at the first "
+                   "structure worth reaching, so the R:R is whatever the map "
+                   "offers rather than a flat 2. No structure, no trade.",
+        "keep": lambda r: (overhead(r) == "clear" and analysis_agrees(r)
+                           and bool(r.get("swing"))),
+        "score": "swing",
+    },
     "limit_entry": {
         "label": "掛單進場（不追價）",
         "label_en": "Resting limit entry",
@@ -673,10 +740,31 @@ def replay(rows: list, keep=None, max_concurrent: int = None) -> dict:
 def _score_of(row: dict, score: str) -> tuple:
     """(outcome, r) under a given fill model. 'limit' reads what a RESTING
     entry did; anything else reads the market entry the row was settled on."""
-    if score == "limit":
-        lim = row.get("limit") or {}
-        return lim.get("outcome"), lim.get("r")
+    if score in ("limit", "swing"):
+        sub = row.get(score) or {}
+        return sub.get("outcome"), sub.get("r")
     return row.get("outcome"), row.get("r")
+
+
+def _projected(row: dict, score: str) -> dict:
+    """The row AS THE CARD SCORED IT.
+
+    The table used to print the market bracket whatever the variant scored,
+    so 掛單進場 showed a card built on resting-entry fills above a table of
+    market fills — same symbols, different trades, no way to reconcile them.
+    A variant that exits somewhere else has to show the levels it exited at.
+    """
+    if score == "market":
+        return dict(row)
+    sub = row.get(score)
+    if not isinstance(sub, dict):
+        return dict(row)
+    out = dict(row)
+    for k in ("entry", "sl", "tp", "stop_pct", "outcome", "r", "r_gross",
+              "cost_r", "exit_price", "exit_ts"):
+        if k in sub:
+            out[k] = sub[k]
+    return out
 
 
 def stats(taken: list, score: str = "market") -> dict:
@@ -699,8 +787,8 @@ def stats(taken: list, score: str = "market") -> dict:
     out["exp"] = round(sum(rs) / n, 4)
     out["wr"] = round(out["wins"] / n * 100, 1)
     def _g(r):
-        if score == "limit":
-            return (r.get("limit") or {}).get("r_gross")
+        if score in ("limit", "swing"):
+            return (r.get(score) or {}).get("r_gross")
         return r.get("r_gross")
     gross = [float(_g(r)) for r in done if isinstance(_g(r), (int, float))]
     out["gross_exp"] = round(sum(gross) / len(gross), 4) if gross else None
@@ -968,6 +1056,29 @@ def board(store: dict = None, limit: int = 500, source: str = None) -> dict:
                               if offered else None)}
         else:
             fills = None
+        # WHAT THE STRUCTURE ACTUALLY OFFERED. The reason for this variant was
+        # "so the R:R will be larger", and on the replay that is not what the
+        # map gives: the next resistance is usually CLOSER than the next
+        # support, so the median R:R came out below 1. The card has to carry
+        # the distribution, or the name promises something the trades do not.
+        if score == "swing":
+            rrs = sorted(x for x in
+                         ((r.get("swing") or {}).get("rr") for r in res["taken"])
+                         if isinstance(x, (int, float)))
+            by_src = {}
+            for src in ("resistance", "open"):
+                mem = [r for r in res["taken"]
+                       if (r.get("swing") or {}).get("target_from") == src]
+                sb = stats(mem, score)
+                if sb["n"] or mem:
+                    by_src[src] = {"n": sb["n"], "held": len(mem),
+                                   "exp": sb["exp"], "wr": sb["wr"]}
+            swing = {"n_rr": len(rrs),
+                     "median_rr": rrs[len(rrs) // 2] if rrs else None,
+                     "below_1": sum(1 for x in rrs if x < 1),
+                     "by_source": by_src}
+        else:
+            swing = None
         capped = replay(rows, keep=v["keep"], max_concurrent=REFERENCE_CAP)
         would_miss = sum(1 for r in capped["skipped"]
                          if r["skipped_because"] == "no_slot")
@@ -977,7 +1088,7 @@ def board(store: dict = None, limit: int = 500, source: str = None) -> dict:
             "stats": st,
             "skipped": by_reason,
             "would_miss_at_cap": would_miss,
-            "score": score, "fills": fills,
+            "score": score, "fills": fills, "swing": swing,
             # WHICH of the taken trades carry a flag, and how they did. A
             # trade allowed through on a tie is still a trade the rule chose;
             # counting it separately is the only way to find out later whether
@@ -987,7 +1098,7 @@ def board(store: dict = None, limit: int = 500, source: str = None) -> dict:
             # Newest first — the list is read, not scrolled from the start.
             # Stamped here, not re-derived in JS: the pill on the page and
             # the rule that skipped a trade must be the same reading.
-            "trades": [{**r, "overhead": overhead(r),
+            "trades": [{**_projected(r, score), "overhead": overhead(r),
                         "ca_read": analysis_read(r)} for r in
                        sorted(res["taken"],
                               key=lambda r: -(r.get("fired_ts") or 0))[:limit]],

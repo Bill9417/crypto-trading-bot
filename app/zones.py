@@ -503,6 +503,101 @@ MIN_STOP_PCT = float(os.getenv("ZONE_MIN_STOP_PCT", "0.5")) / 100
 MAX_STOP_PCT = float(os.getenv("ZONE_MAX_STOP_PCT", "6")) / 100
 
 
+# ── 波段: exits at the NEXT structure, not at a fixed multiple ───────────────
+# Asked for 2026-08-24. The live rule puts the stop just past the zone that
+# fired and the target a flat 2R away, which is why the median stop is ~1% and
+# the cost model eats a third of an R. This reads BOTH exits off the map
+# instead: the stop sits under the next support, the target at the next
+# resistance, and whatever R:R that produces is what the structure is offering
+# rather than a number chosen in advance.
+#
+# It is DRY-RUN ONLY and scored beside the live bracket on the same trades, so
+# the comparison is "would wider structural exits have done better on these
+# very signals" rather than a separate strategy with its own entries.
+# TWO constants, not one. SWING_MIN_RR is a FILTER — "do not take a setup
+# offering less than this" — and SWING_OPEN_RR is the multiple used when there
+# is measured blue sky and no level to name. One constant doing both jobs
+# meant lowering the filter to measure the distribution also collapsed the
+# blue-sky target onto the entry price, which scored 147 trades as instant
+# targets at 0R and read as a 0% win rate.
+SWING_MIN_RR = float(os.getenv("ZONE_SWING_MIN_RR", "2.0"))
+SWING_OPEN_RR = float(os.getenv("ZONE_SWING_OPEN_RR", "2.0"))
+SWING_MAX_STOP_PCT = float(os.getenv("ZONE_SWING_MAX_STOP_PCT", "12")) / 100
+
+
+def swing_plan(entry: float, side: str, zone_list: list) -> dict:
+    """Stop under the next support; target the first structure worth reaching.
+
+    {} when the structure does not offer a trade. `target_from` records WHERE
+    the target came from and the two are scored apart, because they are
+    different claims:
+
+      "resistance"  a real band above, and the FIRST one that clears
+                    SWING_MIN_RR rather than the nearest. Aiming at the
+                    nearest is what makes this rule fire on nothing — the
+                    closest resistance is close by definition, so the R:R it
+                    offers is small. A swing aims past it.
+      "open"        MEASURED blue sky: no band above at all. There is no level
+                    to name, so the target is SWING_MIN_RR of risk and says
+                    so. That is a multiple, and it is only allowed because
+                    "nothing overhead" is a reading rather than a gap — an
+                    ABSENT zone list still returns {}.
+
+    The target is the NEAR edge of the band and the stop the FAR edge of the
+    support: price rarely reaches the middle of a band that is turning it.
+    """
+    if not entry or entry <= 0 or not zone_list:
+        return {}
+    long_ = side == "long"
+    bands = []
+    for z in zone_list:
+        top = z.get("top", z.get("anchor", 0) + z.get("half_h", 0))
+        bot = z.get("bottom", z.get("anchor", 0) - z.get("half_h", 0))
+        bands.append((bot, top))
+    behind = ([b for b in bands if b[1] < entry] if long_
+              else [b for b in bands if b[0] > entry])
+    if not behind:
+        return {}                       # nothing to lean the stop on
+    if long_:
+        sup = max(behind, key=lambda b: b[1])
+        sl = sup[0] * (1 - STOP_BUFFER)
+        risk = entry - sl
+    else:
+        sup = min(behind, key=lambda b: b[0])
+        sl = sup[1] * (1 + STOP_BUFFER)
+        risk = sl - entry
+    if risk <= 0:
+        return {}
+    stop_pct = risk / entry
+    if stop_pct > SWING_MAX_STOP_PCT:
+        return {}
+
+    ahead = sorted([b for b in bands if b[0] > entry], key=lambda b: b[0]) \
+        if long_ else sorted([b for b in bands if b[1] < entry],
+                             key=lambda b: -b[1])
+    tp, src = None, None
+    for b in ahead:
+        cand = b[0] * (1 - STOP_BUFFER) if long_ else b[1] * (1 + STOP_BUFFER)
+        reward = (cand - entry) if long_ else (entry - cand)
+        if reward / risk >= SWING_MIN_RR:
+            tp, src = cand, "resistance"
+            break
+    if tp is None:
+        if ahead:
+            # There IS structure ahead and none of it pays enough. Aiming past
+            # it with a multiple would be aiming THROUGH a wall the map says
+            # is there.
+            return {}
+        tp = (entry + SWING_OPEN_RR * risk) if long_ \
+            else (entry - SWING_OPEN_RR * risk)
+        src = "open"
+    reward = (tp - entry) if long_ else (entry - tp)
+    return {"entry": entry, "sl": sl, "tp": tp,
+            "rr": round(reward / risk, 2),
+            "stop_pct": round(stop_pct * 100, 2),
+            "target_from": src}
+
+
 def plan(entry: float, zone: dict, side: str) -> dict:
     """Stop beyond the far side of the zone that produced the signal — the
     same principle as S4: the level IS the stop, so an invalid level means no

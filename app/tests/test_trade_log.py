@@ -18,7 +18,9 @@ import os
 
 import pytest
 
+import strategy4_outcomes as S4O
 import trade_log as L
+import trade_log as TL
 
 BASE_TS = 1_700_000_000.0
 
@@ -1403,3 +1405,97 @@ def test_the_unbacktested_rule_says_so_on_its_own_card():
     assert "T.noBacktest()" in js
     assert "name==='blue_agree'" in js, "the warning is not tied to that rule"
     assert "沒有回測" in html and "no backtest" in html
+
+
+# ── 波段: the structural bracket ────────────────────────────────────────────
+def _swing_row(**kw):
+    """A long at 100 with a structural plan attached."""
+    row = {"symbol": "AAAUSDT", "base": "AAA", "side": "long",
+           "entry": 100.0, "sl": 99.0, "tp": 102.0, "stop_pct": 1.0,
+           "bar_ts": 1_000_000_000, "fired_ts": 1_000_000.0,
+           "swing_plan": {"entry": 100.0, "sl": 97.0, "tp": 112.0,
+                          "stop_pct": 3.0, "rr": 4.0,
+                          "target_from": "resistance"}}
+    row.update(kw)
+    return row
+
+
+def _bars(start_ms, seq):
+    """[(o,h,l,c)] → Bybit-shaped candles, one minute apart."""
+    return [[start_ms + i * 60_000, o, h, low, c, 0]
+            for i, (o, h, low, c) in enumerate(seq)]
+
+
+def test_swing_settles_on_the_structural_levels_not_the_live_ones():
+    """Price that clears the live 2R but not the structural target is OPEN.
+
+    The whole point of the variant is that it holds for a farther exit. If it
+    settled on row['tp'] it would report the live result under a new name.
+    """
+    row = _swing_row()
+    # High 103 — past the live tp of 102, nowhere near the structural 112.
+    c = _bars(1_000_060_000, [(100, 103, 99.5, 102.5)] * 5)
+    now = c[-1][0] / 1000 + 60          # still inside the tracking window
+    res = TL.swing_result(row, c, now_ts=now)
+    assert res["outcome"] is None, res
+    # ...and the live bracket on the SAME candles did take profit, which is
+    # what makes this a discriminating check rather than a quiet one.
+    live = S4O.settle(row, c, now, track_hours=TL.TRACK_HOURS,
+                      not_before_ms=TL._actionable(row))
+    assert live and live["outcome"] == "tp"
+
+
+def test_swing_result_is_none_when_the_structure_offered_nothing():
+    """No plan is an ABSENCE, not a flat trade.
+
+    Returning a zero-R row here would put trades in the book that the rule
+    never took, and drag the expectancy toward zero from both sides.
+    """
+    assert TL.swing_result(_swing_row(swing_plan=None), [], None) is None
+    assert TL.swing_result(_swing_row(swing_plan={}), [], None) is None
+    # A half-built plan is missing data too, not a tradeable bracket.
+    assert TL.swing_result(
+        _swing_row(swing_plan={"entry": 100.0, "sl": 97.0, "stop_pct": 3.0}),
+        [], None) is None
+
+
+def test_swing_variant_needs_clear_overhead_and_the_analysis():
+    """Same two gates as the live Bybit rule — plus a plan to trade."""
+    keep = TL.VARIANTS["swing"]["keep"]
+    ok = _swing_row(blue_sky=True, ca_long=6, ca_short=2,
+                    swing={"outcome": "tp", "r": 1.0})
+    assert keep(ok)
+    assert TL.overhead(ok) == "clear" and TL.analysis_read(ok) == "agrees"
+    # room_pct 0.5% with a 2% target = a ceiling inside the trade
+    assert not keep({**ok, "blue_sky": False, "room_pct": 0.5})
+    assert not keep({**ok, "ca_long": 2, "ca_short": 6})   # analysis disagrees
+    assert not keep({**ok, "swing": None})                 # no structure
+    # A tie still trades, exactly as the live rule does.
+    tie = {**ok, "ca_long": 4, "ca_short": 4}
+    assert TL.analysis_read(tie) == "neutral" and keep(tie)
+
+
+def test_swing_variant_scores_the_structural_outcome():
+    """stats() under score='swing' must read row['swing'], not row['r']."""
+    rows = [_swing_row(swing={"outcome": "tp", "r": 3.0, "r_gross": 3.3}),
+            _swing_row(swing={"outcome": "sl", "r": -1.0, "r_gross": -0.9})]
+    for r in rows:                       # live bracket says the opposite
+        r["outcome"], r["r"] = ("sl", -1.0) if r["swing"]["r"] > 0 else ("tp", 2.0)
+    st = TL.stats(rows, score="swing")
+    assert st["n"] == 2 and st["wins"] == 1
+    assert abs(st["exp"] - 1.0) < 1e-9, st["exp"]
+    # The market reading of the same rows is different, which proves the
+    # score parameter is doing the selecting.
+    assert TL.stats(rows, score="market")["exp"] != st["exp"]
+
+
+def test_table_rows_show_the_levels_the_card_scored():
+    """A swing card above a table of live brackets cannot be reconciled."""
+    row = _swing_row(swing={"outcome": "tp", "r": 3.0, "entry": 100.0,
+                            "sl": 97.0, "tp": 112.0, "stop_pct": 3.0,
+                            "exit_price": 112.0, "exit_ts": 1_100.0})
+    proj = TL._projected(row, "swing")
+    assert proj["sl"] == 97.0 and proj["tp"] == 112.0
+    assert proj["r"] == 3.0 and proj["stop_pct"] == 3.0
+    # market score leaves the row alone
+    assert TL._projected(row, "market")["tp"] == 102.0

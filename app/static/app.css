@@ -606,3 +606,10 @@ body.has-sidebar { padding-left: var(--wsb-w); }
         transition: none;
     }
 }
+
+
+/* Phone floor for the two workbench labels that fell under 10px. The rest of
+   the floor lives with the rules it lifts, in index.html. */
+@media (max-width: 768px) {
+  .wsb-act span, .wsb-brand-txt i { font-size: max(10px, 1em); }
+}
