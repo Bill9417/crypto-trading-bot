@@ -266,6 +266,13 @@ def test_the_cap_fits_the_margin_it_will_actually_need():
     assert demanded <= 132.73, (
         f"cap {config.ZONE_BYBIT_MAX_OPEN} needs {demanded:.1f} USDT free but "
         f"the account had 132.73 — the last entries can never fill")
+    # And what the cap COSTS if it all goes wrong at once, on a cross-margin
+    # account where the positions share one collateral pool. A cap is a risk
+    # decision, not just a fill-rate one.
+    notional = config.ZONE_BYBIT_ORDER_USDT * config.ZONE_BYBIT_MAX_OPEN
+    assert notional / 132.73 <= 8, (
+        f"{notional:.0f} USDT of notional on ~133 of equity is "
+        f"{notional/132.73:.1f}x the account")
 
 
 def test_leverage_does_not_change_the_risk_per_trade():

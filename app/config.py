@@ -346,7 +346,7 @@ ZONE_BYBIT_LEVERAGE = int(os.getenv("ZONE_BYBIT_LEVERAGE", "10"))
 # of margin per trade plus the 1.3x entry buffer, the fifth is refused at the
 # exchange anyway. A cap above what fits is not a bigger position book, it is
 # a rejection message per sweep.
-ZONE_BYBIT_MAX_OPEN = int(os.getenv("ZONE_BYBIT_MAX_OPEN", "4"))
+ZONE_BYBIT_MAX_OPEN = int(os.getenv("ZONE_BYBIT_MAX_OPEN", "8"))
 # Binance deprecated ccxt's set_sandbox_mode for futures, so we point the USD-M
 # endpoints at the demo/testnet host directly. Options seen in the wild:
 #   demo-fapi.binance.com        → new "Demo Trading" (keys from demo.binance.com)
