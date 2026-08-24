@@ -28,7 +28,6 @@ for lo,hi in ((0,0.5),(0.5,1),(1,2),(2,3),(3,5),(5,100)):
 
 print("\n── the gates the live rule uses, on GROSS (is there edge to protect?)")
 def overhead_clear(s):
-    tgt=abs(s["live_tp"]-s["entry"])/s["entry"]*100
     # reconstructable from the map: is the next band beyond the target?
     return s["sw_src"]=="open" or (s["sw_rr"] or 0)>=2
 for lab,sel in (("overhead clear (reconstructed)",[s for s in have if overhead_clear(s)]),

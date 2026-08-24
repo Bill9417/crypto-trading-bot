@@ -2,7 +2,7 @@ import sys, os, json, random, statistics
 SP=os.environ["SP"]; sys.path.insert(0,SP)
 sys.path.insert(0,"/Users/wolfman/wolfscanner/app"); os.chdir("/Users/wolfman/wolfscanner/app")
 import trade_costs as TC
-from lab import settle, rep, day_boot
+from lab import settle, rep
 sigs = json.load(open(f"{SP}/signals.json"))
 random.seed(7)
 

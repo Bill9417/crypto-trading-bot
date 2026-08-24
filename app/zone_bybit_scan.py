@@ -107,18 +107,6 @@ def sweep(now_ts: float = None, state: dict = None, limit: int = None) -> dict:
             continue
         if not sig:
             continue
-        # 📈 波段: the same signal with exits read off the MAP instead of a
-        # fixed 2R — stop under the next support, target the first structure
-        # worth reaching. Dry-run only and scored beside the live bracket on
-        # the SAME trades, so the question is "would wider structural exits
-        # have done better on these very signals" rather than a separate
-        # strategy with its own entries.
-        try:
-            sig["swing"] = zones.swing_plan(
-                sig.get("price"), sig.get("side"),
-                zones.zones_at(rows[:-1])) or None
-        except Exception as exc:  # noqa: BLE001
-            print(f"[zone-bybit] {sym} swing plan failed: {exc}")
         # 📊 幣種分析's own read, attached HERE rather than in the executor so
         # the LOG carries it too — a gate that is not recorded cannot be
         # measured, and this one was asked for after a long was taken on a

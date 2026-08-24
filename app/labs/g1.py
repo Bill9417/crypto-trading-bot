@@ -1,6 +1,6 @@
 import sys, os, json
 SP=os.environ["SP"]; sys.path.insert(0,SP)
-from lab import run, rep, day_boot
+from lab import run, rep
 sigs = json.load(open(f"{SP}/signals.json"))
 days = (max(s["ts"] for s in sigs) - min(s["ts"] for s in sigs)) / 86400000
 print(f"{len(sigs)} signals · {days:.0f} days · {len(set(s['sym'] for s in sigs))} symbols")

@@ -43,7 +43,7 @@ for s in have:
         e=s["entry"]; t["side"]="short" if s["side"]=="long" else "long"
         t["sw_sl"]=e+(e-s["sw_sl"]); t["sw_tp"]=e+(e-s["sw_tp"])
     rand.append(t)
-n_flip=sum(1 for a,b in zip(have,rand) if a["side"]!=b["side"])
+n_flip=sum(1 for a,b in zip(have, rand, strict=True) if a["side"]!=b["side"])
 print(f"     (sanity: {n_flip}/{len(have)} sides actually flipped)")
 rep(run_g(rand), "NEGATIVE CONTROL: coin-flip sides")
 rep(run_g(have), "the real detector")

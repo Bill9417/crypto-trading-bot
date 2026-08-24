@@ -10,7 +10,7 @@ TWO THINGS THIS GUARDS AGAINST, both of which have bitten this repo:
     number reported in-sample is paired with a walk-forward number, and the
     grid size is printed next to it.
 """
-import sys, os, json, math, random, collections
+import sys, os, random, collections
 sys.path.insert(0,"/Users/wolfman/wolfscanner/app"); os.chdir("/Users/wolfman/wolfscanner/app")
 import trade_costs as TC
 

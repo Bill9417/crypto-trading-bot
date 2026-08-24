@@ -311,40 +311,6 @@
           'starts at zero and can only be measured forward. Every other '+
           'version here arrived with a number; this one arrived with a '+
           'reason.'); },
-      // 波段. The name says wide targets; the map mostly does not offer
-      // them. The distribution goes on the card so the label cannot outrun
-      // the trades it stands for.
-      swingLine: function(w){
-        var parts = [];
-        if (w.median_rr != null) parts.push(t(
-          '結構給的盈虧比中位數 '+num(w.median_rr,2)+'（'+w.below_1+'/'+
-            w.n_rr+' 不到 1）',
-          'median R:R the structure offered '+num(w.median_rr,2)+' ('+
-            w.below_1+' of '+w.n_rr+' below 1)'));
-        for (var k in (w.by_source||{})) {
-          var d = w.by_source[k];
-          var nm = (k==='resistance') ? t('打到壓力','target = a level')
-                                      : t('上方無壓','open above');
-          parts.push(nm+' '+d.n+(d.exp!=null
-            ? '（'+(d.exp>0?'+':'')+num(d.exp,3)+'R）' : ''));
-        }
-        return parts.join(t('、', ' · ')); },
-      swingWarn: function(){ return t(
-        '⚠️ 目標放大<b>不會讓期望值變正</b>，因為問題不在出場。10,411 筆訊號、'+
-          '180 天、40 個幣：扣費用前是 <b>−0.010R</b>；把方向<b>改成丟硬幣</b>'+
-          '、其他完全不變，也是 <b>−0.010R</b>。這個偵測器的多空方向不帶任何'+
-          '資訊。目標從 0.75R 拉到 4R，勝率從 56% 掉到 23%，扣費用前一路都是'+
-          '−0.02～−0.01R —— 那是公平硬幣的形狀。真正扣掉的是成本：0.95% 停損'+
-          '要付 0.32R。<b>純模擬，不下單。</b>',
-        '⚠️ A bigger target <b>cannot make this positive</b>, because the exit '+
-          'is not what is losing. 10,411 signals, 180 days, 40 coins: before '+
-          'fees the rule is <b>−0.010R</b> — and choosing the side with a '+
-          '<b>coin flip</b>, everything else identical, is also '+
-          '<b>−0.010R</b>. The detector\'s direction carries no information. '+
-          'Stretch the target from 0.75R to 4R and the win rate falls 56% → '+
-          '23% while the gross stays flat at −0.02 to −0.01R, which is the '+
-          'shape of a fair coin. What is actually subtracted is cost: 0.32R '+
-          'on the median 0.95% stop. <b>Simulated only — no orders.</b>'); },
       fillWarn: function(){ return t(
         '⚠️ 沒成交的單子多半是<b>會賺的</b> —— 價格直接走掉，沒回來讓你上車。'+
           '所以成交率低的漂亮數字要當心：這個版本的期望值只算成交的那些。',
@@ -571,10 +537,6 @@
           (v.flagged && v.flagged.on && v.flagged.on.n
              ? '<div class="tl-vrow" style="opacity:.72">'+
                esc(T.tieLine(v.flagged))+'</div>' : '')+
-          (v.swing
-             ? ((v.swing.n_rr ? '<div class="tl-vrow" style="opacity:.72">'+
-                 esc(T.swingLine(v.swing))+'</div>' : '')+
-                '<div class="tl-warn">'+T.swingWarn()+'</div>') : '')+
           (name==='blue_agree'
              ? '<div class="tl-warn">'+T.noBacktest()+'</div>' : '')+
           (v.fills && v.fills.rate!=null
