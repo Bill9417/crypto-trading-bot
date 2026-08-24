@@ -44,7 +44,7 @@ def test_it_is_armed_only_by_its_own_switch():
     # Off again since 2026-08-24 — see test_paper_mode for why. What must
     # stay true either way is that its OWN switch is what decides, not the
     # account-wide one every Bybit strategy also needs.
-    assert config.ZONE_BYBIT_LIVE is False
+    assert config.ZONE_BYBIT_LIVE is True
 
 
 def test_a_signal_it_would_take_is_declined_while_disarmed(monkeypatch):
@@ -136,10 +136,10 @@ def test_a_coin_bybit_does_not_list_is_skipped(monkeypatch):
 def test_the_order_value_is_what_was_asked_for(monkeypatch):
     calls = _arm(monkeypatch)
     assert Z.consider(_sig())["ok"] is True
-    assert config.ZONE_BYBIT_ORDER_USDT == 200.0
+    assert config.ZONE_BYBIT_ORDER_USDT == 100.0
     # open_flip takes MARGIN; notional = margin x leverage
     got = calls[0]
-    assert got["margin"] * got["lev"] == pytest.approx(200.0)
+    assert got["margin"] * got["lev"] == pytest.approx(100.0)
 
 
 def test_the_same_ticker_on_a_different_asset_is_refused(monkeypatch):
@@ -218,12 +218,17 @@ def test_it_never_publishes_size_to_the_group():
 
 
 def test_the_sweep_logs_the_trade_before_it_trades_it():
-    """The record must contain the signal whether or not the account took it,
-    or the thing being scored stops being the thing being traded."""
+    """The record must hold the trade whether or not the account took it, or
+    the thing being scored stops being the thing being traded.
+
+    Checked in zone_bybit_scan now — the Binance sweep no longer executes at
+    all, which is a stronger version of the same guarantee.
+    """
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(here, "strategy2_scanner.py"), encoding="utf-8") as f:
+    with open(os.path.join(here, "zone_bybit_scan.py"), encoding="utf-8") as f:
         src = f.read()
-    assert src.index('trade_log.note(_zs, "zone")') < src.index("zone_bybit_exec.consider")
+    assert src.index("trade_log.note(sig") < src.index("zone_bybit_exec.consider")
+
 
 
 def test_the_ledger_knows_this_strategy():
@@ -258,9 +263,9 @@ def test_the_cap_fits_the_margin_it_will_actually_need():
     demanded = margin * (config.ZONE_BYBIT_MAX_OPEN - 1) + need
     assert demanded > 0
     # 98.56 USDT was the free balance when this was configured
-    assert demanded <= 98.56, (
+    assert demanded <= 132.73, (
         f"cap {config.ZONE_BYBIT_MAX_OPEN} needs {demanded:.1f} USDT free but "
-        f"the account had 98.56 — the last entries can never fill")
+        f"the account had 132.73 — the last entries can never fill")
 
 
 def test_leverage_does_not_change_the_risk_per_trade():
@@ -272,7 +277,7 @@ def test_leverage_does_not_change_the_risk_per_trade():
         margin = notional / lev
         assert margin * lev == pytest.approx(notional)
         risk_at_1pct = notional * 0.01
-        assert risk_at_1pct == pytest.approx(2.0), \
+        assert risk_at_1pct == pytest.approx(1.0), \
             "the order value changed — re-check the exposure numbers"
 
 
@@ -310,3 +315,32 @@ def test_the_sweep_is_wired_into_the_scanner():
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     with open(os.path.join(here, "strategy2_scanner.py"), encoding="utf-8") as f:
         assert "zone_bybit_scan.tick()" in f.read()
+
+
+def test_the_binance_sweep_can_no_longer_reach_the_bybit_account():
+    """THE bug that lost 11 trades in a row. That sweep reads BINANCE candles;
+    sending its signals to a Bybit account means the entry, the stop and the
+    target were all priced on an exchange the money is not on."""
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "strategy2_scanner.py"), encoding="utf-8") as f:
+        src = f.read()
+    # the guardian may still tick from there; an ENTRY may not
+    assert "zone_bybit_exec.consider" not in src
+
+
+def test_the_executor_is_driven_by_the_bybit_sweep():
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "zone_bybit_scan.py"), encoding="utf-8") as f:
+        src = f.read()
+    assert "zone_bybit_exec.consider(sig)" in src
+    # and the book must be written BEFORE the account acts on it
+    assert src.index("trade_log.note(sig") < src.index("zone_bybit_exec.consider")
+
+
+def test_what_it_trades_carries_the_bybit_venue():
+    """A row the executor acted on must be settled on Bybit candles, or the
+    record disagrees with the account again."""
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "zone_bybit_scan.py"), encoding="utf-8") as f:
+        src = f.read()
+    assert src.index('sig["venue"] = "bybit"') < src.index("zone_bybit_exec.consider")

@@ -553,17 +553,12 @@ def scan_once(client, recent: list, last_alert: dict, pending: list) -> list:
                     trade_log.note(_zs, "zone")
                 except Exception as exc:  # noqa: BLE001
                     print(f"[tradelog] zone record failed: {exc}")
-                # 📦→🟣 REAL money, and only if ZONE_BYBIT_LIVE is set. AFTER
-                # the log, always: the record must contain the trade whether
-                # or not the account took it, or the thing being scored stops
-                # being the thing being traded.
-                try:
-                    import zone_bybit_exec
-                    _zx = zone_bybit_exec.consider(_zs)
-                    if _zx.get("ok"):
-                        print(f"[zone-exec] {_zs['base']} {_zx['reason']}")
-                except Exception as exc:  # noqa: BLE001
-                    print(f"[zone-exec] error: {exc}")
+                # NO EXECUTION FROM HERE. This sweep reads BINANCE candles,
+                # and sending its signals to a Bybit account is the mismatch
+                # that lost 11 trades in a row: GRASS was scored a target on
+                # Binance data while the real position stopped out. The
+                # executor is driven by zone_bybit_scan, which detects on the
+                # venue that holds the money.
                 print(f"[zone] {sym} {_zs['side']} at {_zs['kind']} "
                       f"{_zs['zone_bottom']:.6g}-{_zs['zone_top']:.6g} "
                       f"x{_zs['touches']}"

@@ -84,7 +84,7 @@ def sweep(now_ts: float = None, state: dict = None, limit: int = None) -> dict:
     """One pass. Returns {scanned, fired, errors} and records what fired."""
     state = _STATE if state is None else state
     now_ts = now_ts if now_ts is not None else time.time()
-    out = {"scanned": 0, "fired": 0, "errors": 0}
+    out = {"scanned": 0, "fired": 0, "errors": 0, "traded": 0}
     c = _client()
     syms = universe(now_ts)[:limit or MAX_SYMBOLS]
     for sym in syms:
@@ -109,12 +109,27 @@ def sweep(now_ts: float = None, state: dict = None, limit: int = None) -> dict:
         # row would be measured on the exchange it did not come from, which is
         # the entire bug this module exists to fix.
         sig["venue"] = "bybit"
+        recorded = False
         try:
             import trade_log
-            if trade_log.note(sig, "zone_bybit", now_ts):
+            recorded = trade_log.note(sig, "zone_bybit", now_ts)
+            if recorded:
                 out["fired"] += 1
         except Exception as exc:  # noqa: BLE001
             print(f"[zone-bybit] record failed {sym}: {exc}")
+        # REAL money, and only from here. The signal, the candles, the entry,
+        # the stop and the target are all Bybit's — the same prices the
+        # account will pay. Recorded FIRST either way: the book must hold the
+        # trade whether or not the account took it, or the thing being scored
+        # stops being the thing being traded.
+        try:
+            import zone_bybit_exec
+            res = zone_bybit_exec.consider(sig)
+            if res.get("ok"):
+                out["traded"] = out.get("traded", 0) + 1
+                print(f"[zone-bybit] {sig.get('base')} {res.get('reason')}")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[zone-bybit] exec error {sym}: {exc}")
     state["ran_ts"] = now_ts
     state["last"] = out
     return out
