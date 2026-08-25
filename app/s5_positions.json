@@ -1,1 +1,1 @@
-{"PENGU/USDT:USDT": {"side": "long", "qty": 10420.0, "entry": 0.009589, "sl": 0.0076712, "bar_ts": 1787658300000, "opened_ts": 1787660073.153353, "due_ts": 1787744700.0, "rsi": 29.89}}
+{"PENGU/USDT:USDT": {"side": "long", "qty": 10420.0, "entry": 0.009589, "sl": 0.0076712, "bar_ts": 1787658300000, "opened_ts": 1787660073.153353, "due_ts": 1787744700.0, "rsi": 29.89}, "VIRTUAL/USDT:USDT": {"side": "long", "qty": 66.0, "entry": 0.7572, "sl": 0.696624, "tp": 0.79506, "bar_ts": 1787662800000, "opened_ts": 1787664187.49343, "due_ts": 1787749200.0, "rsi": 26.83}}

@@ -1,0 +1,231 @@
+"""S6 美股回檔 — the detector, the venue guard, and the money path.
+
+The parity test is the point of the file: the +0.413% on the card was produced
+by labs/us_lab.py's numpy indicators, and the trades come from strategy6.py's
+list ones. This repo has shipped a "mirror" that was not one twice.
+"""
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "labs"))
+import strategy6 as S6
+import strategy6_exec as S6X
+import strategy6_outcomes as S6O
+import strategy6_scan as S6S
+
+DAY = 86400
+
+
+def bars(closes, start=1_600_000_000):
+    return [(start + i * DAY, c, c * 1.01, c * 0.99, c, 1e6)
+            for i, c in enumerate(closes)]
+
+
+# ── the detector ────────────────────────────────────────────────────────────
+def test_fires_on_an_oversold_dip_inside_an_uptrend():
+    up = [100 + i * 0.4 for i in range(260)]
+    dip = [up[-1] * (1 - 0.02 * i) for i in range(1, 4)]
+    sig = S6.signal(bars(up + dip))
+    assert sig, "a sharp dip in a clean uptrend must fire"
+    assert sig["rsi"] < S6.RSI_MAX and sig["close"] > sig["sma200"]
+
+
+def test_does_not_fire_below_the_200_day():
+    """The trend half is load-bearing: it is what separates a dip that
+    recovers from a decline that continues."""
+    down = [200 - i * 0.4 for i in range(260)]
+    dip = [down[-1] * (1 - 0.02 * i) for i in range(1, 4)]
+    assert S6.signal(bars(down + dip)) == {}
+
+
+def test_does_not_fire_without_the_dip():
+    up = [100 + i * 0.4 for i in range(264)]
+    assert S6.signal(bars(up)) == {}
+
+
+def test_refuses_a_short_history():
+    """Fewer bars than the 200-day SMA needs is missing data, not a signal."""
+    up = [100 + i * 0.4 for i in range(S6.MIN_BARS - 20)]
+    assert S6.signal(bars(up)) == {}
+
+
+def test_indicators_match_the_lab_that_measured_them():
+    """If these drift, the card's +0.413% describes a rule nobody is running."""
+    np = pytest.importorskip("numpy")
+    import us_lab as LAB
+    rng = np.random.default_rng(60)
+    closes = list(100 * np.exp(np.cumsum(rng.normal(0.0003, 0.015, 400))))
+    arr = np.array(closes, dtype=float)
+    assert S6.rsi(closes, 2) == pytest.approx(float(LAB.rsi(arr, 2)[-1]), rel=1e-9)
+    assert S6.sma(closes, 200) == pytest.approx(float(LAB.sma(arr, 200)[-1]), rel=1e-9)
+
+
+def test_the_shipped_rule_is_the_measured_one():
+    assert (S6.RSI_LEN, S6.RSI_MAX, S6.SMA_TREND, S6.SMA_EXIT) == (2, 10, 200, 5)
+
+
+# ── the exit ────────────────────────────────────────────────────────────────
+def test_it_exits_when_price_closes_above_the_5_day():
+    up = [100 + i * 0.4 for i in range(260)]
+    assert S6.should_exit(bars(up), held_days=1)
+
+
+def test_it_holds_while_still_below_the_5_day():
+    falling = [100 - i * 0.5 for i in range(260)]
+    assert S6.should_exit(bars(falling), held_days=1) == ""
+
+
+def test_the_hard_cap_ends_it_regardless():
+    falling = [100 - i * 0.5 for i in range(260)]
+    assert S6.should_exit(bars(falling), held_days=S6.MAX_HOLD_DAYS)
+
+
+# ── the venue guard ─────────────────────────────────────────────────────────
+def test_a_signal_the_perp_disagrees_with_is_refused(monkeypatch):
+    """A TICKER IS NOT AN ASSET ID. Bybit lists SKHYNIX, SAMSUNG, DRAM —
+    names whose Yahoo ticker is absent or a different company. Sizing off the
+    wrong one once asked for 344x the intended notional."""
+    monkeypatch.setattr(S6X, "LIVE", True)
+    import config
+    monkeypatch.setattr(config, "LIVE_TRADING", True)
+    monkeypatch.setattr(S6X.X, "keys_present", lambda: True)
+
+    class C:
+        markets = {"AAA/USDT:USDT": {}}
+    monkeypatch.setattr(S6X.X, "client", lambda: C())
+    monkeypatch.setattr(S6X, "_load", lambda: {})
+    monkeypatch.setattr(S6X, "_tg", lambda *a, **k: None)
+    monkeypatch.setattr(S6X.X, "get_position", lambda s, side=None: None)
+    monkeypatch.setattr(S6X, "_price", lambda s: 500.0)      # perp
+    sig = {"close": 100.0, "rsi": 5.0, "ts": 1}              # US close
+    assert S6X.consider(sig, "AAA", "AAA/USDT:USDT")["reason"] == "price divergence"
+
+
+def test_the_universe_drops_names_yahoo_cannot_price(monkeypatch):
+    import us_stocks as US
+    monkeypatch.setattr(S6S, "PACE_SEC", 0)
+    monkeypatch.setattr(S6S, "MAX_NAMES", 5)
+    S6S._UNIVERSE["ts"] = 0
+
+    class C:
+        markets = {"GOOD/USDT:USDT": {"swap": True, "active": True,
+                                      "linear": True, "info": {"symbolType": "stock"}},
+                   "FAKE/USDT:USDT": {"swap": True, "active": True,
+                                      "linear": True, "info": {"symbolType": "stock"}}}
+        def load_markets(self): return self.markets
+        def fetch_tickers(self):
+            return {"GOOD/USDT:USDT": {"quoteVolume": 1e6, "last": 100.0},
+                    "FAKE/USDT:USDT": {"quoteVolume": 9e6, "last": 100.0}}
+
+    def fake_daily(t, rng="5d"):
+        if t == "GOOD":
+            return [(1, 0, 0, 0, 101.0, 0)]
+        raise RuntimeError("no such ticker")
+    monkeypatch.setattr(US, "_yahoo_daily", fake_daily)
+    names = [b for b, _s in S6S.universe(C())]
+    assert names == ["GOOD"], f"got {names} — a name with no US data must drop"
+
+
+def test_a_perp_far_from_its_us_close_is_dropped_from_the_universe(monkeypatch):
+    import us_stocks as US
+    monkeypatch.setattr(S6S, "PACE_SEC", 0)
+    S6S._UNIVERSE["ts"] = 0
+
+    class C:
+        markets = {"AAA/USDT:USDT": {"swap": True, "active": True,
+                                     "linear": True, "info": {"symbolType": "stock"}}}
+        def load_markets(self): return self.markets
+        def fetch_tickers(self):
+            return {"AAA/USDT:USDT": {"quoteVolume": 1e6, "last": 100.0}}
+    monkeypatch.setattr(US, "_yahoo_daily",
+                        lambda t, rng="5d": [(1, 0, 0, 0, 300.0, 0)])
+    assert S6S.universe(C()) == [], "3x apart is not the same asset"
+
+
+# ── it is a daily rule ──────────────────────────────────────────────────────
+def test_it_scans_once_per_us_trading_day_after_the_close():
+    import datetime as dt
+    from zoneinfo import ZoneInfo
+    et = ZoneInfo("America/New_York")
+    mid = dt.datetime(2026, 8, 25, 12, 0, tzinfo=et).timestamp()   # Tue midday
+    aft = dt.datetime(2026, 8, 25, 18, 0, tzinfo=et).timestamp()   # Tue evening
+    sat = dt.datetime(2026, 8, 29, 18, 0, tzinfo=et).timestamp()   # Saturday
+    assert S6S.is_due({}, mid) is False, "the session has not closed"
+    assert S6S.is_due({}, aft) is True
+    assert S6S.is_due({"last_day": "2026-08-25"}, aft) is False
+    assert S6S.is_due({}, sat) is False, "no US session at the weekend"
+
+
+def test_the_forming_session_is_dropped(monkeypatch):
+    """Yahoo's last row is TODAY while the market is open. Reading it would
+    evaluate a bar that has not closed — the paper tracker's old bug."""
+    import datetime as dt
+    from zoneinfo import ZoneInfo
+    import us_stocks as US
+    et = ZoneInfo("America/New_York")
+    now = dt.datetime(2026, 8, 25, 12, 0, tzinfo=et).timestamp()
+    rows = [(now - DAY, 0, 0, 0, 1.0, 0), (now, 0, 0, 0, 2.0, 0)]
+    monkeypatch.setattr(US, "_yahoo_daily", lambda t, rng=None: rows)
+    got = S6S._closed_daily("AAA", now)
+    assert len(got) == 1, "today's unfinished bar must be dropped"
+
+
+# ── the book ────────────────────────────────────────────────────────────────
+def test_the_signal_close_is_not_stored_as_the_entry():
+    """The rule enters at the NEXT session's close, so calling the signal
+    price the entry flatters every trade by a day's move."""
+    st = {"rows": [], "since": None}
+    assert S6O.note({"close": 100.0, "ts": 1, "rsi": 5.0}, "AAA", store=st)
+    r = st["rows"][0]
+    assert r["signal_close"] == 100.0 and r["entry"] is None
+
+
+def test_a_trade_settles_only_after_it_opened():
+    st = {"rows": [], "since": None}
+    S6O.note({"close": 100.0, "ts": 1, "rsi": 5.0}, "AAA", store=st)
+    k = st["rows"][0]["key"]
+    assert not S6O.close_at(st, k, 110.0, 2.0, "x", 1), "cannot close what never opened"
+    assert S6O.open_at(st, k, 101.0, 1.5)
+    assert S6O.close_at(st, k, 106.05, 5.0, "5SMA", 3)
+    r = st["rows"][0]
+    assert r["gross_pct"] == pytest.approx(5.0, abs=0.01)
+    assert r["net_pct"] == pytest.approx(5.0 - S6O.COST_PCT, abs=0.01)
+
+
+def test_stats_report_the_median_beside_the_mean():
+    st = {"rows": [], "since": None}
+    for i, g in enumerate([1.0, 1.2, 0.8, 1.1, -6.0]):
+        st["rows"].append({"key": f"k{i}", "ticker": "A", "entry": 100.0,
+                           "gross_pct": g, "cost_pct": 0.0, "net_pct": g,
+                           "exit_price": 1.0, "held_days": 3, "fired_ts": i})
+    s = S6O.stats(st)
+    assert s["n"] == 5 and s["median"] > 0 > s["mean"]
+
+
+def test_an_empty_book_reports_nothing_not_zero():
+    s = S6O.stats({"rows": [], "since": None})
+    assert s["n"] == 0 and s["mean"] is None
+
+
+# ── the money path ──────────────────────────────────────────────────────────
+def test_paper_until_asked():
+    assert S6X.LIVE is False or os.getenv("S6_LIVE"), "S6_LIVE must be opt-in"
+
+
+def test_the_entry_is_a_resting_limit(monkeypatch):
+    """The binding constraint: at taker fees plus thin-book slippage the edge
+    is GONE (-0.067%). This is a limit-order rule or it is not a rule."""
+    import inspect
+    src = inspect.getsource(S6X.consider)
+    assert "open_limit" in src and "open_flip" not in src
+
+
+def test_only_the_exec_module_can_trade():
+    import pathlib
+    for name in ("strategy6.py", "strategy6_outcomes.py", "strategy6_scan.py"):
+        src = pathlib.Path(__file__).parent.parent.joinpath(name).read_text()
+        for b in ("create_order", "open_flip", "open_limit", "close_flip",
+                  "set_leverage"):
+            assert b not in src, f"{name} must not call {b}"

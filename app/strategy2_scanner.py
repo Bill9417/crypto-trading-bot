@@ -1034,6 +1034,18 @@ def main() -> None:
                       f" · holding {_s5.get('held')} · errors {_s5.get('errors')}")
         except Exception as exc:  # noqa: BLE001
             print(f"[s5] sweep error: {exc}")
+        # 🇺🇸 S6 美股回檔 — Connors RSI(2) on Bybit's US stock perps. Once a
+        # day after the US close; is_due() makes it a no-op the rest of the
+        # time. The best-evidenced rule in this project: +0.413%/trade over
+        # 4,728 trades on the names Bybit lists, 13 of 15 years positive.
+        try:
+            import strategy6_scan
+            _s6 = strategy6_scan.tick()
+            if not _s6.get("skipped"):
+                print(f"[s6] swept {_s6.get('scanned')} · fired {_s6.get('fired')}"
+                      f" · holding {_s6.get('held')} · errors {_s6.get('errors')}")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[s6] sweep error: {exc}")
         # 🧹 S5's EXIT. The rule is "hold 24h then leave", so this tick IS
         # the exit — a position whose guardian does not run has only its
         # -20% catastrophe stop under it.

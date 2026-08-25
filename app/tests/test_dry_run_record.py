@@ -38,7 +38,7 @@ def _sweep_calls():
 # it here does not fail — but the completeness test below fails if a module
 # named *_outcomes exists and is not listed.
 BOOKS = ["flip_outcomes", "zone_outcomes", "vegas_outcomes", "thrust_outcomes",
-         "strategy5_outcomes"]
+         "strategy5_outcomes", "strategy6_outcomes"]
 
 
 @pytest.mark.parametrize("book", BOOKS)
@@ -155,6 +155,8 @@ LIVE_SWITCHES = {
     # OUT OF SAMPLE: +0.203%/trade on 475 trades over coins it was never
     # fitted on. 6 x 50 USDT at 3x.
     "S5_LIVE": "true",
+    # New 2026-08-25, paper until the code proves itself on the venue.
+    "S6_LIVE": "false",
 }
 
 
