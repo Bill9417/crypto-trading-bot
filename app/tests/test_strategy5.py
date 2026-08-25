@@ -451,3 +451,133 @@ def test_a_position_that_vanished_releases_its_slot(monkeypatch):
     _arm_guard(monkeypatch, st, position=None)
     assert EX.guardian_tick(now_ts=1000.0) == 1
     assert not st
+
+
+# ── the two-stage exit ──────────────────────────────────────────────────────
+def test_the_exit_rests_before_it_takes(monkeypatch):
+    """A taker exit costs 0.155% of notional and a maker one 0.04%. On a
+    +0.269% edge that difference is a fifth of the whole strategy."""
+    st = _pos(1000.0)
+    placed, market = [], []
+    _arm_guard(monkeypatch, st, position={"qty": 1.0})
+    monkeypatch.setattr(EX, "_price", lambda s: 105.0)
+    monkeypatch.setattr(EX.X, "close_limit",
+                        lambda sym, qty, px, side=None: placed.append(px) or
+                        {"ok": True, "order_id": "EX1"})
+    monkeypatch.setattr(EX.X, "close_flip",
+                        lambda *a, **k: market.append(1) or {"ok": True})
+    EX.guardian_tick(now_ts=2000.0)
+    assert placed == [105.0], "the exit must rest before it takes"
+    assert not market, "it must not also close at market"
+    assert st["AAA/USDT:USDT"]["exit_order_id"] == "EX1"
+
+
+def test_a_filled_exit_order_closes_the_row(monkeypatch):
+    st = _pos(1000.0)
+    st["AAA/USDT:USDT"]["exit_order_id"] = "EX1"
+    st["AAA/USDT:USDT"]["exit_deadline"] = 9e18
+    _arm_guard(monkeypatch, st, position={"qty": 1.0})
+    monkeypatch.setattr(EX.X, "order_status", lambda *a, **k: {"state": "filled"})
+    assert EX.guardian_tick(now_ts=2000.0) == 1
+    assert not st
+
+
+def test_an_unfilled_exit_takes_the_market_after_the_wait(monkeypatch):
+    """Bounded on purpose: the alternative to selling is staying long, and
+    this rule's edge lives in the 24h, not after it."""
+    st = _pos(1000.0)
+    st["AAA/USDT:USDT"]["exit_order_id"] = "EX1"
+    st["AAA/USDT:USDT"]["exit_deadline"] = 1500.0     # already past
+    cancelled, market = [], []
+    _arm_guard(monkeypatch, st, position={"qty": 1.0})
+    monkeypatch.setattr(EX.X, "order_status", lambda *a, **k: {"state": "open"})
+    monkeypatch.setattr(EX.X, "cancel",
+                        lambda s, o: cancelled.append(o) or "")
+    monkeypatch.setattr(EX.X, "close_flip",
+                        lambda *a, **k: market.append(1) or {"ok": True})
+    assert EX.guardian_tick(now_ts=2000.0) == 1
+    assert cancelled == ["EX1"] and market == [1]
+
+
+def test_a_resting_exit_is_left_alone_before_its_deadline(monkeypatch):
+    st = _pos(1000.0)
+    st["AAA/USDT:USDT"]["exit_order_id"] = "EX1"
+    st["AAA/USDT:USDT"]["exit_deadline"] = 9e18
+    market = []
+    _arm_guard(monkeypatch, st, position={"qty": 1.0})
+    monkeypatch.setattr(EX.X, "order_status", lambda *a, **k: {"state": "open"})
+    monkeypatch.setattr(EX.X, "close_flip",
+                        lambda *a, **k: market.append(1) or {"ok": True})
+    EX.guardian_tick(now_ts=2000.0)
+    assert not market and "AAA/USDT:USDT" in st
+
+
+def test_an_exit_order_that_cannot_be_cancelled_is_not_doubled(monkeypatch):
+    """An uncancelled order may still fill. Closing at market on top of it
+    would sell the same position twice — the second one opens a SHORT."""
+    st = _pos(1000.0)
+    st["AAA/USDT:USDT"]["exit_order_id"] = "EX1"
+    st["AAA/USDT:USDT"]["exit_deadline"] = 1500.0
+    market = []
+    _arm_guard(monkeypatch, st, position={"qty": 1.0})
+    monkeypatch.setattr(EX.X, "order_status", lambda *a, **k: {"state": "open"})
+    monkeypatch.setattr(EX.X, "cancel", lambda s, o: "10001 rejected")
+    monkeypatch.setattr(EX.X, "close_flip",
+                        lambda *a, **k: market.append(1) or {"ok": True})
+    EX.guardian_tick(now_ts=2000.0)
+    assert not market, "must not market-close over an order that may still fill"
+    assert "AAA/USDT:USDT" in st
+
+
+def test_an_unknown_exit_order_is_never_guessed_at(monkeypatch):
+    st = _pos(1000.0)
+    st["AAA/USDT:USDT"]["exit_order_id"] = "EX1"
+    st["AAA/USDT:USDT"]["exit_deadline"] = 1500.0
+    market = []
+    _arm_guard(monkeypatch, st, position={"qty": 1.0})
+    monkeypatch.setattr(EX.X, "order_status", lambda *a, **k: {"state": "unknown"})
+    monkeypatch.setattr(EX.X, "close_flip",
+                        lambda *a, **k: market.append(1) or {"ok": True})
+    EX.guardian_tick(now_ts=2000.0)
+    assert not market and "AAA/USDT:USDT" in st
+
+
+def test_the_closing_order_is_reduce_only_and_post_only(monkeypatch):
+    """reduceOnly is what stops a stale exit opening a SHORT if the position
+    was already stopped out while the order rested."""
+    import strategy3_exec as X
+    sent = {}
+
+    class Ex:
+        markets = {"AAA/USDT:USDT": {}}
+        def price_to_precision(self, s, p): return f"{float(p):.8g}"
+        def create_order(self, sym, typ, side, qty, price=None, params=None):
+            sent.update(type=typ, side=side, qty=qty, params=params or {})
+            return {"id": "EX1"}
+    monkeypatch.setattr(X, "is_live", lambda: True)
+    monkeypatch.setattr(X, "client", lambda: Ex())
+    monkeypatch.setattr(X, "get_position",
+                        lambda s, side=None: {"qty": 1.0, "side": "long"})
+    r = X.close_limit("AAA/USDT:USDT", 1.0, 105.0, side="long")
+    assert r["ok"] and sent["type"] == "limit" and sent["side"] == "sell"
+    assert sent["params"].get("reduceOnly") is True
+    assert sent["params"].get("timeInForce") == "PostOnly"
+
+
+def test_closing_more_than_is_there_is_impossible(monkeypatch):
+    """The stop may already have taken part of it."""
+    import strategy3_exec as X
+    sent = {}
+
+    class Ex:
+        markets = {"AAA/USDT:USDT": {}}
+        def price_to_precision(self, s, p): return f"{float(p):.8g}"
+        def create_order(self, sym, typ, side, qty, price=None, params=None):
+            sent["qty"] = qty
+            return {"id": "EX1"}
+    monkeypatch.setattr(X, "is_live", lambda: True)
+    monkeypatch.setattr(X, "client", lambda: Ex())
+    monkeypatch.setattr(X, "get_position",
+                        lambda s, side=None: {"qty": 0.4, "side": "long"})
+    X.close_limit("AAA/USDT:USDT", 1.0, 105.0, side="long")
+    assert sent["qty"] == 0.4

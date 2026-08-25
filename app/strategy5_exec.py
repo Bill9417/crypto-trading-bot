@@ -52,6 +52,12 @@ MAX_OPEN = int(os.getenv("S5_MAX_OPEN", "4"))
 # Distance, as a fraction of entry. See the module docstring: this is a
 # survival device, not part of the measured rule.
 CATASTROPHE_STOP = float(os.getenv("S5_CATASTROPHE_STOP_PCT", "20")) / 100
+# The exit is a RESTING offer first, market only if it does not fill.
+# Measured over 758 trades: a taker exit costs 0.155% of notional, a maker one
+# about 0.04%, and that difference is +0.115% on a +0.269% edge — a fifth of
+# the whole thing. The wait is bounded because the alternative to selling is
+# staying long, and this rule's edge is in the 24h, not after it.
+EXIT_WAIT_MIN = float(os.getenv("S5_EXIT_WAIT_MIN", "30"))
 MARGIN_BUFFER = 1.3
 MAX_PRICE_DIVERGENCE = float(os.getenv("S5_MAX_DIVERGENCE_PCT", "5")) / 100
 
@@ -223,6 +229,43 @@ def guardian_tick(now_ts: float = None) -> int:
                 continue
             if now_ts < float(row.get("due_ts") or 0):
                 continue
+
+            # ── the exit, in two stages ──────────────────────────────────
+            # Stage 1: rest the offer and let a buyer come to us (maker).
+            # Stage 2: if nobody does inside EXIT_WAIT_MIN, take the market.
+            # Never open-ended: the alternative to selling is staying long,
+            # and this rule's edge lives in the 24h, not after it.
+            oid = row.get("exit_order_id")
+            if oid:
+                st = X.order_status(sym, oid)["state"]
+                if st == "unknown":
+                    continue                     # never guess about an order
+                if st == "filled":
+                    state.pop(sym, None)
+                    changed += 1
+                    held = (now_ts - float(row.get("opened_ts") or now_ts)) / 3600.0
+                    _tg(f"⏹ {base} 滿 {held:.1f} 小時，掛單成交平倉（省手續費）")
+                    continue
+                if now_ts < float(row.get("exit_deadline") or 0):
+                    continue                     # still resting, still in time
+                err = X.cancel(sym, oid)
+                if err:
+                    # An order we could not cancel may still fill. Closing at
+                    # market on top of it would sell a position twice.
+                    print(f"[s5-exec] cancel exit {sym} failed: {err}")
+                    continue
+                row["exit_order_id"] = None
+            elif EXIT_WAIT_MIN > 0:
+                px = _price(sym)
+                r = X.close_limit(sym, row.get("qty"), px, side="long") if px else {}
+                if r.get("ok") and r.get("order_id"):
+                    row["exit_order_id"] = r["order_id"]
+                    row["exit_deadline"] = now_ts + EXIT_WAIT_MIN * 60
+                    _save(state)
+                    continue
+                # post-only rejected or no price: fall straight through to
+                # the market close below rather than leaving it open.
+
             res = X.close_flip(sym, qty=row.get("qty"), side="long")
             if not res.get("ok"):
                 # Leave the row: a close that failed must be retried, and

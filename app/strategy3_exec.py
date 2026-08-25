@@ -616,6 +616,46 @@ def open_limit(symbol: str, direction: str, price: float, sl_price: float,
     return res
 
 
+def close_limit(symbol: str, qty: float, price: float,
+                side: str = None) -> dict:
+    """Rest a REDUCE-ONLY offer to close a position, as maker.
+
+    reduceOnly is what makes this safe: it can only ever shrink a position,
+    never open one the other way. If the position is already gone — stopped
+    out while this order rested — the exchange rejects it rather than opening
+    a short.
+
+    PostOnly for the same reason it is on the entry: a "limit" that crosses
+    the book fills as a TAKER and the fee saving, which is the entire point,
+    silently does not happen.
+    """
+    res = {"ok": False, "dry": not is_live(), "order_id": None, "error": None}
+    if not is_live():
+        print(f"[s3-exec][DRY-RUN] LIMIT CLOSE {symbol} qty={qty} @ {price}")
+        return {**res, "ok": True, "order_id": "dry"}
+    if not qty or not price:
+        return {**res, "error": "no qty/price"}
+    ex = client()
+    pos = get_position(symbol, side=side)
+    if not pos:
+        return {**res, "ok": True, "error": "already flat"}
+    q = min(float(qty), pos["qty"])
+    close_side = "sell" if (side or pos.get("side")) == "long" else "buy"
+    try:
+        order = bybit_mode.send_with_mode(symbol, side or pos.get("side"),
+            lambda pidx: ex.create_order(
+                symbol, "limit", close_side, q,
+                float(ex.price_to_precision(symbol, price)),
+                params={"positionIdx": pidx, "reduceOnly": True,
+                        "timeInForce": "PostOnly"}))
+    except Exception as exc:  # noqa: BLE001
+        m = str(exc)
+        if "30076" in m or "post only" in m.lower() or "immediately" in m.lower():
+            return {**res, "error": "post-only rejected"}
+        return {**res, "error": m[:300]}
+    return {**res, "ok": True, "order_id": (order or {}).get("id")}
+
+
 def order_status(symbol: str, order_id: str) -> dict:
     """{state} where state is 'open' | 'filled' | 'gone'.
 
