@@ -657,29 +657,46 @@ def close_limit(symbol: str, qty: float, price: float,
 
 
 def order_status(symbol: str, order_id: str) -> dict:
-    """{state} where state is 'open' | 'filled' | 'gone'.
+    """{state} where state is 'open' | 'filled' | 'gone' | 'unknown'.
 
-    'gone' covers cancelled, rejected AND not-found. They are one case for the
-    caller: there is no resting order any more and there is no position from
-    it, so the slot is free.
+    DOES NOT USE fetch_order. ccxt's Bybit fetchOrder raises ArgumentsRequired
+    for anything outside the last 500 orders and, in practice here, for
+    everything — so this returned 'unknown' for every order ever placed. The
+    guardian keeps unknown rows on purpose (never guess about live money), so
+    every resting bid held its slot forever: fills were never promoted to
+    positions, dead orders were never cleared, and the account took ONE trade
+    while the book showed four. Found 2026-08-25.
+
+    So the question is answered with endpoints that work:
+        still in fetch_open_orders  -> open
+        not resting, position there -> filled
+        not resting, no position    -> gone
+
+    'gone' covers cancelled, rejected and expired. They are one case for the
+    caller: no order, no position, so the slot is free.
     """
     out = {"state": "gone", "filled_qty": 0.0, "avg": None}
     if not is_live():
         return {**out, "state": "open"}
     try:
-        o = client().fetch_order(order_id, symbol)
+        resting = client().fetch_open_orders(symbol)
     except Exception as exc:  # noqa: BLE001
-        # An unreadable order is NOT a cancelled one. Saying 'gone' here would
-        # free the slot while the order still rests on the exchange, and the
-        # next signal would double the position.
-        print(f"[s3-exec] order_status {symbol} {order_id}: {exc}")
+        # An unreadable book is NOT an absent order. Saying 'gone' here frees
+        # a slot while the order still rests, and the next signal doubles up.
+        print(f"[s3-exec] open_orders {symbol}: {exc}")
         return {**out, "state": "unknown"}
-    st = (o.get("status") or "").lower()
-    filled = float(o.get("filled") or 0)
-    if st == "closed" or (filled > 0 and st not in ("open", "")):
-        return {"state": "filled", "filled_qty": filled, "avg": o.get("average")}
-    if st == "open":
-        return {"state": "open", "filled_qty": filled, "avg": o.get("average")}
+    for o in resting or []:
+        if str(o.get("id")) == str(order_id):
+            return {"state": "open", "filled_qty": float(o.get("filled") or 0),
+                    "avg": o.get("average")}
+    try:
+        pos = get_position(symbol)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[s3-exec] position check {symbol}: {exc}")
+        return {**out, "state": "unknown"}
+    if pos:
+        return {"state": "filled", "filled_qty": float(pos.get("qty") or 0),
+                "avg": pos.get("entry")}
     return out
 
 

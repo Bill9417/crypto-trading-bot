@@ -111,6 +111,11 @@ class _Client:
 
 def _arm(monkeypatch, client=None, position=None, opened=None):
     monkeypatch.setattr(config, "ZONE_BYBIT_LIVE", True)
+    # Pin 反向做單 OFF: INVERT is read from the LIVE .env at import, so turning
+    # it on for the account silently rewrote what every test below asserts —
+    # the same trap STRATEGY3_SYMBOLS sprang earlier the same day. Tests that
+    # want it flip it themselves.
+    monkeypatch.setattr(Z, "INVERT", False)
     monkeypatch.setattr(Z.X, "keys_present", lambda: True)
     monkeypatch.setattr(Z.X, "is_live", lambda: True)
     monkeypatch.setattr(Z.X, "client", lambda: client or _Client())
@@ -801,3 +806,105 @@ def test_the_shipped_target_is_the_one_that_was_chosen():
     live rule a different one from the measured rule."""
     import zones
     assert zones.TP_R == 3.0
+
+
+# ── order_status must use endpoints that actually work ──────────────────────
+def test_order_status_never_calls_fetch_order(monkeypatch):
+    """THE ONE-TRADE BUG. ccxt's Bybit fetchOrder raises ArgumentsRequired for
+    anything outside the last 500 orders — in practice, for everything here. So
+    order_status returned 'unknown' for every order ever placed, the guardian
+    kept unknown rows (correctly — it must not guess about live money), and
+    every resting bid held its slot forever. The account took ONE trade while
+    the book showed four. 2026-08-25.
+    """
+    import strategy3_exec as X
+
+    class Ex:
+        def fetch_order(self, *a, **k):
+            raise AssertionError("fetch_order is broken on Bybit; do not use it")
+        def fetch_open_orders(self, sym):
+            return [{"id": "A1", "filled": 0}]
+    monkeypatch.setattr(X, "is_live", lambda: True)
+    monkeypatch.setattr(X, "client", lambda: Ex())
+    monkeypatch.setattr(X, "get_position", lambda s, side=None: None)
+    assert X.order_status("AAA/USDT:USDT", "A1")["state"] == "open"
+
+
+def test_a_vanished_order_with_a_position_reads_as_filled(monkeypatch):
+    import strategy3_exec as X
+
+    class Ex:
+        def fetch_open_orders(self, sym): return []
+    monkeypatch.setattr(X, "is_live", lambda: True)
+    monkeypatch.setattr(X, "client", lambda: Ex())
+    monkeypatch.setattr(X, "get_position",
+                        lambda s, side=None: {"qty": 5.0, "entry": 1.0})
+    assert X.order_status("AAA/USDT:USDT", "A1")["state"] == "filled"
+
+
+def test_a_vanished_order_with_no_position_frees_the_slot(monkeypatch):
+    """Cancelled, rejected or expired — one case for the caller: no order, no
+    position, slot free. Two of these held slots for hours."""
+    import strategy3_exec as X
+
+    class Ex:
+        def fetch_open_orders(self, sym): return []
+    monkeypatch.setattr(X, "is_live", lambda: True)
+    monkeypatch.setattr(X, "client", lambda: Ex())
+    monkeypatch.setattr(X, "get_position", lambda s, side=None: None)
+    assert X.order_status("AAA/USDT:USDT", "A1")["state"] == "gone"
+
+
+def test_an_unreadable_order_book_is_still_unknown(monkeypatch):
+    """Saying 'gone' on a failed fetch frees a slot while the order rests, and
+    the next signal doubles the position."""
+    import strategy3_exec as X
+
+    class Ex:
+        def fetch_open_orders(self, sym): raise RuntimeError("timeout")
+    monkeypatch.setattr(X, "is_live", lambda: True)
+    monkeypatch.setattr(X, "client", lambda: Ex())
+    assert X.order_status("AAA/USDT:USDT", "A1")["state"] == "unknown"
+
+
+# ── 反向做單 ────────────────────────────────────────────────────────────────
+def test_invert_flips_the_side_and_mirrors_the_bracket(monkeypatch):
+    """Risk per trade must be IDENTICAL — only the direction changes.
+
+    Reusing the long's stop as the short's would trade a different size of bet,
+    and the whole point of running this is to compare it against the normal
+    version on the same signals.
+    """
+    calls = _arm(monkeypatch)
+    monkeypatch.setattr(Z, "INVERT", True)
+    monkeypatch.setattr(Z, "_load", lambda: {})
+    monkeypatch.setattr(Z, "_save", lambda s: None)
+    sig = _sig()
+    pl = sig["plan"]
+    assert Z.consider(sig)["ok"] is True
+    got = calls[0]
+    assert got["side"] == "short", "a long signal must be sold"
+    entry = float(pl["entry"])
+    # the stop is as far above entry as the original was below it
+    assert got["sl"] == pytest.approx(entry + (entry - float(pl["sl"])))
+    assert abs(got["sl"] - entry) == pytest.approx(abs(float(pl["sl"]) - entry))
+
+
+def test_invert_is_off_unless_asked_for(monkeypatch):
+    calls = _arm(monkeypatch)
+    monkeypatch.setattr(Z, "INVERT", False)
+    monkeypatch.setattr(Z, "_load", lambda: {})
+    monkeypatch.setattr(Z, "_save", lambda s: None)
+    Z.consider(_sig())
+    assert calls[0]["side"] == "long"
+
+
+def test_inverted_rows_still_carry_the_same_gates(monkeypatch):
+    """反向 changes the DIRECTION, not which setups qualify. The overhead and
+    coin-analysis gates still decide whether a signal is taken at all."""
+    _arm(monkeypatch)
+    monkeypatch.setattr(Z, "INVERT", True)
+    blocked = _sig()
+    blocked["blue_sky"] = False
+    blocked["room_pct"] = 0.01
+    assert Z.consider(blocked)["reason"] == "rule"

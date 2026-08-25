@@ -52,6 +52,24 @@ MARGIN_BUFFER = 1.3
 # used (32 bars of 15m); 91% of the fills that ever happened happened inside
 # it, and an order older than that is bidding at a level the market has left.
 REST_HOURS = float(os.getenv("ZONE_BYBIT_REST_HOURS", "8"))
+# 🔄 反向做單 — take the signal and trade the OTHER way. Owner's call
+# 2026-08-25, asked three times, so it ships armed.
+#
+# WHAT THE EVIDENCE SAYS, so the forward record has something to disagree with:
+# inverting flips GROSS and never COST, so it pays only where gross is worse
+# than -cost. Measured on 33,046 trades over 180 days, the most negative gross
+# in ANY slice was -0.044R against a 0.310R cost — best possible inverted net
+# -0.266R. On the live Bybit rows specifically, gross is -0.062R over 64
+# trades, which inverts to about -0.25R.
+#
+# The live book briefly looked like it supported this (-0.312R gross) but that
+# was 8.2 hours dominated by BINANCE-data rows that never trade; the Bybit
+# rows inside it read -0.062R.
+#
+# It is armed anyway because it is the owner's money and the forward record is
+# the only thing that will settle it. The stop and target swap with the side,
+# so risk per trade is unchanged.
+INVERT = os.getenv("ZONE_BYBIT_INVERT", "false").strip().lower() in ("1", "true", "yes")
 MAX_PRICE_DIVERGENCE = float(
     os.getenv("ZONE_BYBIT_MAX_DIVERGENCE_PCT", "5")) / 100.0
 
@@ -163,6 +181,14 @@ def consider(sig: dict) -> dict:
         entry, sl, tp = pl.get("entry"), pl.get("sl"), pl.get("tp")
         if not entry or not sl or not tp:
             return {**out, "reason": "no plan"}
+        if INVERT:
+            # Mirror the bracket about the entry so the RISK is identical and
+            # only the direction changes. Reusing the long's stop as the
+            # short's would trade a different size of bet, and the comparison
+            # this exists to make would be meaningless.
+            side = "short" if side == "long" else "long"
+            entry = float(entry)
+            sl, tp = entry + (entry - float(sl)), entry + (entry - float(tp))
 
         try:
             import daily_risk
@@ -240,7 +266,8 @@ def consider(sig: dict) -> dict:
                       "ts": time.time(), "bar_ts": sig.get("ts"),
                       "expires_ts": time.time() + REST_HOURS * 3600}
         _save(state)
-        _tg(f"⏳ 掛單 {sig.get('base')} {'做多' if side == 'long' else '做空'} "
+        _tg(f"{'🔄 反向 · ' if INVERT else ''}⏳ 掛單 {sig.get('base')} "
+            f"{'做多' if side == 'long' else '做空'} "
             f"{config.ZONE_BYBIT_ORDER_USDT:g} USDT @ {float(entry):.6g} · "
             f"停損 {float(sl):.6g} · 停利 {float(tp):.6g}\n"
             f"等回踩成交，{REST_HOURS:g} 小時內沒成交或跌破區域就撤單")
