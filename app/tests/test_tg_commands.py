@@ -77,7 +77,12 @@ def test_fmt_winrate_labels_the_bybit_panel_as_the_whole_account():
     assert "S1+S3+手動" in msg
 
 
-def test_fmt_winrate_split_is_owner_only():
+def test_fmt_winrate_split_is_owner_only(monkeypatch):
+    # XAUT is only an S3 coin while it is in the live STRATEGY3_SYMBOLS, which
+    # infer() reads. Pinned so switching S3 off does not silently turn this
+    # into a test about manual trades.
+    import config
+    monkeypatch.setattr(config, "STRATEGY3_SYMBOLS", ["XAUT"])
     trades = [{"symbol": "XAUTUSDT", "pnl": 3.0, "time": 1_784_900_000_000,
                "notional": 1200.0, "lev": 50.0}]
     public = TG.fmt_winrate(_summary(), _summary(trades=trades))

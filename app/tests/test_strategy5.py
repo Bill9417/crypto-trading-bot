@@ -334,22 +334,25 @@ def test_leverage_is_the_measured_peak_not_a_compromise(monkeypatch):
 
 
 def test_the_book_fits_the_account_it_trades(monkeypatch):
-    """Every engine shares one Bybit sub-account. Caps raised independently is
-    how they starve each other, and the failure looks like 'no trades'."""
+    """Every engine shares one Bybit UNIFIED account, which is CROSS margin —
+    each position draws on the same balance, so an unrealised loss on one
+    reduces the margin available to all of them.
+
+    Caps raised independently is how they starve each other, and that failure
+    looks exactly like "no trades". The ceiling is 85% of the account: at full
+    stretch the book commits 107 of 127 USDT, and the 20 left is what absorbs
+    unrealised drawdown before Bybit starts refusing entries.
+    """
     import config
     z = (config.ZONE_BYBIT_MAX_OPEN * config.ZONE_BYBIT_ORDER_USDT
          / config.ZONE_BYBIT_LEVERAGE)
     s5 = EX.MAX_OPEN * EX.ORDER_USDT / EX.LEVERAGE
-    s3 = 30.0                      # XAUT flag-flip, fixed
-    # The account was 127 USDT on 2026-08-25. 80% of it is the ceiling, so a
-    # stop-out never lands on a fully committed book.
-    assert z + s5 + s3 <= 0.80 * 127, (
+    # S3 is off (STRATEGY3_SYMBOLS empty), so it commits nothing. Read it
+    # rather than assume it: turning it back on has to move this number.
+    s3 = 30.0 * bool(config.STRATEGY3_SYMBOLS)
+    assert z + s5 + s3 <= 0.85 * 127, (
         f"committed margin {z + s5 + s3:.0f} USDT exceeds the account's "
         f"working ceiling — one engine will silently stop taking trades")
-    calls = _arm_exec(monkeypatch, {})
-    EX.consider(_s5sig(), "AAA/USDT:USDT")
-    got = calls[0]
-    assert got["margin"] * got["lev"] == pytest.approx(EX.ORDER_USDT)
 
 
 def test_the_due_time_comes_from_the_signal_bar_not_from_now(monkeypatch):

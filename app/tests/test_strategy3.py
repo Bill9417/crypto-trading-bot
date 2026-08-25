@@ -138,10 +138,13 @@ def test_symbols_from_config(monkeypatch):
     monkeypatch.setattr(S3.config, "STRATEGY3_SYMBOLS", ["BTC", "SOL", "HYPE", "XAUT"])
     assert S3.symbols() == ["BTC/USDT:USDT", "SOL/USDT:USDT",
                             "HYPE/USDT:USDT", "XAUT/USDT:USDT"]
-    # and whatever is really configured right now must map to the same format
+    # and whatever is really configured right now must map to the same format.
+    # An EMPTY list is a valid live state — S3 was switched off on 2026-08-25
+    # so its margin could go to the two engines that measured better — and
+    # "no symbols" must read as off rather than as a broken config.
     monkeypatch.undo()
     syms = S3.symbols()
-    assert syms and all(s.endswith("/USDT:USDT") for s in syms)
+    assert all(s.endswith("/USDT:USDT") for s in syms)
     assert [s.split("/")[0] for s in syms] == S3.config.STRATEGY3_SYMBOLS
 
 

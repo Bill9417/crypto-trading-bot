@@ -95,6 +95,10 @@ def test_attribute_falls_back_to_inference_and_says_so(monkeypatch):
     # this the test breaks the moment the operator resizes S1 (it did —
     # 100 → 50 on 2026-07-29, which aborted a launch).
     monkeypatch.setattr(config, "S1_BYBIT_ORDER_USDT", 100.0)
+    # Same trap, same file, different field: infer() reads the live
+    # STRATEGY3_SYMBOLS to recognise an S3 coin, so switching S3 off
+    # reclassified XAUT as manual and aborted a launch on 2026-08-25.
+    monkeypatch.setattr(config, "STRATEGY3_SYMBOLS", ["XAUT"])
     out = L.attribute([_tr("XAUTUSDT", 1.0, T, notional=1200, lev=50),
                        _tr("AERGOUSDT", 0.7, T, notional=100.3, lev=10),
                        _tr("SKHYNIXUSDT", 8.2, T, notional=260.7, lev=25)])
