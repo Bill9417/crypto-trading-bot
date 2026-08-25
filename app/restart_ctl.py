@@ -308,6 +308,45 @@ def running_keys(ps=None) -> list:
             if any(re.search(pattern, p["cmd"]) for p in ps)]
 
 
+def armed_lines() -> list:
+    """Which strategies can actually SPEND MONEY, read from live config.
+
+    The process list answers a different question. "S1 bot" is the name of a
+    python file; it stays in that list while S1 is disarmed, and S5 never
+    appears in it at all because it runs inside the S2 scanner. So a restart
+    message built only from process names said "S1 bot、S3 flip" on a day when
+    neither could place an order and the two rules that could were unnamed.
+    """
+    out = []
+    try:
+        import config
+        master = bool(config.LIVE_TRADING)
+    except Exception:  # noqa: BLE001 — never break the restart report
+        return out
+    try:
+        import strategy5_exec as S5X
+        if S5X.LIVE and master:
+            out.append(f"S5 順勢回檔 {S5X.MAX_OPEN}×{S5X.ORDER_USDT:g}U/{S5X.LEVERAGE}x")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import config as _c
+        if _c.ZONE_BYBIT_LIVE and master:
+            out.append(f"供需區 {_c.ZONE_BYBIT_MAX_OPEN}×"
+                       f"{_c.ZONE_BYBIT_ORDER_USDT:g}U/{_c.ZONE_BYBIT_LEVERAGE}x")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import config as _c
+        if _c.STRATEGY3_SYMBOLS and master:
+            out.append("S3 旗標翻轉 " + ",".join(_c.STRATEGY3_SYMBOLS))
+        if _c.BINANCE_LIVE and master:
+            out.append("S1 Binance")
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
 def finish_text(rc: int, up: list, tail: str = "") -> str:
     """Outcome message. rc != 0 means run_all.sh aborted — and because
     preflight runs before anything is killed, that abort left the OLD stack
@@ -315,7 +354,10 @@ def finish_text(rc: int, up: list, tail: str = "") -> str:
     outage."""
     if rc == 0:
         names = "、".join(LABELS.get(k, k) for k in up) or "（沒有偵測到）"
-        return f"✅ 重啟完成\n正在跑: {names}"
+        armed = armed_lines()
+        money = ("\n💰 實盤: " + "、".join(armed)) if armed else \
+                "\n💤 實盤: 沒有任何策略在下單（全部紙上）"
+        return f"✅ 重啟完成\n程式: {names}{money}"
     import telegram_utils
     body = telegram_utils.redact(tail).strip() if tail else ""
     head = ("❌ 重啟中止 — lint / 測試沒過。\n"

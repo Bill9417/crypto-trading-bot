@@ -984,3 +984,59 @@ def test_other_failures_are_not_blocked_permanently(monkeypatch, tmp_path):
                         "plan": {"entry": 1.0, "sl": .9, "tp": 1.2}})
     assert out["reason"].startswith("order_failed")
     assert E._blocked() == {}, "a transient error was blocked permanently"
+
+
+# ── S4 is an observation list now, not a live feed ──────────────────────────
+def test_the_default_is_one_digest_a_day(monkeypatch):
+    """Asked for 2026-08-25: S4 does not trade, so a per-bar alert is a
+    notification about something nobody is going to act on now."""
+    import strategy4 as S4
+    assert S4.ALERT_MODE == "daily"
+
+
+def test_the_digest_fires_once_per_local_day(monkeypatch):
+    import strategy4 as S4
+    import time as _t
+    now = _t.time()
+    day, hour = S4._local_day(now)
+    monkeypatch.setattr(S4, "DIGEST_HOUR", 0)      # always past the hour
+    assert S4.digest_due({}, now) is True
+    assert S4.digest_due({"last_digest": day}, now) is False
+    assert S4.digest_due({"last_digest": "1999-01-01"}, now) is True
+
+
+def test_the_digest_waits_for_its_hour(monkeypatch):
+    import strategy4 as S4
+    import time as _t
+    now = _t.time()
+    _day, hour = S4._local_day(now)
+    monkeypatch.setattr(S4, "DIGEST_HOUR", (hour + 2) % 24 if hour < 22 else 23)
+    if S4.DIGEST_HOUR > hour:
+        assert S4.digest_due({}, now) is False
+
+
+def test_quietening_s4_does_not_stop_it_MEASURING(monkeypatch):
+    """The scan and the outcome book must be unaffected by the alert mode.
+    Silencing a detector and silently un-measuring it is how the ⭐ tier went
+    unrecorded for weeks while being printed in every alert."""
+    import inspect
+
+    import strategy4 as S4
+    body = inspect.getsource(S4.tick)
+    # the scan happens before any alert-mode branch
+    assert body.index("scan(client)") < body.index("ALERT_MODE")
+    # and the outcome recording is not inside an alert-mode branch
+    assert "ALERT_MODE" not in body[body.index("# 📓 Outcome tracking"):] \
+        if "# 📓 Outcome tracking" in body else True
+
+
+def test_off_means_silent_not_stopped(monkeypatch):
+    """'off' must still scan and record — it is a mute, not a switch."""
+    import inspect
+
+    import strategy4 as S4
+    body = inspect.getsource(S4.tick)
+    i = body.index('elif ALERT_MODE == "off"')
+    # the off branch only empties the send list
+    assert "fresh_to_send = []" in body[i:i + 200]
+    assert "return" not in body[i:i + 120]

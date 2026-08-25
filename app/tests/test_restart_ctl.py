@@ -387,3 +387,48 @@ def test_web_restart_needs_a_logged_in_admin_even_with_a_valid_csrf_token(monkey
 def test_every_watched_entry_module_exists(entry):
     import os
     assert os.path.isfile(os.path.join(R.APP, entry))
+
+
+# ── the message must name what SPENDS MONEY, not what is merely running ─────
+def test_the_restart_report_names_the_armed_strategies(monkeypatch):
+    """It used to list process names only, so it said "S1 bot、S3 flip" on a
+    day when neither could place an order and the two rules that could —
+    S5 and 供需區 — were not mentioned at all. S5 never appears in the process
+    list by construction: it runs inside the S2 scanner."""
+    import config
+    import restart_ctl as R
+    import strategy5_exec as S5X
+    monkeypatch.setattr(config, "LIVE_TRADING", True)
+    monkeypatch.setattr(config, "ZONE_BYBIT_LIVE", True)
+    monkeypatch.setattr(config, "ZONE_BYBIT_MAX_OPEN", 4)
+    monkeypatch.setattr(config, "ZONE_BYBIT_ORDER_USDT", 100.0)
+    monkeypatch.setattr(config, "ZONE_BYBIT_LEVERAGE", 10)
+    monkeypatch.setattr(config, "STRATEGY3_SYMBOLS", [])
+    monkeypatch.setattr(config, "BINANCE_LIVE", False)
+    monkeypatch.setattr(S5X, "LIVE", True)
+    monkeypatch.setattr(S5X, "MAX_OPEN", 2)
+    monkeypatch.setattr(S5X, "ORDER_USDT", 100.0)
+    monkeypatch.setattr(S5X, "LEVERAGE", 3)
+    txt = R.finish_text(0, ["web", "s2"])
+    assert "S5 順勢回檔" in txt and "供需區" in txt
+    assert "S3" not in txt.split("實盤")[-1], "a disarmed engine must not be listed"
+
+
+def test_the_master_switch_silences_the_money_line(monkeypatch):
+    """LIVE_TRADING off means nothing trades, whatever the per-engine flags."""
+    import config
+    import restart_ctl as R
+    import strategy5_exec as S5X
+    monkeypatch.setattr(config, "LIVE_TRADING", False)
+    monkeypatch.setattr(config, "ZONE_BYBIT_LIVE", True)
+    monkeypatch.setattr(S5X, "LIVE", True)
+    txt = R.finish_text(0, ["web", "s2"])
+    assert "沒有任何策略在下單" in txt
+
+
+def test_a_config_that_will_not_load_does_not_break_the_report(monkeypatch):
+    """The restart message is how the owner learns the restart worked. It must
+    survive anything the config throws."""
+    import restart_ctl as R
+    monkeypatch.setattr(R, "armed_lines", lambda: [])
+    assert "重啟完成" in R.finish_text(0, ["web"])

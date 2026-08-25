@@ -1245,6 +1245,32 @@ def _bar_key(now_ts: float) -> int:
     return int(now_ts // step)
 
 
+# ── how loud S4 is ──────────────────────────────────────────────────────────
+# "daily"  one 觀察清單 digest a day, at S4_DIGEST_HOUR local (the default
+#          since 2026-08-25: S4 does not trade, so a per-bar alert is a
+#          notification about something nobody is going to act on now)
+# "each"   the old behaviour — a message whenever a new setup appears
+# "off"    silent; the scan and the forward record still run
+#
+# The SCAN and the OUTCOME BOOK are unaffected by all three. Quietening a
+# detector must never quietly stop measuring it — that is how the ⭐ tier went
+# unrecorded for weeks while being printed in every alert.
+ALERT_MODE = os.getenv("S4_ALERT_MODE", "daily").strip().lower()
+DIGEST_HOUR = int(os.getenv("S4_DIGEST_HOUR", "9"))     # local hour, 0-23
+
+
+def _local_day(now_ts: float) -> tuple:
+    from zoneinfo import ZoneInfo
+    d = datetime.fromtimestamp(now_ts, ZoneInfo("Asia/Taipei"))
+    return d.strftime("%Y-%m-%d"), d.hour
+
+
+def digest_due(state: dict, now_ts: float) -> bool:
+    """One digest per local calendar day, once past DIGEST_HOUR."""
+    day, hour = _local_day(now_ts)
+    return hour >= DIGEST_HOUR and state.get("last_digest") != day
+
+
 def tick(client=None) -> bool:
     """Called once per S2 sweep. Self-paced: a no-op until a new bar closes.
     Returns True when a scan actually ran."""
@@ -1263,9 +1289,29 @@ def tick(client=None) -> bool:
     _save(payload, SIGNALS_FILE)
 
     fresh = due_signals(result, state, now_ts)
-    if fresh:
+    # In "daily" mode the digest is the whole day's current list, not just the
+    # newly-appeared ones: the point is what to LOOK AT this morning, and a
+    # setup that appeared yesterday evening and still stands belongs on it.
+    if ALERT_MODE == "daily":
+        if digest_due(state, now_ts):
+            day, _h = _local_day(now_ts)
+            state["last_digest"] = day
+            live = result.get("signals") or []
+            if live:
+                import telegram_utils
+                text = build_digest(result)
+                if text:
+                    telegram_utils.send_message(
+                        f"👀 每日觀察 · 永續掃描（不下單，只是看盤）\n{text}",
+                        parse_mode="HTML", force=True, channel="trades")
+        fresh_to_send = []
+    elif ALERT_MODE == "off":
+        fresh_to_send = []
+    else:
+        fresh_to_send = fresh
+    if fresh_to_send:
         import telegram_utils
-        text = build_digest({**result, "signals": fresh})
+        text = build_digest({**result, "signals": fresh_to_send})
         if text:
             # channel="trades": the PRIVATE S1/S3/S4 feed (2026-08-08). It can
             # be pointed at a private GROUP via TELEGRAM_TRADES_CHAT_ID, so the
