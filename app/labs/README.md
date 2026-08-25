@@ -86,3 +86,29 @@ lose, and they lose the same amount, for the same reason: the rake.
 
 And inverting the one slice with real gross edge (上方無壓) gives the WORST
 result of all, -0.357R, because it throws the edge away and keeps the cost.
+
+## 反指標 on 幣種分析 (2026-08-25)
+
+`fade.py`. The owner's actual request: if the coin analysis reads bullish,
+SHORT it. Three of its eight factors are reconstructible from candles —
+momentum 1H, momentum 24H, RS vs BTC — so a vote of those is a backtestable
+proxy for the whole read. 24h hold, one entry per coin per day, costs charged.
+
+                              in-sample      out-of-sample
+    bullish -> FOLLOW (buy)     +0.051%          +0.024%
+    bullish -> FADE (short)     -0.671%          -0.644%   <- the request
+    bearish -> FOLLOW (short)   -0.368%          -0.274%
+    bearish -> FADE (buy)       -0.252%          -0.346%
+
+Fading is the WORST of the four, in both samples. Following the bullish read
+is the only non-negative cell anywhere in the table.
+
+WATCH THE WIN RATE. Fading wins 51-54% of the time and still loses most: it
+wins slightly more often and loses much bigger, which is the same shape as the
+48 high-win-rate MR configs that were 46/48 net negative.
+
+WHY THE FEATURE SCAN LOOKED CONTRARIAN AND THIS DOES NOT: scan.py measured
+forward returns in ATR units, so it reports that strong coins UNDERPERFORM
+weak ones. Underperforming is not falling. High-momentum coins are also
+high-volatility, so they can look worse per unit of ATR while still going up
+in percent — and a short only pays if price actually falls.
