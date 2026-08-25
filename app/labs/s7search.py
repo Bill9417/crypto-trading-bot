@@ -290,7 +290,6 @@ def main():
             xscored.append((m, name, tr))
 
     print("\n── vs random same-day/symbol, for S5 and the two best new rules ──")
-    focus = [("S5", scored[-1][2] if False else None)]
     # always include S5
     s5 = next(t for m, n, t, p in scored if n.startswith("S5  RSI<30"))
     print("  S5 vs null")
