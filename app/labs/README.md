@@ -112,3 +112,32 @@ forward returns in ATR units, so it reports that strong coins UNDERPERFORM
 weak ones. Underperforming is not falling. High-momentum coins are also
 high-volatility, so they can look worse per unit of ATR while still going up
 in percent — and a short only pays if price actually falls.
+
+## Funding / crowded-positioning fade (2026-08-25)
+
+`fetch_funding.py`, `funding_fade.py`, `carry.py`. The last version of 反指標
+with an actual mechanism: funding is what longs pay shorts, so shorting a
+high-funding coin EARNS the carry rather than paying it. 120 coins, 180 days,
+93,520 funding stamps, carry credited to the short.
+
+                                        in-sample   out-of-sample
+    highest funding -> SHORT (fade)       -0.515%      -0.093%
+    highest funding -> BUY   (follow)     -0.105%      -0.527%
+    lowest  funding -> BUY   (fade)       -0.099%      -0.225%
+    own funding 90th pct -> SHORT         -0.571%      -0.455%
+
+Everything negative, and the two samples FLIP on which direction is worst —
+in-sample the short loses most, out-of-sample the buy does. That is what noise
+looks like.
+
+AND THE ARITHMETIC KILLS IT INDEPENDENTLY OF DIRECTION:
+
+    top-decile carry over a 24h short   +0.023% to +0.031%
+    round-trip trading cost                      0.310%
+    -> you pay 10-14x the carry to collect it
+
+Bybit funding is 0.005% a stamp at the median and caps around 0.01% for most
+of these coins. To collect carry you would have to hold for weeks so the round
+trip is paid once — which is a delta-neutral basis trade (short perp + long
+spot), not a directional short, and at 127 USDT it earns single-digit USDT a
+year. Not viable at this size.
