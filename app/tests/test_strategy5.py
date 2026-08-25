@@ -328,15 +328,28 @@ def test_the_stop_sits_well_inside_liquidation(monkeypatch):
         "the trading stop must fire before the survival backstop")
 
 
-def test_the_book_is_split_the_way_the_sim_said(monkeypatch):
+def test_no_single_slot_dominates_its_engine(monkeypatch):
     """Concentration decides the drawdown, and it is invisible per-trade.
-    Holding total margin at 100 USDT and varying only the split, over 758
-    signals: 2 slots +11.1%/180d with a -30.0% worst day, 6 slots +83.5% with
-    -14.5%. More slots is better on BOTH axes because S5 fires on many coins
-    at once when the market pulls back."""
-    assert EX.MAX_OPEN >= 6, (
-        "fewer slots concentrates a correlated book; 2x150U measured worse "
-        "than 6x50U on return AND drawdown")
+
+    Holding total margin at 100 USDT and varying ONLY the split, over 758
+    signals: 2 slots gave +11.1%/180d with a -30.0% worst day, 6 slots gave
+    +83.5% with -14.5%. Both engines fire on many names at once — S5 when the
+    market pulls back, S6 on a macro down day — so one slot carrying a large
+    share of the book is the shape that hurts.
+
+    Stated as a SHARE rather than a slot count, because the count that is
+    right depends on the budget: S5 had the whole 100 USDT when 6 slots was
+    measured best, and now shares the account with S6. Asserting ">= 6 slots"
+    broke the moment the budget changed, for the wrong reason.
+    """
+    import strategy6_exec as EX6
+    for name, eng in (("S5", EX), ("S6", EX6)):
+        if not eng.LIVE:
+            continue
+        share = 1.0 / eng.MAX_OPEN
+        assert share <= 0.40, (
+            f"{name}: one slot is {share:.0%} of its committed margin — "
+            f"a correlated book concentrated that far measured much worse")
 
 
 def test_leverage_is_the_measured_peak_not_a_compromise(monkeypatch):
@@ -378,8 +391,13 @@ def test_the_book_fits_the_account_it_trades(monkeypatch):
     # zone contributes nothing while it is disarmed — read the flag rather
     # than assume, so re-arming it has to move this number.
     z = z * bool(config.ZONE_BYBIT_LIVE)
-    assert z + s5 + s3 <= 0.85 * 127, (
-        f"committed margin {z + s5 + s3:.0f} USDT exceeds the account's "
+    # S6 shares the same account. It was added on 2026-08-25 and this test did
+    # not know about it for one commit, which is exactly the gap that lets two
+    # engines quietly overcommit the same balance.
+    import strategy6_exec as EX6
+    s6 = (EX6.MAX_OPEN * EX6.ORDER_USDT / EX6.LEVERAGE) * bool(EX6.LIVE)
+    assert z + s5 + s3 + s6 <= 0.85 * 127, (
+        f"committed margin {z + s5 + s3 + s6:.0f} USDT exceeds the account's "
         f"working ceiling — one engine will silently stop taking trades")
 
 

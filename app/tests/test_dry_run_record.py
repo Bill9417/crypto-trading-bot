@@ -155,8 +155,10 @@ LIVE_SWITCHES = {
     # OUT OF SAMPLE: +0.203%/trade on 475 trades over coins it was never
     # fitted on. 6 x 50 USDT at 3x.
     "S5_LIVE": "true",
-    # New 2026-08-25, paper until the code proves itself on the venue.
-    "S6_LIVE": "false",
+    # Armed 2026-08-25. The best-evidenced rule here: +0.413%/trade on 4,728
+    # trades over the names Bybit lists, interval [+0.294,+0.524] — the only
+    # one in this project clear of zero. 3 x 40 USDT at 2x.
+    "S6_LIVE": "true",
 }
 
 

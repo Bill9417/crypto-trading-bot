@@ -73,7 +73,7 @@ def _armed() -> dict:
 # same day: inverting flips gross and never cost, so it pays only where a
 # slice loses more than TWICE its cost, and the worst slice of 33,046 trades
 # loses about 1.05x.
-ARMED_ON_PURPOSE = {"S5 順勢回檔 / Bybit"}
+ARMED_ON_PURPOSE = {"S5 順勢回檔 / Bybit", "S6 美股回檔 / Bybit"}
 
 
 def test_only_the_strategy_that_was_armed_on_purpose_is_armed():
