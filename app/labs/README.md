@@ -141,3 +141,31 @@ of these coins. To collect carry you would have to hold for weeks so the round
 trip is paid once — which is a delta-neutral basis trade (short perp + long
 spot), not a directional short, and at 127 USDT it earns single-digit USDT a
 year. Not viable at this size.
+
+## The inversion threshold (2026-08-25)
+
+`threshold.py`. The claim: "some strategy has the worst expectancy, so do the
+opposite and earn." True if cost were zero. With cost:
+
+    net         =  gross - cost
+    inverse net = -gross - cost
+    -------------------------------
+    sum         =        -2 x cost
+
+The two directions ALWAYS sum to minus twice the cost, so inverting pays only
+for a slice that loses MORE than 2x its own cost. Checked on 33,046 trades:
+
+    slice                  n      net    cost   must beat   inverted
+    EVERYTHING         33046   -0.400   0.383     -0.767     -0.367
+    stop 0.5-1%        22511   -0.474   0.459     -0.918     -0.444
+    stop 1-2%           8721   -0.261   0.243     -0.486     -0.225
+    stop 2-3%           1286   -0.150   0.132     -0.264     -0.114
+    stop >3%             528   -0.145   0.082     -0.164     -0.020
+    上方無壓               427   -0.286   0.333     -0.666     -0.380
+
+    slices where inverting turns a profit: 0
+
+Look down the net and cost columns: in EVERY slice the loss is almost exactly
+ONE cost. That is what gross ~ 0 looks like — the detector carries no
+directional information and the whole loss is the rake. A losing strategy is
+invertible only when it is WRONG; this one is merely TAXED.
