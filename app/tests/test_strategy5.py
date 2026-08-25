@@ -314,10 +314,38 @@ def test_the_stop_sits_inside_liquidation(monkeypatch):
         f"{EX.CATASTROPHE_STOP:.0%} at {EX.LEVERAGE}x reaches liquidation")
 
 
-def test_leverage_and_size_are_what_the_portfolio_sim_assumed(monkeypatch):
-    """3x with 4 slots. 10x simulated a -62.5% week on a rule whose interval
-    includes zero."""
-    assert EX.LEVERAGE == 3 and EX.MAX_OPEN == 4
+def test_leverage_is_the_measured_peak_not_a_compromise(monkeypatch):
+    """3x is where this rule earns MOST, which is the part that surprises.
+
+    A stop only protects if it sits inside liquidation, so raising leverage
+    forces the stop inward — and at 10x it lands at -6.6%, inside the
+    -1%..-8% band where stops were measured to make this rule worse. Measured
+    per trade on margin, each with a stop that actually fires:
+
+         3x   stop -23.0%   1.4% stopped   +0.61%   180d +53.4%
+         5x   stop -13.6%   3.2% stopped   +0.58%   180d +50.6%
+        10x   stop  -6.6%  12.9% stopped   +0.40%   180d +34.9%  worst week -96.8%
+
+    So 10x is not "more risk for more return" — it is more risk for LESS.
+    """
+    assert EX.LEVERAGE == 3, (
+        "3x measured the highest return AND the smallest drawdown; above it "
+        "the protective stop falls inside the range that breaks this rule")
+
+
+def test_the_book_fits_the_account_it_trades(monkeypatch):
+    """Every engine shares one Bybit sub-account. Caps raised independently is
+    how they starve each other, and the failure looks like 'no trades'."""
+    import config
+    z = (config.ZONE_BYBIT_MAX_OPEN * config.ZONE_BYBIT_ORDER_USDT
+         / config.ZONE_BYBIT_LEVERAGE)
+    s5 = EX.MAX_OPEN * EX.ORDER_USDT / EX.LEVERAGE
+    s3 = 30.0                      # XAUT flag-flip, fixed
+    # The account was 127 USDT on 2026-08-25. 80% of it is the ceiling, so a
+    # stop-out never lands on a fully committed book.
+    assert z + s5 + s3 <= 0.80 * 127, (
+        f"committed margin {z + s5 + s3:.0f} USDT exceeds the account's "
+        f"working ceiling — one engine will silently stop taking trades")
     calls = _arm_exec(monkeypatch, {})
     EX.consider(_s5sig(), "AAA/USDT:USDT")
     got = calls[0]
