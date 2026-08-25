@@ -314,6 +314,17 @@ def test_the_stop_sits_inside_liquidation(monkeypatch):
         f"{EX.CATASTROPHE_STOP:.0%} at {EX.LEVERAGE}x reaches liquidation")
 
 
+def test_the_book_is_split_the_way_the_sim_said(monkeypatch):
+    """Concentration decides the drawdown, and it is invisible per-trade.
+    Holding total margin at 100 USDT and varying only the split, over 758
+    signals: 2 slots +11.1%/180d with a -30.0% worst day, 6 slots +83.5% with
+    -14.5%. More slots is better on BOTH axes because S5 fires on many coins
+    at once when the market pulls back."""
+    assert EX.MAX_OPEN >= 6, (
+        "fewer slots concentrates a correlated book; 2x150U measured worse "
+        "than 6x50U on return AND drawdown")
+
+
 def test_leverage_is_the_measured_peak_not_a_compromise(monkeypatch):
     """3x is where this rule earns MOST, which is the part that surprises.
 
@@ -350,6 +361,9 @@ def test_the_book_fits_the_account_it_trades(monkeypatch):
     # S3 is off (STRATEGY3_SYMBOLS empty), so it commits nothing. Read it
     # rather than assume it: turning it back on has to move this number.
     s3 = 30.0 * bool(config.STRATEGY3_SYMBOLS)
+    # zone contributes nothing while it is disarmed — read the flag rather
+    # than assume, so re-arming it has to move this number.
+    z = z * bool(config.ZONE_BYBIT_LIVE)
     assert z + s5 + s3 <= 0.85 * 127, (
         f"committed margin {z + s5 + s3:.0f} USDT exceeds the account's "
         f"working ceiling — one engine will silently stop taking trades")

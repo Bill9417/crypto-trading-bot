@@ -34,6 +34,7 @@ def _armed() -> dict:
     import s1_bybit_mirror
     import strategy3_exec
     import strategy4_exec
+    import strategy5_exec
     import zone_bybit_exec
     return {
         "S1 / Binance": bool(executor.is_live()),
@@ -45,18 +46,31 @@ def _armed() -> dict:
         "copy followers": bool(copy_engine.live()),
         "供需區 / Bybit": bool(zone_bybit_exec.enabled()
                                 and strategy3_exec.is_live()),
+        # S5 was missing from this list while it was the ONLY engine trading
+        # real money — the tripwire cannot catch what it does not enumerate.
+        "S5 順勢回檔 / Bybit": bool(strategy5_exec.enabled()
+                                     and strategy3_exec.is_live()),
     }
 
 
-# 2026-08-24, re-armed at the owner's request at 100 USDT, after the two
-# defects behind the 11-loss run were fixed: stops now trigger on LastPrice
-# (Bybit's default MarkPrice is what closed GRASS while the book wrote down a
-# target), and the executor is fed by zone_bybit_scan, so the signal and the
-# money are on the same exchange.
+# 2026-08-25. 供需區 is DISARMED and S5 順勢回檔 is the only engine with money
+# behind it. The reason is measurement, not preference:
 #
-# The rule itself is still unproven: +0.027R over 107 Bybit trades, interval
-# [-0.254, +0.308].
-ARMED_ON_PURPOSE = {"供需區 / Bybit"}
+#   供需區   break-even at BEST — +0.009R pooled with the most favourable
+#            honest cost model, interval across zero, and the in-sample
+#            number did not replicate out of sample (-0.122R on 80 coins it
+#            was never fitted on). It also competes for the margin S5 turns
+#            into +0.27 USDT a trade.
+#   S5       the only rule here that measured positive OUT OF SAMPLE:
+#            +0.203%/trade on 475 trades over coins never used to choose it.
+#            Its interval still includes zero, which is why the size is set
+#            so that being wrong is survivable.
+#
+# 反向做單 was armed on 2026-08-25 at the owner's request and disarmed the
+# same day: inverting flips gross and never cost, so it pays only where a
+# slice loses more than TWICE its cost, and the worst slice of 33,046 trades
+# loses about 1.05x.
+ARMED_ON_PURPOSE = {"S5 順勢回檔 / Bybit"}
 
 
 def test_only_the_strategy_that_was_armed_on_purpose_is_armed():
@@ -112,9 +126,18 @@ def test_the_env_says_what_the_code_says():
     """A flag set in .env that config does not read is the failure mode that
     made the owner's own edit inert: LIVE_TRADING was defined TWICE and the
     first one won, so setting it at the end of the file changed nothing."""
-    for key, want in (("LIVE_TRADING", "true"), ("BINANCE_LIVE", "false"),
-                      ("ZONE_BYBIT_LIVE", "true")):
-        assert _env(key) == want, f"{key} in .env is {_env(key)!r}"
+    # Tests the MECHANISM, not the settings. It used to pin each flag to a
+    # literal, so every deliberate change to what trades broke it for the
+    # wrong reason and taught nothing — the question is whether config reads
+    # what .env says, whatever .env says.
+    import config
+    for key, attr in (("LIVE_TRADING", "LIVE_TRADING"),
+                      ("BINANCE_LIVE", "BINANCE_LIVE"),
+                      ("ZONE_BYBIT_LIVE", "ZONE_BYBIT_LIVE")):
+        want = (_env(key) or "").strip().lower() in ("1", "true", "yes")
+        assert getattr(config, attr) is want, (
+            f"{key}={_env(key)!r} in .env but config.{attr} is "
+            f"{getattr(config, attr)!r} — the file is not what runs")
     with open(ENV, encoding="utf-8") as f:
         body = f.read()
     for key in ("LIVE_TRADING", "BINANCE_LIVE", "ZONE_BYBIT_LIVE"):

@@ -147,7 +147,14 @@ LIVE_SWITCHES = {
     # Armed 2026-08-23, DISARMED 2026-08-24 after 11 real trades and 11
     # losses. Bybit triggers TP/SL on MARK price while the books score
     # LAST-price candles, and on a ~1% stop that gap decides the trade.
-    "ZONE_BYBIT_LIVE": "true",   # ← armed on purpose, 100 USDT
+    # Disarmed 2026-08-25: break-even at best (+0.009R pooled, interval across
+    # zero) and it competed for the margin S5 earns +0.27 USDT a trade with.
+    "ZONE_BYBIT_LIVE": "false",
+    "ZONE_BYBIT_INVERT": "false",   # 反向做單 — armed and disarmed the same day
+    # ← the one armed on purpose. The only rule here that measured positive
+    # OUT OF SAMPLE: +0.203%/trade on 475 trades over coins it was never
+    # fitted on. 6 x 50 USDT at 3x.
+    "S5_LIVE": "true",
 }
 
 

@@ -46,10 +46,15 @@ def test_it_is_armed_only_by_its_own_switch():
     import inspect
     src = inspect.getsource(Z.enabled)
     assert "ZONE_BYBIT_LIVE" in src
-    # Off again since 2026-08-24 — see test_paper_mode for why. What must
-    # stay true either way is that its OWN switch is what decides, not the
-    # account-wide one every Bybit strategy also needs.
-    assert config.ZONE_BYBIT_LIVE is True
+    # The SWITCH is what is tested, not its position. This used to assert the
+    # flag was True, so it broke every time the owner deliberately changed
+    # what trades — a test that fails on a decision teaches nothing. Whichever
+    # way the flag sits, enabled() must follow it.
+    for want in (True, False):
+        import unittest.mock as _m
+        with _m.patch.object(config, "ZONE_BYBIT_LIVE", want), \
+             _m.patch.object(Z.X, "keys_present", lambda: True):
+            assert Z.enabled() is want
 
 
 def test_a_signal_it_would_take_is_declined_while_disarmed(monkeypatch):
