@@ -48,6 +48,10 @@ import trade_log
 STATE_FILE = os.path.join(os.path.dirname(__file__), "zone_bybit_positions.json")
 
 MARGIN_BUFFER = 1.3
+# How long a bid rests before it is pulled. 8h is the window the measurement
+# used (32 bars of 15m); 91% of the fills that ever happened happened inside
+# it, and an order older than that is bidding at a level the market has left.
+REST_HOURS = float(os.getenv("ZONE_BYBIT_REST_HOURS", "8"))
 MAX_PRICE_DIVERGENCE = float(
     os.getenv("ZONE_BYBIT_MAX_DIVERGENCE_PCT", "5")) / 100.0
 
@@ -213,34 +217,34 @@ def consider(sig: dict) -> dict:
                     f"{margin * MARGIN_BUFFER:.1f} USDT），略過")
                 return {**out, "reason": "margin"}
 
-        res = X.open_flip(sym, side, float(entry), float(sl), margin,
-                          config.ZONE_BYBIT_LEVERAGE)
+        res = X.open_limit(sym, side, float(entry), float(sl), margin,
+                           config.ZONE_BYBIT_LEVERAGE)
+        if res.get("rejected_post_only"):
+            # Price went through the level before the bid landed. The setup is
+            # gone; this is a normal outcome, not a failure to alert on.
+            print(f"[zone-exec] {sig.get('base')} post-only rejected — "
+                  f"price already through {float(entry):.6g}")
+            return {**out, "reason": "post-only rejected"}
         if not res.get("ok"):
-            _tg(f"⚠️ {sig.get('base')} 開倉失敗：{res.get('error')}")
+            _tg(f"⚠️ {sig.get('base')} 掛單失敗：{res.get('error')}")
             return {**out, "reason": f"open failed: {res.get('error')}"}
         if res.get("dry"):
             return {"ok": True, "reason": "dry"}
 
-        state[sym] = {"side": side, "qty": float(res.get("qty") or 0),
+        # PENDING, not open. The slot is taken so a second signal on the same
+        # coin cannot stack, but nothing is owned yet — guardian_tick() is what
+        # turns this into a position, cancels it, or lets it expire.
+        state[sym] = {"status": "pending", "order_id": res.get("order_id"),
+                      "side": side, "qty": float(res.get("qty") or 0),
                       "entry": float(entry), "sl": float(sl), "tp": float(tp),
-                      "ts": time.time(), "bar_ts": sig.get("ts")}
+                      "ts": time.time(), "bar_ts": sig.get("ts"),
+                      "expires_ts": time.time() + REST_HOURS * 3600}
         _save(state)
-        try:
-            import strategy_ledger
-            strategy_ledger.record_open("ZONE", sym, side)
-        except Exception as exc:  # noqa: BLE001
-            print(f"[zone-exec] ledger failed: {exc}")
-
-        tp_note = ""
-        err = _set_tp(sym, float(tp), side)
-        if err:
-            _tg(f"⚠️ {sig.get('base')} 掛停利失敗（停損仍在）：{err}")
-        else:
-            tp_note = f" · 停利 {float(tp):.6g}"
-        _tg(f"{'🟢 做多' if side == 'long' else '🔴 做空'} {sig.get('base')} "
+        _tg(f"⏳ 掛單 {sig.get('base')} {'做多' if side == 'long' else '做空'} "
             f"{config.ZONE_BYBIT_ORDER_USDT:g} USDT @ {float(entry):.6g} · "
-            f"停損 {float(sl):.6g}{tp_note}（皆掛在交易所端）")
-        return {"ok": True, "reason": "opened"}
+            f"停損 {float(sl):.6g} · 停利 {float(tp):.6g}\n"
+            f"等回踩成交，{REST_HOURS:g} 小時內沒成交或跌破區域就撤單")
+        return {"ok": True, "reason": "resting"}
     except Exception as exc:  # noqa: BLE001 — never break the sweep
         print(f"[zone-exec] error on {sig.get('base')}: {exc}")
         return {**out, "reason": f"error: {exc}"}
@@ -273,26 +277,105 @@ def _set_tp(sym: str, tp_price: float, side: str) -> str:
         return str(exc)
 
 
-def guardian_tick() -> int:
-    """Drop tracked rows whose Bybit position is gone.
+def _zone_broken(sym: str, sl: float) -> bool:
+    """Has the level this bid leans on closed through?
 
-    Without this a hand-closed position leaves a row that blocks that symbol
-    forever — which is exactly what happened to the S1 mirror.
+    The last CLOSED 15m candle, not the ticker — that is the bar the
+    measurement used, and an intrabar wick through a support is exactly the
+    thing this trade is trying to buy. Unreadable means NOT broken: cancelling
+    a live order on a failed fetch would throw away the setup on a network
+    blip, and the order still has its own stop attached either way.
+    """
+    try:
+        rows = X.client().fetch_ohlcv(sym, "15m", limit=3)
+        closed = [r for r in (rows or [])][:-1]
+        return bool(closed) and float(closed[-1][4]) <= sl
+    except Exception as exc:  # noqa: BLE001
+        print(f"[zone-exec] break-check {sym}: {exc}")
+        return False
+
+
+def _promote(sym: str, row: dict) -> None:
+    """A resting bid became a position: rest the target, record the owner."""
+    base = sym.split("/")[0]
+    row["status"] = "open"
+    row["filled_ts"] = time.time()
+    try:
+        import strategy_ledger
+        strategy_ledger.record_open("ZONE", sym, row["side"])
+    except Exception as exc:  # noqa: BLE001
+        print(f"[zone-exec] ledger failed: {exc}")
+    tp_note = ""
+    err = _set_tp(sym, float(row["tp"]), row["side"])
+    if err:
+        _tg(f"⚠️ {base} 掛停利失敗（停損仍在）：{err}")
+    else:
+        tp_note = f" · 停利 {float(row['tp']):.6g}"
+    _tg(f"{'🟢 做多' if row['side'] == 'long' else '🔴 做空'} {base} 掛單成交 "
+        f"@ {float(row['entry']):.6g} · 停損 {float(row['sl']):.6g}{tp_note}"
+        f"（皆掛在交易所端）")
+
+
+def guardian_tick() -> int:
+    """Move resting bids along, and drop rows whose position is gone.
+
+    TWO KINDS OF ROW now, and conflating them is how this breaks: a `pending`
+    row owns no position — checking it against get_position() would delete a
+    live resting order on its first tick and leave it on the exchange with
+    nothing tracking it. So pending rows are judged by their ORDER and open
+    rows by their POSITION.
     """
     if not enabled() or not X.is_live():
         return 0
     state = _load()
     if not state:
         return 0
-    dropped = 0
+    changed = 0
+    now = time.time()
     for sym in list(state):
+        row = state[sym]
+        # Rows written before resting entries existed have no status and are
+        # positions. Defaulting to "open" keeps them behaving as they did.
+        status = row.get("status", "open")
+        base = sym.split("/")[0]
         try:
+            if status == "pending":
+                oid = row.get("order_id")
+                st = X.order_status(sym, oid)["state"] if oid else "gone"
+                if st == "unknown":
+                    continue                      # never guess about an order
+                if st == "filled":
+                    _promote(sym, row)
+                    changed += 1
+                    continue
+                if st == "gone":
+                    state.pop(sym, None)
+                    changed += 1
+                    _tg(f"{base} 掛單已不在（取消或被拒），紀錄清除")
+                    continue
+                # still resting — pull it if the level broke or time is up
+                why = ""
+                if _zone_broken(sym, float(row["sl"])):
+                    why = f"跌破區域（收盤 ≤ {float(row['sl']):.6g}）"
+                elif now >= float(row.get("expires_ts") or 0):
+                    why = f"{REST_HOURS:g} 小時沒等到"
+                if why:
+                    err = X.cancel(sym, oid)
+                    if err:
+                        # Leave the row: the order may still be live, and
+                        # forgetting it is worse than retrying next tick.
+                        print(f"[zone-exec] cancel {sym} failed: {err}")
+                        continue
+                    state.pop(sym, None)
+                    changed += 1
+                    _tg(f"❌ {base} 撤單 — {why}")
+                continue
             if not X.get_position(sym):
                 state.pop(sym, None)
-                dropped += 1
-                _tg(f"{sym.split('/')[0]} 倉位已不在交易所，紀錄清除")
+                changed += 1
+                _tg(f"{base} 倉位已不在交易所，紀錄清除")
         except Exception as exc:  # noqa: BLE001
             print(f"[zone-exec] guardian {sym}: {exc}")
-    if dropped:
+    if changed:
         _save(state)
-    return dropped
+    return changed

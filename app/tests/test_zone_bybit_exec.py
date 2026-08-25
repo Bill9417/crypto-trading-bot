@@ -118,11 +118,15 @@ def _arm(monkeypatch, client=None, position=None, opened=None):
     monkeypatch.setattr(Z.X, "_market_limits", lambda s: (0.001, 0.001, 1.0))
     calls = []
 
-    def _open(sym, d, price, sl, margin, lev):
+    def _open(sym, d, price, sl, margin, lev, post_only=True):
         calls.append({"sym": sym, "side": d, "price": price, "sl": sl,
-                      "margin": margin, "lev": lev})
-        return opened if opened is not None else {"ok": True, "qty": 2.0}
-    monkeypatch.setattr(Z.X, "open_flip", _open)
+                      "margin": margin, "lev": lev, "post_only": post_only})
+        return opened if opened is not None else {"ok": True, "qty": 2.0,
+                                                  "order_id": "OID1"}
+    # The entry is a RESTING limit as of 2026-08-25. open_flip is still there
+    # for S3; this rule does not use it, and patching the wrong one would let
+    # every gate test below pass against a code path nobody runs.
+    monkeypatch.setattr(Z.X, "open_limit", _open)
     monkeypatch.setattr(Z, "_set_tp", lambda *a: "")
     try:
         import daily_risk
@@ -197,11 +201,26 @@ def test_the_daily_loss_brake_blocks_entries(monkeypatch):
 
 
 def test_a_stop_and_a_target_both_rest_on_the_exchange(monkeypatch):
-    """If this process dies the position must still close itself."""
+    """If this process dies the position must still close itself.
+
+    The two now arrive at different moments and both are checked: the STOP
+    travels with the resting entry order, so a fill is never naked; the TARGET
+    is rested by the guardian once that fill happens, because a reduce-only
+    order cannot exist before there is a position to reduce.
+    """
     calls = _arm(monkeypatch)
     tp = []
     monkeypatch.setattr(Z, "_set_tp", lambda s, p, d: tp.append(p) or "")
+    st = {}
+    monkeypatch.setattr(Z, "_load", lambda: st)
+    monkeypatch.setattr(Z, "_save", lambda x: None)
     assert Z.consider(_sig())["ok"] is True
+    assert calls[0]["sl"], "the stop must be sent with the entry order"
+    # nothing is owned yet, so no target
+    assert st["AAA/USDT:USDT"]["status"] == "pending" and not tp
+    monkeypatch.setattr(Z.X, "order_status", lambda *a, **k: {"state": "filled"})
+    monkeypatch.setattr(Z, "_zone_broken", lambda *a, **k: False)
+    Z.guardian_tick()
     assert calls[0]["sl"] == 99.0, "no stop went with the order"
     assert tp == [102.0], "no target was placed"
 
@@ -580,3 +599,205 @@ def test_the_sweep_gates_the_fetch_on_the_cheap_half_only():
     assert "_ZX.takes(sig)" not in before, (
         "gating the fetch on takes() deadlocks it — takes() needs what the "
         "fetch produces")
+
+
+# ── resting entries: the money path ─────────────────────────────────────────
+# Every patch below goes through monkeypatch. An earlier draft assigned the
+# module attributes directly and the stubs leaked into the tests that ran
+# after it, which quietly turned two real checks into no-ops.
+class _Ex:
+    """A Bybit stand-in that records what was actually sent."""
+    def __init__(self, status="open", filled=0.0):
+        self.orders = []
+        self.cancelled = []
+        self._status, self._filled = status, filled
+        self.markets = {"AAA/USDT:USDT": {}}
+
+    def price_to_precision(self, sym, p): return f"{float(p):.8g}"
+    def set_leverage(self, lev, sym): pass
+
+    def create_order(self, sym, typ, side, qty, price=None, params=None):
+        self.orders.append({"sym": sym, "type": typ, "side": side,
+                            "qty": qty, "price": price, "params": params or {}})
+        return {"id": "OID1"}
+
+    def fetch_order(self, oid, sym):
+        return {"status": self._status, "filled": self._filled, "average": None}
+
+    def cancel_order(self, oid, sym):
+        self.cancelled.append((sym, oid))
+
+
+def _live_ex(monkeypatch, ex):
+    import strategy3_exec as X
+    monkeypatch.setattr(X, "_market_limits", lambda s: (0.001, 0.001, 5.0))
+    monkeypatch.setattr(X, "is_live", lambda: True)
+    monkeypatch.setattr(X, "keys_present", lambda: True)
+    monkeypatch.setattr(X, "client", lambda: ex)
+    return X
+
+
+def test_the_entry_is_a_post_only_limit_not_a_market_order(monkeypatch):
+    """The whole reason to rest an order is the maker fee. Without PostOnly
+    Bybit fills a crossing 'limit' AS A TAKER and the saving silently does not
+    happen — measured 0.310R vs 0.196R on a 1% stop, which is larger than the
+    gross edge of the rule it serves.
+    """
+    ex = _Ex()
+    X = _live_ex(monkeypatch, ex)
+    res = X.open_limit("AAA/USDT:USDT", "long", 100.0, 99.0, 10.0, 10)
+    assert res["ok"] and res["order_id"] == "OID1"
+    o = ex.orders[0]
+    assert o["type"] == "limit", "a market order pays the taker fee"
+    assert o["price"] is not None
+    assert o["params"].get("timeInForce") == "PostOnly"
+    # the stop travels with the entry, so a fill is never naked
+    assert o["params"].get("stopLoss")
+
+
+def test_a_crossing_bid_is_declined_not_retried_as_a_taker(monkeypatch):
+    """If price is already through the level, the setup is gone. Falling back
+    to a market order would buy exactly the thing the rule says to skip."""
+    class Cross(_Ex):
+        def create_order(self, *a, **k):
+            raise RuntimeError("30076 order would immediately match and take")
+    X = _live_ex(monkeypatch, Cross())
+    res = X.open_limit("AAA/USDT:USDT", "long", 100.0, 99.0, 10.0, 10)
+    assert res["rejected_post_only"] and not res["ok"]
+
+
+def test_an_unreadable_order_is_not_reported_as_gone(monkeypatch):
+    """'gone' frees the slot. Saying it on a failed fetch would leave a live
+    resting order on the exchange with nothing tracking it, and the next
+    signal on that coin would double the position."""
+    class Dead(_Ex):
+        def fetch_order(self, *a, **k): raise RuntimeError("timeout")
+    X = _live_ex(monkeypatch, Dead())
+    assert X.order_status("AAA/USDT:USDT", "OID1")["state"] == "unknown"
+
+
+def _pending(**kw):
+    row = {"status": "pending", "order_id": "OID1", "side": "long",
+           "qty": 1.0, "entry": 100.0, "sl": 99.0, "tp": 103.0,
+           "ts": 0.0, "bar_ts": 0, "expires_ts": 9e18}
+    row.update(kw)
+    return {"AAA/USDT:USDT": row}
+
+
+def _arm_guardian(monkeypatch, st, **over):
+    monkeypatch.setattr(config, "ZONE_BYBIT_LIVE", True)
+    monkeypatch.setattr(Z.X, "keys_present", lambda: True)
+    monkeypatch.setattr(Z.X, "is_live", lambda: True)
+    monkeypatch.setattr(Z, "_load", lambda: st)
+    monkeypatch.setattr(Z, "_save", lambda s: None)
+    monkeypatch.setattr(Z, "_tg", lambda *a, **k: None)
+    monkeypatch.setattr(Z, "_zone_broken", over.get("broken", lambda *a, **k: False))
+    monkeypatch.setattr(Z.X, "order_status",
+                        over.get("status", lambda *a, **k: {"state": "open"}))
+    monkeypatch.setattr(Z.X, "get_position", over.get("position", lambda *a, **k: None))
+    if "cancel" in over:
+        monkeypatch.setattr(Z.X, "cancel", over["cancel"])
+
+
+def test_a_pending_row_is_not_deleted_for_having_no_position(monkeypatch):
+    """The guardian used to judge every row by get_position(). A resting bid
+    owns no position, so that would delete it on its first tick — and the
+    order would still be live on Bybit, untracked."""
+    st = _pending()
+    _arm_guardian(monkeypatch, st)
+    Z.guardian_tick()
+    assert "AAA/USDT:USDT" in st, "a resting bid must survive having no position"
+
+
+def test_a_filled_bid_becomes_a_position_with_its_target_resting(monkeypatch):
+    st = _pending()
+    tps = []
+    _arm_guardian(monkeypatch, st, status=lambda *a, **k: {"state": "filled"})
+    monkeypatch.setattr(Z, "_set_tp", lambda sym, tp, side: tps.append(tp) or "")
+    Z.guardian_tick()
+    assert st["AAA/USDT:USDT"]["status"] == "open"
+    assert tps == [103.0], "the target must be rested on fill"
+
+
+def test_the_bid_is_pulled_when_the_level_closes_through(monkeypatch):
+    """Cancel-on-invalidation is why the fill rate flatters nothing: the
+    orders that never fill are zone BREAKS, i.e. losses avoided."""
+    st = _pending()
+    cancelled = []
+    _arm_guardian(monkeypatch, st, broken=lambda *a, **k: True,
+                  cancel=lambda sym, oid: cancelled.append(oid) or "")
+    Z.guardian_tick()
+    assert cancelled == ["OID1"]
+    assert "AAA/USDT:USDT" not in st
+
+
+def test_the_bid_expires_after_the_window_it_was_measured_over(monkeypatch):
+    import time as _t
+    st = _pending(expires_ts=_t.time() - 1)
+    cancelled = []
+    _arm_guardian(monkeypatch, st,
+                  cancel=lambda sym, oid: cancelled.append(oid) or "")
+    Z.guardian_tick()
+    assert cancelled == ["OID1"] and "AAA/USDT:USDT" not in st
+
+
+def test_a_failed_cancel_keeps_the_row(monkeypatch):
+    """Forgetting an order we could not cancel is worse than retrying: it
+    would rest on Bybit forever with nothing watching it."""
+    st = _pending()
+    _arm_guardian(monkeypatch, st, broken=lambda *a, **k: True,
+                  cancel=lambda sym, oid: "10001 rejected")
+    Z.guardian_tick()
+    assert "AAA/USDT:USDT" in st, "an uncancelled order must stay tracked"
+
+
+def test_an_open_position_that_vanished_is_still_dropped(monkeypatch):
+    """The old behaviour must survive the rewrite: a hand-closed position
+    leaves a row that would block its symbol forever."""
+    st = {"AAA/USDT:USDT": {"status": "open", "side": "long", "qty": 1.0,
+                            "entry": 100.0, "sl": 99.0, "tp": 103.0}}
+    _arm_guardian(monkeypatch, st)
+    assert Z.guardian_tick() == 1
+    assert "AAA/USDT:USDT" not in st
+
+
+def test_a_legacy_row_without_a_status_is_treated_as_a_position(monkeypatch):
+    """Rows written before resting entries existed have no status field."""
+    st = {"AAA/USDT:USDT": {"side": "long", "qty": 1.0, "entry": 100.0,
+                            "sl": 99.0, "tp": 103.0}}
+    _arm_guardian(monkeypatch, st, position=lambda *a, **k: {"qty": 1.0})
+    Z.guardian_tick()
+    assert "AAA/USDT:USDT" in st, "a live legacy position must not be dropped"
+
+
+def test_an_unreadable_break_check_does_not_cancel(monkeypatch):
+    """A network blip must not throw away a live setup — the resting order
+    carries its own stop either way."""
+    class Dead:
+        def fetch_ohlcv(self, *a, **k): raise RuntimeError("down")
+    monkeypatch.setattr(Z.X, "client", lambda: Dead())
+    assert Z._zone_broken("AAA/USDT:USDT", 99.0) is False
+
+
+def test_the_break_check_reads_the_closed_bar_not_the_wick(monkeypatch):
+    """An intrabar wick through support is the thing this trade buys. Only a
+    CLOSE through it invalidates the level."""
+    class Wick:
+        def fetch_ohlcv(self, *a, **k):
+            #     ts,  o,   h,   l(under 99), c(above),  v   + forming bar
+            return [[1, 100, 101, 98.0, 99.5, 0], [2, 0, 0, 0, 0, 0]]
+    monkeypatch.setattr(Z.X, "client", lambda: Wick())
+    assert Z._zone_broken("AAA/USDT:USDT", 99.0) is False
+
+    class Broke:
+        def fetch_ohlcv(self, *a, **k):
+            return [[1, 100, 101, 98.0, 98.5, 0], [2, 0, 0, 0, 0, 0]]
+    monkeypatch.setattr(Z.X, "client", lambda: Broke())
+    assert Z._zone_broken("AAA/USDT:USDT", 99.0) is True
+
+
+def test_the_shipped_target_is_the_one_that_was_chosen():
+    """3R, from the 2026-08-25 sweep. A silent revert to 2R would make the
+    live rule a different one from the measured rule."""
+    import zones
+    assert zones.TP_R == 3.0

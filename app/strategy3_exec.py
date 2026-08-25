@@ -539,6 +539,124 @@ def open_flip(symbol: str, direction: str, price: float, sl_price: float,
     return res
 
 
+def open_limit(symbol: str, direction: str, price: float, sl_price: float,
+               margin: float, leverage: int, post_only: bool = True) -> dict:
+    """A RESTING limit entry with the stop attached, for trades that bid at a
+    level instead of chasing one.
+
+    Measured 2026-08-25 over 382 zone trades on 120 coins: a market entry pays
+    0.310R of a ~1% stop, a resting one pays 0.196R. That difference is larger
+    than the whole gross edge of the rule it serves.
+
+    post_only is the point, not a detail. Without it Bybit will happily fill a
+    "limit" that crosses the book AS A TAKER, at which case the fee saving —
+    the only reason to rest an order at all — silently does not happen. With
+    it, an order that would cross is REJECTED, which is the correct outcome:
+    price has already left the level and this trade no longer exists.
+
+    Returns {ok, dry, qty, order_id, error, rejected_post_only}.
+    """
+    lev = leverage
+    res = {"ok": False, "dry": not is_live(), "qty": 0.0, "order_id": None,
+           "error": None, "rejected_post_only": False}
+    if not is_live():
+        qty_preview = margin * lev / price
+        if keys_present():
+            try:
+                step, min_qty, min_notional = _market_limits(symbol)
+                floored, err = qty_for(price, margin, lev, step, min_qty, min_notional)
+                if not err:
+                    qty_preview = floored
+            except Exception:  # noqa: BLE001 — preview only
+                pass
+        res.update(ok=True, qty=round(qty_preview, 6))
+        print(f"[s3-exec][DRY-RUN] LIMIT {direction.upper()} {symbol} @ "
+              f"{price:.6g} SL {sl_price:.6g} · {margin} USDT x {lev}x "
+              f"(no order sent)")
+        return res
+
+    ex = client()
+    step, min_qty, min_notional = _market_limits(symbol)
+    qty, err = qty_for(price, margin, lev, step, min_qty, min_notional)
+    if err:
+        res["error"] = err
+        return res
+    try:
+        ex.set_leverage(lev, symbol)
+    except Exception as exc:  # noqa: BLE001 — 110043 is normal
+        if "110043" not in str(exc) and "not modified" not in str(exc).lower():
+            print(f"[s3-exec] set_leverage warning {symbol}: {exc}")
+            res["leverage_warning"] = str(exc)[:200]
+
+    side = "buy" if direction == "long" else "sell"
+    params = {"stopLoss": ex.price_to_precision(symbol, sl_price),
+              "slTriggerBy": TRIGGER_BY}
+    if post_only:
+        params["timeInForce"] = "PostOnly"
+    try:
+        order = bybit_mode.send_with_mode(symbol, direction, lambda pidx:
+            ex.create_order(symbol, "limit", side, qty,
+                            float(ex.price_to_precision(symbol, price)),
+                            params={**params, "positionIdx": pidx}))
+    except Exception as exc:  # noqa: BLE001
+        msg = str(exc)
+        # 30076 / "would immediately match" — the book moved through the level
+        # before the order landed. Not an error worth alerting on: the setup
+        # that justified the bid is gone.
+        if post_only and ("30076" in msg or "post only" in msg.lower()
+                          or "immediately" in msg.lower()):
+            res["rejected_post_only"] = True
+            res["error"] = "post-only rejected (price already through)"
+            return res
+        res["error"] = msg[:300]
+        return res
+    res.update(ok=True, qty=qty, order_id=(order or {}).get("id"))
+    with _account_cache_lock:
+        _account_cache["data"] = None
+    return res
+
+
+def order_status(symbol: str, order_id: str) -> dict:
+    """{state} where state is 'open' | 'filled' | 'gone'.
+
+    'gone' covers cancelled, rejected AND not-found. They are one case for the
+    caller: there is no resting order any more and there is no position from
+    it, so the slot is free.
+    """
+    out = {"state": "gone", "filled_qty": 0.0, "avg": None}
+    if not is_live():
+        return {**out, "state": "open"}
+    try:
+        o = client().fetch_order(order_id, symbol)
+    except Exception as exc:  # noqa: BLE001
+        # An unreadable order is NOT a cancelled one. Saying 'gone' here would
+        # free the slot while the order still rests on the exchange, and the
+        # next signal would double the position.
+        print(f"[s3-exec] order_status {symbol} {order_id}: {exc}")
+        return {**out, "state": "unknown"}
+    st = (o.get("status") or "").lower()
+    filled = float(o.get("filled") or 0)
+    if st == "closed" or (filled > 0 and st not in ("open", "")):
+        return {"state": "filled", "filled_qty": filled, "avg": o.get("average")}
+    if st == "open":
+        return {"state": "open", "filled_qty": filled, "avg": o.get("average")}
+    return out
+
+
+def cancel(symbol: str, order_id: str) -> str:
+    """'' on success, else the error. A missing order counts as success."""
+    if not is_live():
+        return ""
+    try:
+        client().cancel_order(order_id, symbol)
+        return ""
+    except Exception as exc:  # noqa: BLE001
+        m = str(exc)
+        if "not exist" in m.lower() or "110001" in m or "order not found" in m.lower():
+            return ""
+        return m[:200]
+
+
 def close_flip(symbol: str, qty: float = None, side: str = None) -> dict:
     """Close a position at market (reduce-only). Dry-run unless live.
 

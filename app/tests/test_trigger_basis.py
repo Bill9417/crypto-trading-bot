@@ -72,9 +72,31 @@ def test_it_can_be_changed_without_editing_code():
     assert 'os.getenv("BYBIT_TRIGGER_BY"' in _src("strategy3_exec.py")
 
 
+# The shared openers. Each one attaches the stop to the entry, which is where
+# the trigger basis is applied — an executor that calls anything else places a
+# stop this file cannot vouch for.
+OPENERS = ("open_flip", "open_limit")
+
+
 @pytest.mark.parametrize("mod", ["zone_bybit_exec.py"])
 def test_the_live_executor_places_its_stop_through_that_path(mod):
-    """It must not grow its own order call and miss this."""
+    """It must not grow its own order call and miss this.
+
+    Named by BEHAVIOUR rather than by one function: this used to assert
+    "X.open_flip(" literally, and pinning the name that way means the day the
+    entry becomes a resting order the test fails for the wrong reason — it
+    cannot tell "routed through a different shared opener" from "started
+    placing raw orders", which are opposite outcomes.
+    """
     src = _src(mod)
-    assert "X.open_flip(" in src
+    used = [o for o in OPENERS if f"X.{o}(" in src]
+    assert used, f"{mod} uses no shared opener — its stop basis is unchecked"
     assert "create_order" not in src, "the executor places orders directly now"
+    # and every opener it uses really does apply the configured basis
+    ex = _src("strategy3_exec.py")
+    for name in used:
+        i = ex.index(f"def {name}(")
+        j = min((ex.index(f"\ndef {o}", i) for o in ("close_flip", "order_status")
+                 if f"\ndef {o}" in ex[i:]), default=len(ex))
+        assert "slTriggerBy" in ex[i:j] and "TRIGGER_BY" in ex[i:j], (
+            f"{name} attaches no stop through the configured basis")
