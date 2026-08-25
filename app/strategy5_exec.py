@@ -51,6 +51,20 @@ LEVERAGE = int(os.getenv("S5_LEVERAGE", "3"))
 MAX_OPEN = int(os.getenv("S5_MAX_OPEN", "4"))
 # Distance, as a fraction of entry. See the module docstring: this is a
 # survival device, not part of the measured rule.
+# A REAL bracket, both legs resting on the exchange. Measured on 758 signals,
+# walked bar by bar with the stop checked first so a bar touching both loses:
+#
+#     no TP, no SL        +0.269%   OOS +0.203%
+#     TP +5% / SL -8%     +0.275%   OOS +0.264%   <- shipped
+#     TP +5% / SL -15%    +0.315%   OOS +0.287%
+#
+# The earlier finding that "stops make this worse" was about TIGHT stops with
+# no target — -1% to -8% inside the dip-and-recover this rule lives on, and
+# nothing to bank the winners with. Once a target is banking them, a -8% stop
+# costs nothing and does BETTER out of sample. -15% earns marginally more and
+# risks 45% of margin a trade against 24%; that is not a trade worth making.
+TAKE_PROFIT = float(os.getenv("S5_TP_PCT", "5")) / 100
+STOP_LOSS = float(os.getenv("S5_SL_PCT", "8")) / 100
 CATASTROPHE_STOP = float(os.getenv("S5_CATASTROPHE_STOP_PCT", "20")) / 100
 # The exit is a RESTING offer first, market only if it does not fill.
 # Measured over 758 trades: a taker exit costs 0.155% of notional, a maker one
@@ -103,6 +117,17 @@ def _price(sym: str):
         return float(t.get("last") or t.get("close") or 0) or None
     except Exception:  # noqa: BLE001
         return None
+
+
+def _set_tp(sym: str, tp_price: float, side: str) -> str:
+    """Rest the target on the exchange. Reuses the mirror's implementation
+    rather than writing a second one — it already handles hedge-mode's
+    positionIdx, which follows the POSITION and not the order side."""
+    try:
+        import s1_bybit_mirror
+        return s1_bybit_mirror._set_tp(sym, tp_price, side)
+    except Exception as exc:  # noqa: BLE001
+        return str(exc)
 
 
 def consider(sig: dict, symbol: str) -> dict:
@@ -168,7 +193,8 @@ def consider(sig: dict, symbol: str) -> dict:
                 return {**out, "reason": "margin"}
 
         ref = float(_price(symbol) or entry)
-        sl = ref * (1 - CATASTROPHE_STOP)
+        sl = ref * (1 - STOP_LOSS)
+        tp = ref * (1 + TAKE_PROFIT)
         res = X.open_flip(symbol, "long", ref, sl, margin, LEVERAGE)
         if not res.get("ok"):
             _tg(f"⚠️ {symbol.split('/')[0]} 開倉失敗：{res.get('error')}")
@@ -182,10 +208,16 @@ def consider(sig: dict, symbol: str) -> dict:
         # slow sweep quietly lengthen every hold.
         due = (int(sig.get("ts") or 0) + hold * 15 * 60 * 1000) / 1000.0
         state[symbol] = {"side": "long", "qty": float(res.get("qty") or 0),
-                         "entry": ref, "sl": sl, "bar_ts": sig.get("ts"),
+                         "entry": ref, "sl": sl, "tp": tp,
+                         "bar_ts": sig.get("ts"),
                          "opened_ts": time.time(), "due_ts": due,
                          "rsi": sig.get("rsi")}
         _save(state)
+        # The target rests on the exchange too, so the position closes itself
+        # whichever way it goes even if this process is not running.
+        tp_err = _set_tp(symbol, tp, "long")
+        if tp_err:
+            _tg(f"⚠️ {symbol.split('/')[0]} 掛停利失敗（停損仍在）：{tp_err}")
         try:
             import strategy_ledger
             strategy_ledger.record_open("S5", symbol, "long")
@@ -194,7 +226,9 @@ def consider(sig: dict, symbol: str) -> dict:
         left = max(0.0, (due - time.time()) / 3600.0)
         _tg(f"🟢 做多 {symbol.split('/')[0]} {ORDER_USDT:g} USDT × {LEVERAGE}x "
             f"@ {ref:.6g}\nRSI {sig.get('rsi')} · 站上 EMA{S5.EMA_TREND}\n"
-            f"{left:.1f} 小時後市價平倉 · 保命停損 {sl:.6g}（−{CATASTROPHE_STOP*100:g}%）")
+            f"停利 {tp:.6g}（+{TAKE_PROFIT*100:g}%）· 停損 {sl:.6g}"
+            f"（−{STOP_LOSS*100:g}%）· 兩邊都掛在交易所\n"
+            f"{left:.1f} 小時內沒碰到就平倉")
         return {"ok": True, "reason": "opened"}
     except Exception as exc:  # noqa: BLE001 — never break the sweep
         print(f"[s5-exec] error on {symbol}: {exc}")

@@ -295,23 +295,37 @@ def _s5sig(**kw):
     return s
 
 
-def test_a_catastrophe_stop_is_attached_and_is_not_a_trading_stop(monkeypatch):
-    """S5 has no trading stop by measurement — every stop from -1% to -8% made
-    it worse. This one is at -20%, outside the dip-and-recover range, and it
-    exists so a dead process cannot leave a leveraged position open forever."""
-    calls = _arm_exec(monkeypatch, {})
+def test_both_bracket_legs_rest_on_the_exchange(monkeypatch):
+    """A position that closes itself whichever way it goes, even if this
+    process is not running. Measured: TP+5/SL-8 is +0.264% out of sample
+    against +0.203% for no bracket at all."""
+    st = {}
+    calls = _arm_exec(monkeypatch, st)
+    tps = []
+    monkeypatch.setattr(EX, "_set_tp", lambda sym, tp, side: tps.append(tp) or "")
     assert EX.consider(_s5sig(), "AAA/USDT:USDT")["ok"]
-    sl = calls[0]["sl"]
-    assert sl == pytest.approx(100.0 * (1 - EX.CATASTROPHE_STOP))
-    assert EX.CATASTROPHE_STOP >= 0.15, (
-        "a stop inside the -1%..-8% range is the one that was measured to hurt")
+    assert calls[0]["sl"] == pytest.approx(100.0 * (1 - EX.STOP_LOSS))
+    assert tps == [pytest.approx(100.0 * (1 + EX.TAKE_PROFIT))], \
+        "the target must rest on the exchange, not only in our state"
+    row = st["AAA/USDT:USDT"]
+    assert row["tp"] > row["entry"] > row["sl"]
 
 
-def test_the_stop_sits_inside_liquidation(monkeypatch):
-    """At 3x, liquidation is about -33%. A -20% stop fires first, so one coin
-    cannot take the account."""
-    assert EX.CATASTROPHE_STOP * EX.LEVERAGE < 0.9, (
-        f"{EX.CATASTROPHE_STOP:.0%} at {EX.LEVERAGE}x reaches liquidation")
+def test_the_bracket_is_the_one_that_was_measured():
+    """TP+5/SL-8. The earlier "stops make this worse" finding was about TIGHT
+    stops with NO target — once a target banks the winners, -8% costs nothing
+    and does better out of sample."""
+    assert (EX.TAKE_PROFIT, EX.STOP_LOSS) == (0.05, 0.08)
+
+
+def test_the_stop_sits_well_inside_liquidation(monkeypatch):
+    """At 3x, liquidation is about -33%. A -8% stop fires long before, so one
+    coin cannot take the account: worst case is 24% of that slot's margin."""
+    assert EX.STOP_LOSS * EX.LEVERAGE < 0.5, (
+        f"{EX.STOP_LOSS:.0%} at {EX.LEVERAGE}x risks "
+        f"{EX.STOP_LOSS*EX.LEVERAGE:.0%} of margin a trade")
+    assert EX.STOP_LOSS < EX.CATASTROPHE_STOP, (
+        "the trading stop must fire before the survival backstop")
 
 
 def test_the_book_is_split_the_way_the_sim_said(monkeypatch):
