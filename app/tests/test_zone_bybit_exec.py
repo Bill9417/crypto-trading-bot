@@ -431,12 +431,22 @@ def test_the_sweep_reads_the_analysis_before_it_records():
 
 def test_the_analysis_is_only_asked_for_candidates():
     """250 symbols x 0.7s a sweep would be two and a half minutes of Binance
-    calls for a rule that declines 39 of every 40 signals."""
+    calls for a rule that declines 39 of every 40 signals.
+
+    This test used to assert `_ZX.takes(sig)` was the gate, and so it PASSED
+    against the deadlock it was meant to describe: takes() also requires the
+    幣種分析 this call fetches, so nothing was ever fetched and the account
+    declined 284 consecutive signals. The cost concern is real; the gate has
+    to be the half of takes() that does not need the answer.
+    """
     import inspect
 
     import zone_bybit_scan as S
     body = inspect.getsource(S.sweep)
-    assert "_ZX.takes(sig)" in body, "the analysis is fetched for every signal"
+    assert "_ZX.worth_analysing(sig)" in body, (
+        "the analysis is fetched for every signal")
+    assert "_ZX.takes(sig)" not in body, (
+        "takes() needs 幣種分析, so it cannot gate fetching 幣種分析")
 
 
 # ── a tie trades, but is remembered ─────────────────────────────────────────
@@ -517,3 +527,56 @@ def test_the_card_describes_the_rule_that_is_running():
     assert "中性" in v["desc"] and "標記" in v["desc"]
     assert "多>空" not in v["desc"], "still describes a tie as declined"
     assert "tie still trades" in v["desc_en"]
+
+
+# ── the fetch gate must not depend on what the fetch provides ───────────────
+def _clear_sig(**kw):
+    """A signal that passes the overhead rule: nothing overhead at all."""
+    sig = {"symbol": "AAAUSDT", "base": "AAA", "side": "long",
+           "blue_sky": True, "room_pct": None,
+           "plan": {"entry": 100.0, "sl": 99.0, "tp": 102.0, "side": "long"}}
+    sig.update(kw)
+    return sig
+
+
+def test_the_analysis_fetch_gate_does_not_need_the_analysis():
+    """THE 14-HOUR BUG. The sweep asks whether a signal is worth spending a
+    幣種分析 call on. If that question requires 幣種分析, the call is never
+    made, every signal reads 'unmeasured', and the account silently declines
+    everything — which is what happened from 2026-08-24 18:02.
+    """
+    import zone_bybit_exec as ZX
+    raw = _clear_sig()                       # no ca_long / ca_short yet
+    assert "ca_long" not in raw
+    assert ZX.worth_analysing(raw), (
+        "a signal with clear overhead must be worth analysing BEFORE the "
+        "analysis exists — otherwise the fetch can never happen")
+    # ...and the full gate still declines it, because the read is missing.
+    assert not ZX.takes(raw)
+    # once the fetch has happened and agrees, the full gate passes
+    assert ZX.takes(_clear_sig(ca_long=6, ca_short=2))
+
+
+def test_worth_analysing_still_applies_the_overhead_rule():
+    """It is the cheap HALF of takes(), not an open door."""
+    import zone_bybit_exec as ZX
+    # a ceiling nearer than the target blocks it
+    blocked = _clear_sig(blue_sky=False, room_pct=0.5)
+    assert not ZX.worth_analysing(blocked)
+    # an unread overhead is not a pass either
+    assert not ZX.worth_analysing(_clear_sig(blue_sky=None, room_pct=None))
+    assert not ZX.worth_analysing({})
+
+
+def test_the_sweep_gates_the_fetch_on_the_cheap_half_only():
+    """Read the call site. A future edit that points this back at takes()
+    re-arms the deadlock, and nothing at runtime would say so."""
+    import pathlib
+    src = pathlib.Path(__file__).parent.parent.joinpath("zone_bybit_scan.py").read_text()
+    i = src.index("import coin_analysis as CA")
+    before = src[max(0, i - 400):i]
+    assert "_ZX.worth_analysing(sig)" in before, (
+        "the 幣種分析 fetch must be gated on worth_analysing()")
+    assert "_ZX.takes(sig)" not in before, (
+        "gating the fetch on takes() deadlocks it — takes() needs what the "
+        "fetch produces")

@@ -111,6 +111,30 @@ def takes(sig: dict) -> bool:
     return trade_log.analysis_agrees(row)
 
 
+def worth_analysing(sig: dict) -> bool:
+    """The CHEAP half of takes(), and the ONLY thing the sweep may gate the
+    幣種分析 fetch on.
+
+    This function exists because gating that fetch on takes() deadlocked the
+    account for 14 hours. takes() grew a 幣種分析 requirement on 2026-08-24;
+    the sweep still asked takes() whether to GO AND FETCH 幣種分析. So the
+    field was never fetched, every signal read 'unmeasured', analysis_agrees()
+    was False for all of them, and 284 signals in a row were declined by a
+    gate whose input nobody had collected. No error, no alert — it looks
+    exactly like a quiet market.
+
+    So the rule is: a gate must never be asked to approve the fetch of its own
+    input. Anything the sweep needs before fetching goes HERE, and takes() is
+    this plus whatever the fetch produced.
+    """
+    if not isinstance(sig, dict):
+        return False
+    pl = sig.get("plan") or {}
+    return trade_log.overhead({
+        "blue_sky": sig.get("blue_sky"), "room_pct": sig.get("room_pct"),
+        "entry": pl.get("entry"), "tp": pl.get("tp")}) == "clear"
+
+
 def consider(sig: dict) -> dict:
     """One zone signal → at most one Bybit position. {ok, skipped, reason}.
 

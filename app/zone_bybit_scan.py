@@ -112,8 +112,14 @@ def sweep(now_ts: float = None, state: dict = None, limit: int = None) -> dict:
         # measured, and this one was asked for after a long was taken on a
         # coin the analysis called 偏空.
         #
-        # Only for signals that already pass the overhead rule: ~1 in 40, so
+        # Only for signals that already pass the OVERHEAD rule: ~1 in 40, so
         # 0.7s each is nothing, where 250 a sweep would not be.
+        #
+        # worth_analysing(), NOT takes(). takes() also requires the 幣種分析
+        # this block goes on to fetch, so asking it here deadlocked the
+        # account for 14 hours on 2026-08-24: nothing was fetched, everything
+        # read 'unmeasured', and 284 consecutive signals were declined by a
+        # gate whose input nobody had collected.
         #
         # IT READS BINANCE. coin_analysis talks to fapi.binance.com, so this
         # is a directional regime read from the other exchange — momentum,
@@ -123,7 +129,7 @@ def sweep(now_ts: float = None, state: dict = None, limit: int = None) -> dict:
         # are not listed on Binance at all.
         try:
             import zone_bybit_exec as _ZX
-            if _ZX.takes(sig):
+            if _ZX.worth_analysing(sig):
                 import coin_analysis as CA
                 ca = CA.analyse(sig.get("base") or "")
                 if ca.get("ok"):
