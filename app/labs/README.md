@@ -31,3 +31,30 @@ rate 56% → 23% and leaves the gross flat, which is the shape of a fair coin.
 `g3.py` is the reason to believe that: an injected edge (15% of sides peeking
 at the future) reads +0.070R with the interval clear of zero, so the lab can
 see an edge of that size. There is none here to see.
+
+## Zone parameter sweep (2026-08-25)
+
+`zonelab.py` + `z1..z6.py`. Question: is there a zone SETTING that makes
+只做多 + 上方無壓 positive on Bybit? Search on the top 40 coins, validate on
+41-120, coin-flip null throughout.
+
+**The owner's rule is the best filter found.** All zone signals pooled are
+gross -0.010R; longs-only with clear overhead is gross **+0.170R**.
+
+**Nothing is left to tune.** Every axis peaks at the shipped .pine defaults —
+zone height 0.5x ATR50, min strength 4, SR_LEN 15, max breaks 2, 15m bars.
+Higher timeframes are worse, not better: gross goes negative by 30m.
+
+**The limit entry is the one real lever**, and it is what this trade already
+is — you are bidding at a support level, not chasing:
+
+    taker entry           cost 0.31R    net ~-0.14R
+    resting limit         cost 0.196R   net  -0.039R   fill 88-91%
+    + maker TP on wins    cost 0.161R   net  +0.009R   CI [-0.18,+0.20]
+
+The orders that do NOT fill are zone breaks — losses avoided, not winners
+missed, because the order is pulled when the level closes through.
+
+**It still is not positive.** In-sample +0.109R was the best of ~30 settings;
+out-of-sample it is -0.122R; pooled -0.039R. Under the most favourable honest
+cost model the ceiling is break-even, CI straddling zero either way.
