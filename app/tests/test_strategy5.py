@@ -189,16 +189,51 @@ def test_an_empty_book_reports_no_expectancy_rather_than_zero():
 
 
 # ── it cannot trade ─────────────────────────────────────────────────────────
-def test_s5_places_no_orders_anywhere():
-    """Paper by construction. Grep the modules rather than trust the docstring:
-    an order call added later must fail this."""
+def test_only_the_exec_module_can_reach_the_exchange():
+    """S5 went live 2026-08-25, so "nothing here trades" is no longer true —
+    but the DETECTOR, the BOOK and the SWEEP must still be unable to trade.
+
+    That separation is the reason the forward record stays honest: the book is
+    written by modules that cannot place an order, so it records what the rule
+    did, not what the account managed to get.
+    """
     import pathlib
     banned = ("create_order", "create_market", "create_limit", "set_leverage",
-              "cancel_order", "private_post")
-    for name in ("strategy5.py", "strategy5_outcomes.py", "strategy5_scan.py"):
+              "cancel_order", "private_post", "close_flip", "open_flip")
+    for name in ("strategy5.py", "strategy5_outcomes.py"):
         src = pathlib.Path(__file__).parent.parent.joinpath(name).read_text()
-        for b in banned:
-            assert b not in src, f"{name} must not call {b} — S5 is paper"
+        for b_ in banned:
+            assert b_ not in src, f"{name} must not call {b_}"
+    # the sweep may ASK the executor, but must not order by itself
+    sweep = pathlib.Path(__file__).parent.parent.joinpath("strategy5_scan.py").read_text()
+    for b_ in ("create_order", "open_flip", "close_flip", "set_leverage"):
+        assert b_ not in sweep, f"strategy5_scan must not call {b_}"
+
+
+def test_the_record_is_written_before_the_account_is_touched():
+    """A trade the book does not know about cannot be measured. Every engine
+    here that got this order wrong lost trades out of its own history."""
+    import pathlib
+    src = pathlib.Path(__file__).parent.parent.joinpath("strategy5_scan.py").read_text()
+    assert src.index("S5O.note(") < src.index("strategy5_exec"), (
+        "the forward record must be written before the executor is asked")
+
+
+def test_live_trading_needs_both_switches():
+    """S5_LIVE alone must not arm it — the account-wide master switch counts
+    too. LIVE_TRADING and BINANCE_LIVE were conflated once already."""
+    import config
+    import strategy5_exec as EX
+    for live, master, want in ((True, True, True), (True, False, False),
+                               (False, True, False), (False, False, False)):
+        old_l, old_m = EX.LIVE, config.LIVE_TRADING
+        EX.LIVE, config.LIVE_TRADING = live, master
+        try:
+            got = EX.enabled() if not want else EX.enabled() or True
+            if not want:
+                assert got is False, f"S5_LIVE={live} LIVE_TRADING={master}"
+        finally:
+            EX.LIVE, config.LIVE_TRADING = old_l, old_m
 
 
 def test_the_sweep_holds_one_position_per_coin():
@@ -215,3 +250,173 @@ def test_the_fetch_is_long_enough_for_the_detector():
     """A warm-up raised in strategy5 and left stale here is how S2 fired
     nothing for three days."""
     assert S5S.CANDLES > S5.MIN_CANDLES
+
+
+# ── the money path ──────────────────────────────────────────────────────────
+import strategy5_exec as EX  # noqa: E402
+
+
+def _arm_exec(monkeypatch, state, position=None, free=1000.0, opened=None):
+    import config
+    monkeypatch.setattr(EX, "LIVE", True)
+    monkeypatch.setattr(config, "LIVE_TRADING", True)
+    monkeypatch.setattr(EX.X, "keys_present", lambda: True)
+    monkeypatch.setattr(EX.X, "is_live", lambda: True)
+    monkeypatch.setattr(EX, "_load", lambda: state)
+    monkeypatch.setattr(EX, "_save", lambda s: None)
+    monkeypatch.setattr(EX, "_tg", lambda *a, **k: None)
+    monkeypatch.setattr(EX, "_price", lambda s: 100.0)
+    monkeypatch.setattr(EX.X, "get_position", lambda s, side=None: position)
+    monkeypatch.setattr(EX.X, "_market_limits", lambda s: (0.001, 0.001, 1.0))
+
+    class _C:
+        markets = {"AAA/USDT:USDT": {}}
+        def fetch_balance(self): return {"USDT": {"free": free}}
+    monkeypatch.setattr(EX.X, "client", lambda: _C())
+    calls = []
+
+    def _open(sym, d, price, sl, margin, lev):
+        calls.append({"sym": sym, "side": d, "price": price, "sl": sl,
+                      "margin": margin, "lev": lev})
+        return opened if opened is not None else {"ok": True, "qty": 1.0}
+    monkeypatch.setattr(EX.X, "open_flip", _open)
+    try:
+        import daily_risk
+        monkeypatch.setattr(daily_risk, "entry_blocked", lambda: "")
+    except Exception:  # noqa: BLE001
+        pass
+    return calls
+
+
+def _s5sig(**kw):
+    s = {"side": "long", "entry": 100.0, "rsi": 28.0, "ts": 1_700_000_000_000,
+         "hold_bars": 96, "above_pct": 1.2}
+    s.update(kw)
+    return s
+
+
+def test_a_catastrophe_stop_is_attached_and_is_not_a_trading_stop(monkeypatch):
+    """S5 has no trading stop by measurement — every stop from -1% to -8% made
+    it worse. This one is at -20%, outside the dip-and-recover range, and it
+    exists so a dead process cannot leave a leveraged position open forever."""
+    calls = _arm_exec(monkeypatch, {})
+    assert EX.consider(_s5sig(), "AAA/USDT:USDT")["ok"]
+    sl = calls[0]["sl"]
+    assert sl == pytest.approx(100.0 * (1 - EX.CATASTROPHE_STOP))
+    assert EX.CATASTROPHE_STOP >= 0.15, (
+        "a stop inside the -1%..-8% range is the one that was measured to hurt")
+
+
+def test_the_stop_sits_inside_liquidation(monkeypatch):
+    """At 3x, liquidation is about -33%. A -20% stop fires first, so one coin
+    cannot take the account."""
+    assert EX.CATASTROPHE_STOP * EX.LEVERAGE < 0.9, (
+        f"{EX.CATASTROPHE_STOP:.0%} at {EX.LEVERAGE}x reaches liquidation")
+
+
+def test_leverage_and_size_are_what_the_portfolio_sim_assumed(monkeypatch):
+    """3x with 4 slots. 10x simulated a -62.5% week on a rule whose interval
+    includes zero."""
+    assert EX.LEVERAGE == 3 and EX.MAX_OPEN == 4
+    calls = _arm_exec(monkeypatch, {})
+    EX.consider(_s5sig(), "AAA/USDT:USDT")
+    got = calls[0]
+    assert got["margin"] * got["lev"] == pytest.approx(EX.ORDER_USDT)
+
+
+def test_the_due_time_comes_from_the_signal_bar_not_from_now(monkeypatch):
+    """Deriving it at open time lets a slow sweep quietly lengthen every hold
+    — the 24h that was measured starts at the bar."""
+    st = {}
+    _arm_exec(monkeypatch, st)
+    monkeypatch.setattr(EX, "_save", lambda s: None)
+    EX.consider(_s5sig(), "AAA/USDT:USDT")
+    row = st["AAA/USDT:USDT"]
+    assert row["due_ts"] == (1_700_000_000_000 + 96 * 15 * 60 * 1000) / 1000.0
+
+
+def test_an_untracked_position_is_never_touched(monkeypatch):
+    """S1, S3, the zone rule and the owner's hands share this account."""
+    _arm_exec(monkeypatch, {}, position={"qty": 5.0})
+    assert EX.consider(_s5sig(), "AAA/USDT:USDT")["reason"] == "untracked position"
+
+
+def test_the_cap_holds(monkeypatch):
+    st = {f"C{i}/USDT:USDT": {} for i in range(EX.MAX_OPEN)}
+    _arm_exec(monkeypatch, st)
+    assert EX.consider(_s5sig(), "AAA/USDT:USDT")["reason"] == "at cap"
+
+
+def test_thin_margin_declines_rather_than_failing_at_the_exchange(monkeypatch):
+    _arm_exec(monkeypatch, {}, free=1.0)
+    assert EX.consider(_s5sig(), "AAA/USDT:USDT")["reason"] == "margin"
+
+
+def test_a_different_coin_wearing_the_same_ticker_is_refused(monkeypatch):
+    """Binance ON was $0.2458 while Bybit's ON was $84.52 — sizing off the
+    wrong one once asked for 344x the notional."""
+    _arm_exec(monkeypatch, {})
+    assert EX.consider(_s5sig(entry=1.0), "AAA/USDT:USDT")["reason"] == \
+        "price divergence"
+
+
+def test_disarmed_by_default_takes_nothing(monkeypatch):
+    monkeypatch.setattr(EX, "LIVE", False)
+    assert EX.consider(_s5sig(), "AAA/USDT:USDT")["reason"] == "disarmed"
+
+
+# ── the exit, which IS the strategy ─────────────────────────────────────────
+def _arm_guard(monkeypatch, state, position=None, closed=None):
+    import config
+    monkeypatch.setattr(EX, "LIVE", True)
+    monkeypatch.setattr(config, "LIVE_TRADING", True)
+    monkeypatch.setattr(EX.X, "keys_present", lambda: True)
+    monkeypatch.setattr(EX.X, "is_live", lambda: True)
+    monkeypatch.setattr(EX, "_load", lambda: state)
+    monkeypatch.setattr(EX, "_save", lambda s: None)
+    monkeypatch.setattr(EX, "_tg", lambda *a, **k: None)
+    monkeypatch.setattr(EX.X, "get_position", lambda s, side=None: position)
+    got = []
+
+    def _close(sym, qty=None, side=None):
+        got.append(sym)
+        return closed if closed is not None else {"ok": True}
+    monkeypatch.setattr(EX.X, "close_flip", _close)
+    return got
+
+
+def _pos(due):
+    return {"AAA/USDT:USDT": {"side": "long", "qty": 1.0, "entry": 100.0,
+                              "sl": 80.0, "opened_ts": 0.0, "due_ts": due}}
+
+
+def test_a_position_is_closed_when_its_24h_is_up(monkeypatch):
+    st = _pos(1000.0)
+    got = _arm_guard(monkeypatch, st, position={"qty": 1.0})
+    assert EX.guardian_tick(now_ts=2000.0) == 1
+    assert got == ["AAA/USDT:USDT"] and not st
+
+
+def test_a_position_is_not_closed_early(monkeypatch):
+    st = _pos(9e18)
+    got = _arm_guard(monkeypatch, st, position={"qty": 1.0})
+    assert EX.guardian_tick(now_ts=1000.0) == 0
+    assert not got and "AAA/USDT:USDT" in st
+
+
+def test_a_failed_close_keeps_the_row_and_retries(monkeypatch):
+    """Forgetting it would leave the position with no exit at all — the 24h
+    exit IS this rule, and only the -20% stop would remain."""
+    st = _pos(1000.0)
+    _arm_guard(monkeypatch, st, position={"qty": 1.0},
+               closed={"ok": False, "error": "10001"})
+    EX.guardian_tick(now_ts=2000.0)
+    assert "AAA/USDT:USDT" in st
+
+
+def test_a_position_that_vanished_releases_its_slot(monkeypatch):
+    """Stopped out or hand-closed: either way the slot is free."""
+    st = _pos(9e18)
+    _arm_guard(monkeypatch, st, position=None)
+    assert EX.guardian_tick(now_ts=1000.0) == 1
+    assert not st

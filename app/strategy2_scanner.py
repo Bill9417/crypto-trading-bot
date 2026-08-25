@@ -1034,6 +1034,16 @@ def main() -> None:
                       f" · holding {_s5.get('held')} · errors {_s5.get('errors')}")
         except Exception as exc:  # noqa: BLE001
             print(f"[s5] sweep error: {exc}")
+        # 🧹 S5's EXIT. The rule is "hold 24h then leave", so this tick IS
+        # the exit — a position whose guardian does not run has only its
+        # -20% catastrophe stop under it.
+        try:
+            import strategy5_exec
+            _s5g = strategy5_exec.guardian_tick()
+            if _s5g:
+                print(f"[s5-exec] closed/cleared {_s5g} position(s)")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[s5-exec] guardian error: {exc}")
         try:
             import strategy5_outcomes
             _s5o = strategy5_outcomes.tick()

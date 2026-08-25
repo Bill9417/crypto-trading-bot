@@ -56,7 +56,8 @@ def sweep(client=None, now_ts: float = None) -> dict:
     now_ts = now_ts if now_ts is not None else time.time()
     store = S5O.load()
     held = _open_symbols(store)
-    out = {"scanned": 0, "fired": 0, "errors": 0, "held": len(held)}
+    out = {"scanned": 0, "fired": 0, "errors": 0, "opened": 0,
+           "held": len(held)}
     for sym in universe(client):
         if sym in held:                    # one position per coin
             continue
@@ -82,6 +83,18 @@ def sweep(client=None, now_ts: float = None) -> dict:
             held.add(sym)
             print(f"[s5] 順勢回檔 {base} RSI {sig['rsi']} "
                   f"· {sig['above_pct']:+.2f}% above EMA{S5.EMA_TREND}")
+            # The RECORD is written first and unconditionally; the account
+            # only ever sees signals that are already in the book. A trade
+            # the record does not know about cannot be measured, and every
+            # engine here that got that order wrong lost trades from its own
+            # history.
+            try:
+                import strategy5_exec
+                r = strategy5_exec.consider(sig, sym)
+                if r.get("ok") and r.get("reason") == "opened":
+                    out["opened"] = out.get("opened", 0) + 1
+            except Exception as exc:  # noqa: BLE001
+                print(f"[s5] exec error {sym}: {exc}")
     if out["fired"]:
         S5O.save(store)
     return out
