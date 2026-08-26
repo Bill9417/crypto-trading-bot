@@ -169,3 +169,26 @@ Look down the net and cost columns: in EVERY slice the loss is almost exactly
 ONE cost. That is what gross ~ 0 looks like — the detector carries no
 directional information and the whole loss is the rake. A losing strategy is
 invertible only when it is WRONG; this one is merely TAXED.
+
+## 只做多＋站上隧道, inverted (2026-08-26)
+
+`tunnel_inv.py`. This variant is the ONLY one that ever cleared the inversion
+bar. On the live book: net -0.713R, 15% win, 327 trades — against a threshold
+of -2 x cost = -0.625R. Flipping it computes to +0.088R.
+
+Then the span: those 327 trades came from 24.2 HOURS across 208 coins, on a
+day the card itself labels BTC 下跌, 3 wins to 36 losses. That is one market
+moment counted 327 times.
+
+Over 180 days, the same rule and the same flip:
+
+                                   n      net       gross
+    in-sample   as-is           4,129   -0.393R    -0.014R
+    in-sample   INVERTED        4,129   -0.314R    +0.064R
+    OOS 41-120  as-is           8,129   -0.427R    -0.058R
+    OOS 41-120  INVERTED        8,125   -0.294R    +0.075R
+
+The gross does flip, almost exactly, which is the arithmetic working. The net
+does not clear zero because cost (0.37R here) is charged both ways. A day when
+longs lost because the market fell inverts to a day when shorts won because
+the market fell — that is the market, not the rule.
