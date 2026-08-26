@@ -17,7 +17,11 @@ import re
 import config
 import restart_ctl
 
-SAFETY = ("LIVE_TRADING", "S4_EXEC", "STRATEGY3_LIVE", "S1_BYBIT_MIRROR")
+# S4_EXEC was here until S4 was deleted 2026-08-26. S5_LIVE and S6_LIVE
+# replace it: they are the switches that now decide whether an engine can
+# spend money, and a restart inheriting a stale one is the bug this guards.
+SAFETY = ("LIVE_TRADING", "S5_LIVE", "S6_LIVE", "STRATEGY3_LIVE",
+          "S1_BYBIT_MIRROR")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(config.__file__)))
 
 
@@ -30,7 +34,7 @@ def test_config_knows_which_keys_came_from_the_file():
 
 def test_the_restart_child_does_not_inherit_env_file_values(monkeypatch):
     monkeypatch.setenv("LIVE_TRADING", "true")
-    monkeypatch.setenv("S4_EXEC", "bybit")
+    monkeypatch.setenv("S5_LIVE", "true")
     env = restart_ctl._clean_env()
     for k in SAFETY:
         assert k not in env, f"{k} survives into the restart — .env edits are ignored"

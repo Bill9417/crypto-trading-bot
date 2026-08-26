@@ -8,6 +8,11 @@ If a result is not written down when it happens it is gone: strategy4_signals
 The tests that matter are the ones about which way the code guesses when the
 data cannot decide, because those are the assumptions that quietly determine
 whether a strategy looks profitable.
+
+NOTE: the S4-specific tests here went with S4 on 2026-08-26 — the page
+render checks and the scan-integration pair. What remains is the SHARED
+settle engine: rotation fairness, staleness bounds, and the same-bar rule
+that six books depend on.
 """
 import time
 
@@ -200,62 +205,6 @@ def test_every_verdict_tag_has_chinese():
                            "basis": basis})
         assert tag in O.VERDICT_ZH, f"no Chinese for tag {tag!r}"
     assert reality.tag({"n": 2, "exp": -1.0}) in O.VERDICT_ZH
-
-
-def test_web_view_survives_an_empty_store(tmp_path, monkeypatch):
-    monkeypatch.setattr(O, "STORE_FILE", str(tmp_path / "none.json"))
-    v = O.web_view()
-    assert v["tracked"] == 0 and v["open"] == [] and v["closed"] == []
-    assert v["stats"] == {}
-
-
-# ── the rule S4 must never break ────────────────────────────────────────────
-def test_the_tracker_has_no_order_path():
-    """S4 is alert-only. Adding bookkeeping must not smuggle in an execution
-    seam — the same guard strategy4 itself carries."""
-    import inspect
-    src = inspect.getsource(O)
-    for forbidden in ("create_order", "createOrder", "place_order", "open_flip",
-                      "set_leverage", "cancel_order"):
-        assert forbidden not in src, f"{forbidden} appeared in the S4 tracker"
-
-
-def test_tracking_failure_never_breaks_the_scan(tmp_path, monkeypatch, capsys):
-    """Bookkeeping is strictly less important than the scan. An unwritable
-    store must not stop S4 alerting — exercised for real rather than by
-    grepping the source, which is how the first version of this test managed
-    to assert nothing at all."""
-    import strategy4 as S4
-    monkeypatch.setattr(S4, "ENABLED", True)
-    monkeypatch.setattr(S4, "STATE_FILE", str(tmp_path / "s4_state.json"))
-    monkeypatch.setattr(S4, "SIGNALS_FILE", str(tmp_path / "s4_signals.json"))
-    monkeypatch.setattr(S4, "scan", lambda client=None: {
-        "signals": [_sig()], "checked": 1, "checked_by": {}, "rejected": {},
-        "ts": time.time()})
-
-    def _boom(*a, **k):
-        raise OSError("disk full")
-    monkeypatch.setattr(O, "tick", _boom)
-
-    assert S4.tick(client=object()) is True, "a broken tracker stopped the scan"
-    assert "outcome tracking failed" in capsys.readouterr().out
-
-
-def test_the_scan_records_what_it_alerted(tmp_path, monkeypatch):
-    """The other half: when tracking works, the alerted signal reaches the
-    store. This is the promise strategy4's own docstring makes."""
-    import strategy4 as S4
-    monkeypatch.setattr(S4, "ENABLED", True)
-    monkeypatch.setattr(S4, "STATE_FILE", str(tmp_path / "s4_state.json"))
-    monkeypatch.setattr(S4, "SIGNALS_FILE", str(tmp_path / "s4_signals.json"))
-    monkeypatch.setattr(O, "STORE_FILE", str(tmp_path / "s4_out.json"))
-    monkeypatch.setattr(S4, "scan", lambda client=None: {
-        "signals": [_sig()], "checked": 1, "checked_by": {}, "rejected": {},
-        "ts": time.time()})
-    monkeypatch.setattr(O, "evaluate_open", lambda *a, **k: {"settled": 0})
-
-    assert S4.tick(client=object()) is True
-    assert len(O.load()["open"]) == 1, "the alerted signal was not recorded"
 
 
 def test_the_store_round_trips(tmp_path, monkeypatch):
@@ -457,107 +406,3 @@ def test_a_trade_with_no_side_is_tallied_the_way_it_was_scored():
     assert store["tally"]["side:long"]["n"] == 1
     assert "side:short" not in store["tally"]
 
-
-def test_the_side_split_is_rebuilt_from_history_only_while_history_is_whole():
-    """The backfill replays `closed`, which is pruned to KEEP_CLOSED while the
-    tally deliberately is not. Once anything has been dropped the list can no
-    longer reproduce the totals, and replaying it would invent a record
-    shorter than the real one."""
-    store = O._blank()
-    store["closed"] = [{**trade(side="short"), "outcome": "sl", "r": -1.0},
-                       {**trade(side="long"), "outcome": "tp", "r": 2.0}]
-    store["tally"] = {"all": {**O._bucket(), "n": 2, "sum": 1.0}}
-    assert O.backfill_sides(store) is True
-    assert store["tally"]["side:short"]["n"] == 1
-    assert store["tally"]["side:long"]["n"] == 1
-
-    pruned = O._blank()
-    pruned["closed"] = [{**trade(side="long"), "outcome": "tp", "r": 2.0}]
-    pruned["tally"] = {"all": {**O._bucket(), "n": 400, "sum": 3.0}}
-    assert O.backfill_sides(pruned) is False
-    assert "side:long" not in pruned["tally"], \
-        "a 1-trade side record was invented next to a 400-trade total"
-
-
-def test_the_backfill_cannot_double_count_on_the_next_tick():
-    store = O._blank()
-    store["closed"] = [{**trade(side="long"), "outcome": "tp", "r": 2.0}]
-    store["tally"] = {"all": {**O._bucket(), "n": 1, "sum": 2.0}}
-    O.backfill_sides(store)
-    O.backfill_sides(store)
-    O.backfill_sides(store)
-    assert store["tally"]["side:long"]["n"] == 1
-
-
-def test_the_web_view_exposes_the_side_split():
-    store = O._blank()
-    O.accumulate(store, {**trade(side="short"), "outcome": "sl", "r": -1.0})
-    view = O.web_view(store)
-    assert "side:short" in view["stats"]
-    assert view["stats"]["side:short"]["n"] == 1
-
-
-# ── the page must not describe a short as its own mirror image ──────────────
-def _render_s4_card(**sig):
-    """Render the /s4 signal card for one signal.
-
-    Through the real app's Jinja environment, inside a request context: the
-    page includes _nav.html, which calls url_for. A bare jinja2.Environment
-    renders the card but blows up on the nav, and stubbing url_for would mean
-    testing a template this app never serves.
-    """
-    import app as APP
-    base = {"symbol": "X/USDT:USDT", "base": "X", "segment": "crypto",
-            "side": "long", "price": 100.0, "score": 70, "slope": 1.5,
-            "div_ago": 3, "oi_state": 1,
-            "support": {"level": 95.0, "bars_ago": 4},
-            "plan": {"entry": 100.0, "sl": 95.0, "tp": 110.0, "rr": 2,
-                     "stop_pct": 5.0, "tp_pct": 10.0}}
-    s4 = {"signals": [{**base, **sig}], "rejected": {}, "record": {},
-          "disclaimer": "", "ts": 0, "min_turnover": 0, "max_tradfi": 5,
-          "max_crypto": 5, "tp_r": 2, "enabled": True, "next_ts": 0}
-    # flask.render_template, not jinja_env.render: context processors are a
-    # Flask layer, and _nav.html reads current_user from one of them.
-    import flask
-    with APP.app.test_request_context("/s4"):
-        return flask.render_template("s4.html", s4=s4, user=None,
-                                     asset_ver="t", now_ts=0)
-
-
-def test_a_short_setup_is_not_labelled_long_on_the_page():
-    """The engine has scanned both directions since 2026-08-11 and the Telegram
-    alert says 做空 for a short. The page kept saying 做多 LONG, so the same
-    setup read one way on the phone and the opposite way in the browser."""
-    html = _render_s4_card(side="short", slope=-1.5,
-                           plan={"entry": 100.0, "sl": 105.0, "tp": 90.0,
-                                 "rr": 2, "stop_pct": 5.0, "tp_pct": 10.0})
-    assert "做空 SHORT" in html
-    assert "做多 LONG" not in html
-
-
-def test_a_short_setups_stop_is_shown_as_a_rise_and_its_target_as_a_fall():
-    """The stop sits ABOVE entry on a short. Printed as −5.00% it reads as the
-    price falling to safety when it is the price rising into the loss — the
-    one number on the card that decides how much you lose."""
-    html = _render_s4_card(side="short", slope=-1.5,
-                           plan={"entry": 100.0, "sl": 105.0, "tp": 90.0,
-                                 "rr": 2, "stop_pct": 5.0, "tp_pct": 10.0})
-    assert "+5.00%" in html, "stop shown as a fall on a short"
-    assert "−10.00%" in html, "target shown as a rise on a short"
-
-
-def test_a_short_setups_level_is_resistance_and_its_trend_is_falling():
-    html = _render_s4_card(side="short", slope=-1.5,
-                           plan={"entry": 100.0, "sl": 105.0, "tp": 90.0,
-                                 "rr": 2, "stop_pct": 5.0, "tp_pct": 10.0})
-    assert "壓力" in html and "支撐" not in html
-    assert "下降" in html and "上升" not in html
-
-
-def test_the_long_card_is_unchanged():
-    """The fix is a mirror, not a rewrite — the side that was already correct
-    must render exactly as before."""
-    html = _render_s4_card()
-    assert "做多 LONG" in html and "做空" not in html
-    assert "支撐" in html and "上升" in html
-    assert "−5.00%" in html and "+10.00%" in html

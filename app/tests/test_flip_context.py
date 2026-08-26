@@ -45,11 +45,10 @@ def test_macd_reading_is_correct_not_merely_present(monkeypatch):
     histogram by one bar, shipped green — while the alert told the owner the
     opposite of what their chart shows.
     """
-    import strategy4
     up = _bars(400)                       # closes drift up: fast EMA leads
     ctx = BF.confirm_context(up)
     closes = [float(c[4]) for c in up]
-    macd, sigl = strategy4.macd_series(closes)
+    macd, sigl = BF.macd_series(closes)
     hist = [a - b for a, b in zip(macd, sigl, strict=False)]
     assert ctx["macd_above"] is (macd[-1] > sigl[-1])
     assert ctx["macd_rising"] is (hist[-1] > hist[-2])

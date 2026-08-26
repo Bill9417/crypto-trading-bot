@@ -1,4 +1,10 @@
-"""Did the S4 setup work? — outcome tracking for the alert-only radar.
+"""
+⚠️ THE NAME IS HISTORICAL. S4 was deleted 2026-08-26; this module stayed
+because settle() is the SHARED outcome engine — flip_outcomes,
+vegas_outcomes, zone_outcomes, vegas_reclaim, breakout_flip and
+trade_log all settle through it. Renaming it would touch eight modules
+for no behaviour change, so it keeps the name and carries this note.
+Did the S4 setup work? — outcome tracking for the alert-only radar.
 
 S4 fires alerts and never places an order, which makes it the one strategy here
 whose record has to be kept deliberately: there are no exchange fills to
@@ -54,6 +60,9 @@ MIN_STOP_PCT_DISPLAY = float(os.getenv("S4_MIN_STOP_PCT", "1.0"))
 # for ~140 symbols on the same tick, so a dozen more is not what threatens the
 # rate limit — but a cap of 6 was small enough to be smaller than the open book,
 # which is what broke the record (see evaluate_open).
+# The bar size every book here settles on. Was strategy4.TIMEFRAME;
+# owned locally now that the engine outlives that strategy.
+TIMEFRAME = os.getenv("OUTCOMES_TIMEFRAME", "15m")
 MAX_EVAL_PER_TICK = int(os.getenv("S4_EVAL_PER_TICK", "12"))
 KEEP_CLOSED = int(os.getenv("S4_KEEP_CLOSED", "400"))
 PACE_SEC = float(os.getenv("S4_PACE_SEC", "0.25"))
@@ -342,11 +351,16 @@ def evaluate_open(client=None, store: dict = None, now_ts: float = None,
     other, or it re-acquires the head of the queue forever and starves the book
     exactly the way the old ordering did.
     """
-    import strategy4 as S4
     store = load() if store is None else store
     now_ts = now_ts if now_ts is not None else time.time()
     max_eval = MAX_EVAL_PER_TICK if max_eval is None else max_eval
-    ex = client or S4._client()
+    if client is None:
+        # was strategy4._client() until S4 was deleted 2026-08-26. This engine
+        # is shared by six books; borrowing the exchange handle from one
+        # strategy is what tied it to that strategy's lifetime.
+        import strategy3_exec as _X
+        client = _X.client()
+    ex = client
 
     pending = sorted(store["open"].values(),
                      key=lambda t: (t.get("checked_ts") or 0, t.get("bar_ts") or 0))
@@ -356,7 +370,7 @@ def evaluate_open(client=None, store: dict = None, now_ts: float = None,
         need = int(TRACK_HOURS * 60 / 15) + 5
         trade["checked_ts"] = now_ts       # stamped before the call can fail
         try:
-            candles = _candles(ex, trade["symbol"], bar_ms, S4.TIMEFRAME, need)
+            candles = _candles(ex, trade["symbol"], bar_ms, TIMEFRAME, need)
         except Exception:  # noqa: BLE001 — a dead symbol must not stall the book
             done["errors"] += 1
             continue

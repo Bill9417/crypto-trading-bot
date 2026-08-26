@@ -589,7 +589,7 @@ def test_two_scanners_writing_state_do_not_collide(tmp_path, monkeypatch):
 # executor.py wraps send_message with a channel="trades" default, so its ~17
 # call sites are covered by that wrapper rather than listed one by one.
 PRIVATE_FEED_MODULES = ("bot.py", "s1_bybit_mirror.py", "strategy3_scanner.py",
-                        "strategy4.py", "strategy3_risk.py", "copy_engine.py")
+                        "strategy5_exec.py", "strategy6_exec.py", "strategy3_risk.py", "copy_engine.py")
 
 
 def _sends_with_channels(path):

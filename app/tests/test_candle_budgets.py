@@ -31,7 +31,6 @@ def _meter_need():
 # (module, attribute holding the fetch size, callable giving the requirement)
 BUDGETS = [
     ("strategy2_scanner", "CANDLES", _meter_need),
-    ("strategy4", "CANDLES", _meter_need),
     ("vegas_scan", "CANDLES", lambda: importlib.import_module("vegas_reclaim").WARMUP + 1),
     ("strategy3_scanner", "CANDLES",
      lambda: importlib.import_module("strategy3_signal").MIN_CANDLES),

@@ -142,7 +142,6 @@ LIVE_SWITCHES = {
     "BINANCE_LIVE": "false",        # S1 / S2 -> Binance orders
     "STRATEGY2_LIVE": "false",      # S2 as the live engine
     "STRATEGY3_LIVE": "false",      # S3 — Bybit flag-flip
-    "S4_EXEC": "off",               # S4 — Bybit perp orders
     "S1_BYBIT_MIRROR": "false",     # the S1 -> Bybit mirror
     # Armed 2026-08-23, DISARMED 2026-08-24 after 11 real trades and 11
     # losses. Bybit triggers TP/SL on MARK price while the books score

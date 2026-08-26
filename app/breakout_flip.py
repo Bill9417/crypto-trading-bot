@@ -73,6 +73,28 @@ LOOKBACK = int(os.getenv("BFLIP_LOOKBACK", "300"))
 
 
 # ── pivots ───────────────────────────────────────────────────────────────────
+
+def ema(values, period):
+    """Standard EMA, seeded with the first value."""
+    if not values or period < 1:
+        return []
+    k = 2.0 / (period + 1)
+    out = [float(values[0])]
+    for v in values[1:]:
+        out.append(float(v) * k + out[-1] * (1 - k))
+    return out
+
+
+# Moved here from strategy4.py when S4 was deleted 2026-08-26. This module
+# was its only consumer; leaving it behind would have kept a 1,400-line
+# detector alive for one indicator.
+def macd_series(closes, fast=12, slow=26, signal=9):
+    if len(closes) < slow + signal:
+        return [], []
+    ef, es = ema(closes, fast), ema(closes, slow)
+    line = [a - b for a, b in zip(ef, es, strict=False)]
+    return line, ema(line, signal)
+
 def swing_highs(highs: list, left: int = PIVOT_LEFT, right: int = PIVOT_RIGHT,
                 known_by: int = None) -> list:
     """[(index, price)] of confirmed swing highs.
@@ -604,8 +626,7 @@ def confirm_context(closed: list, at: int = None) -> dict:
             return {}                   # not measured — never a neutral default
         closes = [float(c[4]) for c in window]
         vols = [float(c[5]) for c in window]
-        import strategy4
-        macd_line, sig_line = strategy4.macd_series(closes)
+        macd_line, sig_line = macd_series(closes)
         if not macd_line or len(macd_line) < 3:
             return {}
         hist = [a - b for a, b in zip(macd_line, sig_line, strict=False)]

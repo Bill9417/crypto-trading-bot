@@ -30,7 +30,7 @@ def _html(path):
 
 
 def test_every_authenticated_page_has_the_bar_and_a_way_home():
-    for path in ("/coin", "/market", "/s4", "/reality", "/universe"):
+    for path in ("/coin", "/market", "/reality", "/universe"):
         h = _html(path)
         assert 'class="wsb-top"' in h, f"{path} has no mobile top bar"
         assert 'class="wsb-top-home"' in h, f"{path} has no way back to the dashboard"
@@ -48,7 +48,6 @@ def test_the_bar_says_which_page_you_are_on():
         return m.group(1).strip()
 
     assert title("/coin") == "幣種分析"
-    assert title("/s4") == "S4 Radar"
     assert title("/market") == "Market Pulse"
 
 

@@ -767,7 +767,7 @@ def sync_record_states_in_scan_data() -> None:
 # this ONE value whenever app.css / i18n.js change and every template busts its
 # cache — no more hunting down 10 hardcoded copies (which once shipped an
 # unstyled page to users). Templates reference it as ?v={{ asset_ver }}.
-ASSET_VER = "20260829"
+ASSET_VER = "20260830"
 
 
 @app.context_processor
@@ -3586,38 +3586,36 @@ def _strategies_params() -> dict:
         # Its thresholds are env-driven and several were retuned this month; a
         # rules page quoting a literal is a rules page that lies the first time
         # one moves.
-        "s4": _s4_params(),
         "s5": _s5_params(),
     }
 
 
-def _s4_params() -> dict:
-    """S4's rule numbers, straight off the modules that enforce them."""
+def _s5_params() -> dict:
+    """S5 順勢回檔 — the rule's live numbers AND its own measurement, together.
+
+    The measured figures are hard-coded HERE rather than recomputed, because
+    they describe a 180-day study that is not re-run per request; and they sit
+    beside the live record so the page can show the claim and the evidence for
+    it failing or holding, on the same screen.
+    """
     try:
-        import strategy4 as S4
-        import strategy4_exec as X
-    except Exception as exc:  # noqa: BLE001 — the hub must still render
-        return {"error": str(exc)[:120]}
-    return {
-        "tf": S4.TIMEFRAME,
-        "min_turnover": int(S4.MIN_TURNOVER),
-        "max_tradfi": S4.MAX_TRADFI, "max_crypto": S4.MAX_CRYPTO,
-        "div_sources": "MACD / KD / Fisher / RSI / CVD",
-        "min_div": S4.MIN_DIV_SOURCES,
-        "div_lookback": S4.DIV_LOOKBACK,
-        "require_oi": S4.REQUIRE_OI,
-        "min_stop": round(S4.MIN_STOP_PCT * 100, 2),
-        "max_stop": round(S4.MAX_STOP_PCT * 100, 1),
-        "tp_r": S4.TP_R,
-        "cooldown_h": round(S4.COOLDOWN_SEC / 3600, 1),
-        "long": S4.ENABLE_LONG, "short": S4.ENABLE_SHORT,
-        # Execution — the half that spends money.
-        "exec_on": X.enabled(),
-        "order_usdt": X.ORDER_USDT, "leverage": X.LEVERAGE,
-        "margin": round(X.ORDER_USDT / max(X.LEVERAGE, 1), 1),
-        "max_concurrent": X.MAX_CONCURRENT,
-        "worst_case": round(X.MAX_CONCURRENT * X.ORDER_USDT * S4.MAX_STOP_PCT, 1),
-    }
+        import strategy5 as S5
+        import strategy5_outcomes as S5O
+        return {
+            "rsi_max": int(S5.RSI_MAX), "ema": S5.EMA_TREND,
+            "hold_h": S5.HOLD_BARS // 4, "tf": S5.TIMEFRAME,
+            "measured": {
+                "in_sample": 0.381, "in_n": 283,
+                "oos": 0.203, "oos_n": 475,
+                "pooled": 0.268, "pooled_maker": 0.383, "pooled_n": 751,
+                "ci_lo": -0.288, "ci_hi": 0.840,
+                "vs_random": 1.509, "vs_lo": 0.587, "vs_hi": 2.579,
+                "median_trade": -0.031, "days": 180, "coins": 119,
+            },
+            "record": S5O.stats(),
+        }
+    except Exception as exc:  # noqa: BLE001 — a missing book must not 500 the hub
+        return {"error": str(exc)[:200]}
 
 
 def build_strategies_status() -> dict:
@@ -3625,7 +3623,7 @@ def build_strategies_status() -> dict:
     branch is failure-safe — one strategy's data source being down must not blank
     the others or 500 the page."""
     import config
-    out = {"s1": {}, "s2": {}, "s3": {}, "s4": {}}
+    out = {"s1": {}, "s2": {}, "s3": {}}
 
     # ── S1 — latest scan funnel + best armed/queued setup ──
     try:
@@ -3700,68 +3698,9 @@ def build_strategies_status() -> dict:
     except Exception as exc:  # noqa: BLE001
         out["s3"] = {"error": str(exc), "symbols": []}
 
-    # ── S4 — last sweep, what it is tracking, and what it has actually done ──
-    try:
-        out["s4"] = _s4_status()
-    except Exception as exc:  # noqa: BLE001
-        out["s4"] = {"error": str(exc)}
-
     return out
 
 
-def _s4_status() -> dict:
-    """S4's live situation. The track record is included and is allowed to be
-    EMPTY: it was reset 2026-08-19, and a hub that quietly showed the archived
-    numbers would be reporting a book that is no longer being run."""
-    import strategy4 as S4
-    import strategy4_exec as X
-    import strategy4_outcomes as O
-    path = os.path.join(os.path.dirname(__file__), "strategy4_signals.json")
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            sd = json.load(f) or {}
-    except Exception:  # noqa: BLE001
-        sd = {}
-    sigs = sd.get("signals") or []
-    view = O.web_view() or {}
-    stats = (view.get("stats") or {}).get("all") or {}
-    blocked = []
-    try:
-        blocked = sorted(k.split("/")[0] for k in (X._blocked() or {}))
-    except Exception:  # noqa: BLE001
-        pass
-    ts = float(sd.get("ts") or 0)
-    return {
-        "enabled": S4.ENABLED,
-        "exec_on": X.enabled(),
-        "fresh": bool(ts) and (time.time() - ts) < 3600,
-        "last_scan": sd.get("ts"),
-        "checked": sd.get("checked") or 0,
-        "checked_by": sd.get("checked_by") or {},
-        "count": len(sigs),
-        "shadow_count": len(sd.get("shadow") or []),
-        "rejected": sd.get("rejected") or {},
-        "signals": [{
-            "base": s.get("base"), "side": s.get("side"), "segment": s.get("segment"),
-            "score": s.get("score"), "quality": s.get("quality"),
-            "div": s.get("div_sources") or [],
-            "entry": (s.get("plan") or {}).get("entry"),
-            "sl": (s.get("plan") or {}).get("sl"),
-            "tp": (s.get("plan") or {}).get("tp"),
-            "stop_pct": (s.get("plan") or {}).get("stop_pct"),
-        } for s in sigs[:5]],
-        "open": len(view.get("open") or []),
-        "shadow_open": len(view.get("shadow_open") or []),
-        # n=0 after the reset is the honest answer, not a missing one.
-        "record": {"n": stats.get("n", 0), "exp": stats.get("exp"),
-                   "wr": stats.get("wr"), "pf": stats.get("pf"),
-                   "verdict": stats.get("verdict_zh") or stats.get("verdict")},
-        "blocked": blocked,
-    }
-
-
-@app.route("/strategies")
-@login_required
 def strategies():
     """One hub for all three strategies — tab buttons switch between S1/S2/S3,
     each showing its RULES (prose in-template, live numbers from config) and its
@@ -5046,53 +4985,6 @@ def markets_page():
                            invite_url=_invite_url())
 
 
-@app.route("/s4")
-@login_required
-def s4_page():
-    """S4 — Bybit TradFi perp scanner. Reads the last scan's state file; it
-    never scans on a page load, or every visitor would fire 60 exchange calls.
-
-    login_required, unlike /tw and /us: those carry public market data, this
-    carries entry/stop/target levels the owner is acting on. Not admin_required
-    — there is no account information on it, and members of the signal group
-    are the intended audience."""
-    import strategy4
-    try:
-        view = strategy4.web_view()
-    except Exception as exc:  # noqa: BLE001 — a broken scan must not 500 the page
-        view = {"signals": [], "error": str(exc)[:200],
-                "disclaimer": strategy4.DISCLAIMER}
-    return render_template("s4.html", s4=view, user=current_user)
-
-
-def _s5_params() -> dict:
-    """S5 順勢回檔 — the rule's live numbers AND its own measurement, together.
-
-    The measured figures are hard-coded HERE rather than recomputed, because
-    they describe a 180-day study that is not re-run per request; and they sit
-    beside the live record so the page can show the claim and the evidence for
-    it failing or holding, on the same screen.
-    """
-    try:
-        import strategy5 as S5
-        import strategy5_outcomes as S5O
-        return {
-            "rsi_max": int(S5.RSI_MAX), "ema": S5.EMA_TREND,
-            "hold_h": S5.HOLD_BARS // 4, "tf": S5.TIMEFRAME,
-            "measured": {
-                "in_sample": 0.381, "in_n": 283,
-                "oos": 0.203, "oos_n": 475,
-                "pooled": 0.268, "pooled_maker": 0.383, "pooled_n": 751,
-                "ci_lo": -0.288, "ci_hi": 0.840,
-                "vs_random": 1.509, "vs_lo": 0.587, "vs_hi": 2.579,
-                "median_trade": -0.031, "days": 180, "coins": 119,
-            },
-            "record": S5O.stats(),
-        }
-    except Exception as exc:  # noqa: BLE001 — a missing book must not 500 the hub
-        return {"error": str(exc)[:200]}
-
-
 @app.route("/api/s5")
 @login_required
 def api_s5():
@@ -5103,21 +4995,6 @@ def api_s5():
         return jsonify(strategy5_outcomes.web_view())
     except Exception as exc:  # noqa: BLE001
         return jsonify({"stats": {"n": 0}, "rows": [], "error": str(exc)[:200]}), 200
-
-
-@app.route("/api/s4")
-@login_required
-def api_s4():
-    """The last S4 scan as JSON — same payload the /s4 page renders, so the
-    dashboard can carry the live setups instead of making the owner remember
-    to open a second page. Login-gated for the same reason /s4 is: these are
-    entry/stop/target levels, not public market data."""
-    import strategy4
-    try:
-        return jsonify(strategy4.web_view())
-    except Exception as exc:  # noqa: BLE001 — a broken scan must not 500 a card
-        return jsonify({"signals": [], "rejected": {}, "error": str(exc)[:200],
-                        "disclaimer": strategy4.DISCLAIMER}), 200
 
 
 @app.route("/us")

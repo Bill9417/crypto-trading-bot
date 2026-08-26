@@ -62,7 +62,7 @@
     {% if current_user.is_admin %}
     <a href="{{ url_for('performance') }}" class="wsb-item{% if request.endpoint == 'performance' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-bars"/></svg><span>Performance</span></a>
     {% endif %}
-    <a href="/s4" class="wsb-item{% if request.endpoint == 's4_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-target"/></svg><span>S4 Radar</span></a>
+    
     <a href="/reality" class="wsb-item{% if request.endpoint == 'reality_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-sliders"/></svg><span>Reality Check</span></a>
     <a href="/trades" class="wsb-item{% if request.endpoint == 'trades_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-sliders"/></svg><span>Trade Log</span></a>
 

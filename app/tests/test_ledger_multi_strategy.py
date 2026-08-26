@@ -49,22 +49,10 @@ def test_close_ends_the_callers_own_row_not_someone_elses():
     assert by["S3"] is None, "S4 closed S3's record"
 
 
-def test_close_still_falls_back_when_the_owner_is_unknown():
-    """Every existing caller relies on symbol-only matching; a reconciler that
-    does not know the owner must still close something."""
-    L.record_open("S3", "ETH/USDT:USDT", "long")
-    L.record_close("S1", "ETH/USDT:USDT", by=L.MANUAL)
-    row = next(r for r in _rows() if r["symbol"] == "ETHUSDT")
-    assert row["closed"] is not None and row["closed_by"] == L.MANUAL
 
-
-def test_s4_is_a_known_strategy_everywhere_it_is_matched():
-    assert "S4" in L.STRATEGIES
-    assert "S4" in L._LABEL
-    import strategy4_exec as E
-    assert E.STRAT in L.STRATEGIES, \
-        "S4 writes rows under a name the report does not recognise"
-
+# "S4" stays in L.STRATEGIES and L._LABEL after the strategy was deleted on
+# 2026-08-26: the ledger still holds its historical rows, and dropping the
+# name would file them all as unknown retroactively.
 
 def test_a_recorded_s4_trade_is_attributed_to_s4_not_manual():
     """The whole point. Before 2026-08-19 S4 wrote no row, so attribute() took

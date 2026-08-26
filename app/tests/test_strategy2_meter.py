@@ -191,7 +191,6 @@ def test_min_candles_covers_the_longest_input():
 # modules, which is why this pair exists.
 _SUPPLIERS = {
     "strategy2_scanner": "CANDLES",
-    "strategy4": "CANDLES",
     "coin_analysis": "K15_CANDLES",
     # Offline, but NOT exempt. This was excluded on the reasoning that a replay
     # "slices its own history" — it slices to WARMUP, which was the same stale
@@ -450,17 +449,16 @@ def _rsi_pro_default(name):
     return float(m.group(1))
 
 
-def test_the_divergence_pine_mirrors_the_scanner_constants():
-    """A divergence drawn with a different pivot gap or momentum floor is a
-    different divergence from the one the scanner alerts on."""
-    import strategy4 as S4
-    assert _rsi_pro_default("RSI Length") == S4.RSI_LEN
-    assert _rsi_pro_default("Pivot Lookback") == S4.DIV_PIVOT
-    assert _rsi_pro_default("Min bars between pivots") == S4.DIV_MIN_GAP
-    assert _rsi_pro_default("Max bars between pivots") == S4.DIV_MAX_GAP
-    assert _rsi_pro_default("Min Momentum Gap") == S4.DIV_MIN_OSC_GAP
-    assert _rsi_pro_default("Min Swing Size") == S4.DIV_MIN_LEG_ATR
-    assert _rsi_pro_default("RSI range window") == S4.DIV_NORM
+# The divergence pine↔python parity test lived here until 2026-08-26.
+# strategy4.py was the ONLY Python consumer of All-in-One_ULTIMATE_Pro.pine's
+# divergence settings (DIV_PIVOT, DIV_MIN_GAP, DIV_MAX_GAP, DIV_MIN_OSC_GAP,
+# DIV_MIN_LEG_ATR, DIV_NORM), and it was deleted with S4. The .pine is still in
+# the repo and still draws them.
+#
+# IF A PYTHON DIVERGENCE DETECTOR IS EVER WRITTEN AGAIN, restore that test
+# first. A divergence drawn with a different pivot gap or momentum floor is a
+# different divergence from the one the code alerts on, and this repo has
+# shipped that exact drift twice — strategy2_meter's weights, then zones.py.
 
 
 def test_the_divergence_pine_mirrors_the_open_interest_constants():

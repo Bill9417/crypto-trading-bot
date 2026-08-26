@@ -33,7 +33,6 @@ def _armed() -> dict:
     import executor
     import s1_bybit_mirror
     import strategy3_exec
-    import strategy4_exec
     import strategy5_exec
     import strategy6_exec
     import zone_bybit_exec
@@ -41,7 +40,6 @@ def _armed() -> dict:
         "S1 / Binance": bool(executor.is_live()),
         "S1 mirror / Bybit": bool(s1_bybit_mirror.enabled()
                                   and strategy3_exec.is_live()),
-        "S4 / Bybit": bool(strategy4_exec.enabled()),
         "S3 / Bybit": bool(config.STRATEGY3_LIVE and strategy3_exec.is_live()),
         "S2": bool(config.STRATEGY2_LIVE),
         "copy followers": bool(copy_engine.live()),
@@ -161,27 +159,9 @@ def test_the_mirror_is_disarmed_by_its_own_flag_not_the_master():
     assert _env("S1_BYBIT_MIRROR") in ("false", "0", "no", "off")
 
 
-def test_signals_are_still_recorded_while_money_is_off():
-    """The whole point of paper mode: the book must keep growing."""
-    import strategy4_outcomes as O
-    store = O.load()
-    n0 = len(store["open"]) + len(store["closed"])
-    sig = {"symbol": "PAPER/USDT:USDT", "base": "PAPER", "segment": "crypto",
-           "side": "long", "bar_ts": 1_787_000_000_000,
-           "plan": {"entry": 100.0, "sl": 98.0, "tp": 104.0, "rr": 2.0, "stop_pct": 2.0}}
-    import copy
-    st = copy.deepcopy(store)
-    assert O.record([sig], st, now_ts=1_787_000_100.0) == 1
-    assert len(st["open"]) + len(st["closed"]) == n0 + 1
 
-
-def test_the_execution_path_declines_instead_of_ordering():
-    import strategy4_exec as X
-    out = X.open_trade({"symbol": "PAPER/USDT:USDT", "side": "long",
-                        "plan": {"entry": 100.0, "sl": 98.0, "tp": 104.0}})
-    assert out.get("ok") is not True and out.get("skipped") is True
-    assert out.get("reason") == "disabled"
-
+# The S4 execution-gate test lived here until 2026-08-26. S5 and S6 carry
+# the same property and are covered in their own files.
 
 def test_the_startup_line_cannot_say_live_while_orders_are_gated(monkeypatch):
     """It printed "Execution: LIVE on LIVE MAINNET" at a restart where
