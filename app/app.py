@@ -767,7 +767,7 @@ def sync_record_states_in_scan_data() -> None:
 # this ONE value whenever app.css / i18n.js change and every template busts its
 # cache — no more hunting down 10 hardcoded copies (which once shipped an
 # unstyled page to users). Templates reference it as ?v={{ asset_ver }}.
-ASSET_VER = "20260830"
+ASSET_VER = "20260831"
 
 
 @app.context_processor
@@ -3587,7 +3587,55 @@ def _strategies_params() -> dict:
         # rules page quoting a literal is a rules page that lies the first time
         # one moves.
         "s5": _s5_params(),
+        "s6": _s6_params(),
+        "s7": _s7_params(),
     }
+
+
+def _s6_params() -> dict:
+    """S6 美股回檔 — its rule, its measurement and its live record together."""
+    try:
+        import strategy6 as S6
+        import strategy6_exec as X
+        import strategy6_outcomes as O
+        return {
+            "rsi": S6.RSI_LEN, "rsi_max": int(S6.RSI_MAX), "sma": S6.SMA_TREND,
+            "exit_sma": S6.SMA_EXIT, "max_hold": S6.MAX_HOLD_DAYS,
+            "live": bool(X.enabled()), "slots": X.MAX_OPEN,
+            "usdt": X.ORDER_USDT, "lev": X.LEVERAGE,
+            "measured": {"pooled": 0.303, "n": 11907, "wr": 67,
+                         "hold": 3.1, "ci_lo": 0.212, "ci_hi": 0.390,
+                         "bybit": 0.413, "bybit_n": 4728,
+                         "b_lo": 0.294, "b_hi": 0.524,
+                         "years_pos": 13, "years": 15, "recent": 0.546},
+            "record": O.stats(),
+        }
+    except Exception as exc:  # noqa: BLE001 — a missing book must not 500 the hub
+        return {"error": str(exc)[:200]}
+
+
+def _s7_params() -> dict:
+    """S7 大幣波段 — the only rule here with a positive MEDIAN trade."""
+    try:
+        import strategy7 as S7
+        import strategy7_exec as X
+        import strategy7_outcomes as O
+        return {
+            "rsi": S7.RSI_LEN, "rsi_max": int(S7.RSI_MAX), "sma": S7.SMA_TREND,
+            "exit_sma": S7.SMA_EXIT, "max_hold": S7.MAX_HOLD_DAYS,
+            "live": bool(X.enabled()), "slots": X.MAX_OPEN,
+            "usdt": X.ORDER_USDT, "lev": X.LEVERAGE,
+            "stop": round(X.CATASTROPHE_STOP * 100),
+            "measured": {"per": 2.320, "n": 290, "wr": 73, "hold": 3.1,
+                         "ci_lo": 1.360, "ci_hi": 3.282,
+                         "median": 2.395, "dd": -27.2,
+                         "halves_pos": 6, "halves": 7,
+                         "weak_half": 1.918, "loose_median": 1.463,
+                         "loose_dd": -59.6, "coins": 37},
+            "record": O.stats(),
+        }
+    except Exception as exc:  # noqa: BLE001
+        return {"error": str(exc)[:200]}
 
 
 def _s5_params() -> dict:
@@ -3701,6 +3749,8 @@ def build_strategies_status() -> dict:
     return out
 
 
+@app.route("/strategies")
+@login_required
 def strategies():
     """One hub for all three strategies — tab buttons switch between S1/S2/S3,
     each showing its RULES (prose in-template, live numbers from config) and its
@@ -4993,6 +5043,30 @@ def api_s5():
     try:
         import strategy5_outcomes
         return jsonify(strategy5_outcomes.web_view())
+    except Exception as exc:  # noqa: BLE001
+        return jsonify({"stats": {"n": 0}, "rows": [], "error": str(exc)[:200]}), 200
+
+
+@app.route("/api/s6")
+@login_required
+def api_s6():
+    """S6 美股回檔's forward book. Login-gated: entries and open positions,
+    not public market data."""
+    try:
+        import strategy6_outcomes
+        return jsonify(strategy6_outcomes.web_view())
+    except Exception as exc:  # noqa: BLE001
+        return jsonify({"stats": {"n": 0}, "rows": [], "error": str(exc)[:200]}), 200
+
+
+@app.route("/api/s7")
+@login_required
+def api_s7():
+    """S7 大幣波段's forward book. Login-gated: it carries entries and open
+    positions, not public market data."""
+    try:
+        import strategy7_outcomes
+        return jsonify(strategy7_outcomes.web_view())
     except Exception as exc:  # noqa: BLE001
         return jsonify({"stats": {"n": 0}, "rows": [], "error": str(exc)[:200]}), 200
 

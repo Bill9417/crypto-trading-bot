@@ -108,3 +108,34 @@ def test_the_css_only_shows_the_bar_on_small_screens():
     assert re.search(r"--wsb-safe-t:\s*env\(safe-area-inset-top", css), \
         "the bar does not clear the iOS status bar"
     assert re.search(r"\.wsb-top\s*\{[^}]*padding-top:\s*var\(--wsb-safe-t\)", mobile, re.S)
+
+
+def test_every_page_the_nav_links_to_actually_exists():
+    """/strategies 404'd for a whole deploy and no test noticed.
+
+    Deleting S4 meant cutting a block out of app.py, and the cut ran from
+    _s4_status() to `def strategies():` — which swallowed the
+    @app.route("/strategies") and @login_required sitting between them. The
+    function survived, so nothing failed to import; the URL simply stopped
+    existing.
+
+    The list is READ FROM THE NAV rather than written here. A hardcoded list
+    is what let this through: the four paths it happened to name were fine,
+    and the one the user actually opens was not on it. Any page reachable
+    from the sidebar has to answer.
+    """
+    import os
+    import re
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "templates", "_nav.html"), encoding="utf-8") as f:
+        nav = f.read()
+    # internal hrefs only — no anchors, no external links, no jinja expressions
+    paths = sorted({h for h in re.findall(r'href="(/[a-z0-9_/-]*)"', nav)
+                    if not h.startswith("/logout")})
+    assert len(paths) >= 8, f"only found {paths} — the nav parse is wrong"
+    broken = []
+    for p in paths:
+        r = _client().get(p)
+        if r.status_code != 200:
+            broken.append(f"{p} -> {r.status_code}")
+    assert not broken, "the sidebar links to pages that do not answer: " + ", ".join(broken)

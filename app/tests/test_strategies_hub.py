@@ -71,3 +71,25 @@ def test_template_renders_all_sections():
 def test_bybit_deeplink_is_admin_only():
     assert "/bybit" not in _render(is_admin=False)
     assert "/bybit" in _render(is_admin=True)
+
+
+def test_every_book_the_hub_fetches_has_an_endpoint():
+    """The S6 panel rendered "讀不到紀錄" because /api/s6 was never written —
+    the page fetched a URL that had no route, and the card's own error state
+    made it look like a data problem rather than a missing endpoint.
+
+    Read from the TEMPLATE rather than listed here: a panel added without its
+    endpoint is exactly the failure this catches, and a hand-kept list would
+    have to be updated by the same person who forgot the route.
+    """
+    import os
+    import re
+    import app as APP
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "templates", "strategies.html"), encoding="utf-8") as f:
+        page = f.read()
+    wanted = sorted(set(re.findall(r"'(/api/s\d+)'", page)))
+    assert wanted, "the parse found no book endpoints — it is wrong"
+    have = {r.rule for r in APP.app.url_map.iter_rules()}
+    missing = [u for u in wanted if u not in have]
+    assert not missing, f"the hub fetches endpoints that do not exist: {missing}"

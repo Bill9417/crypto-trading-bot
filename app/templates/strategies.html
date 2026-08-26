@@ -75,6 +75,9 @@
         .tabs { display: grid; grid-template-columns: repeat(4,1fr); gap: 9px; margin-bottom: 16px; }
         .tabs.tabs-3 { grid-template-columns: repeat(3,1fr); }
         .tabs.tabs-4 { grid-template-columns: repeat(4,1fr); }
+        .tabs.tabs-many { grid-template-columns: repeat(6,1fr); }
+        @media (max-width: 1280px) { .tabs.tabs-many { grid-template-columns: repeat(3,1fr); } }
+        @media (max-width: 700px)  { .tabs.tabs-many { grid-template-columns: repeat(2,1fr); } }
         @media (max-width: 1180px) { .tabs.tabs-4 { grid-template-columns: repeat(2,1fr); } }
         @media (max-width: 980px) { .tabs { grid-template-columns: repeat(2,1fr); } }
         @media (max-width: 620px) { .tabs { grid-template-columns: 1fr; } }
@@ -174,7 +177,9 @@
 
     {% set p = params %}
     {% set s5 = p.s5 if p.s5 is defined and p.s5 and not p.s5.error else none %}
-    <div class="tabs{% if s5 %} tabs-4{% else %} tabs-3{% endif %}" id="tabs">
+    {% set s6 = p.s6 if p.s6 is defined and p.s6 and not p.s6.error else none %}
+    {% set s7 = p.s7 if p.s7 is defined and p.s7 and not p.s7.error else none %}
+    <div class="tabs tabs-many" id="tabs">
         <button class="tab active" data-tab="s1">
             <div class="tnum">Strategy 1</div>
             <div class="tname"><span class="tdot" id="dot-s1"></span>多重共振</div>
@@ -191,6 +196,20 @@
             <div class="tsub">Flag-Flip · Bybit</div>
         </button>
 
+        {% if s7 %}
+        <button class="tab" data-tab="s7">
+            <div class="tnum">Strategy 7</div>
+            <div class="tname"><span class="tdot{% if s7.live %} live{% endif %}"></span>大幣波段</div>
+            <div class="tsub">Large-cap swing · {% if s7.live %}實盤{% else %}紙上{% endif %}</div>
+        </button>
+        {% endif %}
+        {% if s6 %}
+        <button class="tab" data-tab="s6">
+            <div class="tnum">Strategy 6</div>
+            <div class="tname"><span class="tdot{% if s6.live %} live{% endif %}"></span>美股回檔</div>
+            <div class="tsub">US pullback · {% if s6.live %}實盤{% else %}紙上{% endif %}</div>
+        </button>
+        {% endif %}
         {% if s5 %}
         <button class="tab" data-tab="s5">
             <div class="tnum">Strategy 5</div>
@@ -299,6 +318,106 @@
         </div>
     </section>
 
+    {% if s7 %}
+    {% set m = s7.measured %}
+    <!-- ══════════════ STRATEGY 7 ══════════════ -->
+    <section class="panel" id="panel-s7">
+        <div class="shead">
+            <h2>策略七 · 大幣波段</h2>
+            <span class="sbadge tf">日線</span>
+            {% if s7.live %}<span class="sbadge venue">Bybit 實盤 · {{ s7.slots }} × {{ s7.usdt|int }} USDT × {{ s7.lev }}x</span>
+            {% else %}<span class="sbadge alert">純紙上．不下單</span>{% endif %}
+        </div>
+        <div class="grid">
+            <div class="card">
+                <div class="card-h"><span class="ic">📋</span><h2>規則</h2><span class="scope">Rules</span></div>
+                <ul class="rules">
+                    <li><b>只做多，只做體量大的幣。</b>日線收盤要在 <code class="k">{{ s7.sma }} 日均</code> 之上（順勢），
+                        同時 <code class="k">RSI({{ s7.rsi }}) &lt; {{ s7.rsi_max }}</code>（深度回檔）。</li>
+                    <li>次日收盤進場，<b>收盤站上 {{ s7.exit_sma }} 日均就出場</b>（平均約 3 天），
+                        最多抱 <code class="k">{{ s7.max_hold }}</code> 天。掛單進出，不追價。</li>
+                    <li>訊號和下單是<b>同一個交易所的同一個商品</b> —— 沒有跨交易所的價差問題。</li>
+                    {% if s7.live %}<li>保命停損 <code class="k">−{{ s7.stop }}%</code>：實測最差的一筆是 −19.4%，
+                        停損放在它外面，所以它是保命用的，不是規則的一部分。</li>{% endif %}
+                </ul>
+            </div>
+            <div class="card">
+                <div class="card-h"><span class="ic">🔬</span><h2>量到的數字</h2><span class="scope">What it measured</span></div>
+                <ul class="rules">
+                    <li>{{ m.coins }} 個大幣、約 3.5 年 Bybit 日線、掛單進出：
+                        <code class="k">{{ '%+.3f'|format(m.per) }}%</code>／筆 ·
+                        勝率 <b>{{ m.wr }}%</b> · 持有 {{ m.hold }} 天（n={{ m.n }}）。
+                        信賴區間 <code class="k">[{{ '%+.2f'|format(m.ci_lo) }}, {{ '%+.2f'|format(m.ci_hi) }}]</code>
+                        —— <b>完全不碰零</b>。</li>
+                    <li><b>中位數那筆 {{ '%+.3f'|format(m.median) }}%。</b>這是這條規則被選中的原因：
+                        這個專案量過的其他規則幾乎都是「平均為正、中位數為負」——
+                        靠少數大單撐著。那種形狀不會複利。這條有一半以上的單子<b>直接是賺的</b>。</li>
+                    <li>每半年 <b>{{ m.halves_pos }}/{{ m.halves }}</b> 為正 · 最大回落 <code class="k">{{ m.dd }}%</code>。</li>
+                    <li>把門檻放寬到 RSI2&lt;10，三個指標<b>同時</b>變差（中位數 {{ '%+.3f'|format(m.loose_median) }}%、
+                        回落 {{ m.loose_dd }}%）—— 這是真門檻的樣子，不是挑出來的。</li>
+                </ul>
+                <p class="muted" style="font-size:.7rem;line-height:1.7;margin:8px 0 0">
+                    ⚠️ <b>倖存者偏差。</b>幣是用今天的成交額排的，跌下去沒回來的不在名單裡。
+                    按各幣自己的漲跌分兩半，<b>弱的那一半仍有 {{ '%+.3f'|format(m.weak_half) }}%</b>，
+                    區間一樣離開零 —— 這是偏差的下界，不是把它消掉。<br>
+                    ⚠️ 只有約 3.5 年，而且大部分是多頭。n={{ m.n }} 不算多。
+                </p>
+            </div>
+            <div class="card">
+                <div class="card-h"><span class="ic">📓</span><h2>實際紀錄</h2><span class="scope">Forward record</span></div>
+                <div id="live-s7"><span class="muted">載入中…</span></div>
+            </div>
+        </div>
+    </section>
+    {% endif %}
+
+    {% if s6 %}
+    {% set m = s6.measured %}
+    <!-- ══════════════ STRATEGY 6 ══════════════ -->
+    <section class="panel" id="panel-s6">
+        <div class="shead">
+            <h2>策略六 · 美股回檔</h2>
+            <span class="sbadge tf">日線</span>
+            {% if s6.live %}<span class="sbadge venue">Bybit 實盤 · {{ s6.slots }} × {{ s6.usdt|int }} USDT × {{ s6.lev }}x</span>
+            {% else %}<span class="sbadge alert">純紙上．不下單</span>{% endif %}
+        </div>
+        <div class="grid">
+            <div class="card">
+                <div class="card-h"><span class="ic">📋</span><h2>規則</h2><span class="scope">Rules</span></div>
+                <ul class="rules">
+                    <li>訊號來自<b>真實美股日線收盤</b>，下單在 Bybit 的美股永續。
+                        收盤在 <code class="k">{{ s6.sma }} 日均</code> 之上，
+                        <code class="k">RSI({{ s6.rsi }}) &lt; {{ s6.rsi_max }}</code>。</li>
+                    <li>次日收盤進場，收盤站上 <code class="k">{{ s6.exit_sma }} 日均</code> 出場（約 3 天）。<b>只用掛單</b>。</li>
+                    <li><b>代號不等於資產。</b>Bybit 上有 SKHYNIX、SAMSUNG、DRAM 這些
+                        Yahoo 查不到或查到別家公司的名字 —— 每一檔都要先證明兩邊價格對得上才會進名單。</li>
+                </ul>
+            </div>
+            <div class="card">
+                <div class="card-h"><span class="ic">🔬</span><h2>量到的數字</h2><span class="scope">What it measured</span></div>
+                <ul class="rules">
+                    <li>118 檔美股、15 年、{{ m.n }} 筆：<code class="k">{{ '%+.3f'|format(m.pooled) }}%</code>／筆 ·
+                        勝率 {{ m.wr }}% · 區間 <code class="k">[{{ '%+.2f'|format(m.ci_lo) }}, {{ '%+.2f'|format(m.ci_hi) }}]</code>。
+                        <b>{{ m.years_pos }}/{{ m.years }} 年為正。</b></li>
+                    <li>只看 Bybit 也有掛的那 51 檔（實際能交易的）：
+                        <code class="k">{{ '%+.3f'|format(m.bybit) }}%</code>（n={{ m.bybit_n }}）·
+                        2021 年後 <code class="k">{{ '%+.3f'|format(m.recent) }}%</code> —— 沒有衰減。</li>
+                    <li>為什麼在美股行得通而加密貨幣不行：<b>不是優勢比較大，是稅比較小。</b>
+                        加密永續來回 0.31%，美股 0.05–0.15%。</li>
+                </ul>
+                <p class="muted" style="font-size:.7rem;line-height:1.7;margin:8px 0 0">
+                    ⚠️ <b>掛單是硬性條件。</b>用吃單加上薄盤滑價，優勢會直接歸零（−0.067%）。
+                    成交不到就不做這筆。
+                </p>
+            </div>
+            <div class="card">
+                <div class="card-h"><span class="ic">📓</span><h2>實際紀錄</h2><span class="scope">Forward record</span></div>
+                <div id="live-s6"><span class="muted">載入中…</span></div>
+            </div>
+        </div>
+    </section>
+    {% endif %}
+
     {% if s5 %}
     {% set m = s5.measured %}
     <!-- ══════════════ STRATEGY 5 ══════════════ -->
@@ -362,6 +481,49 @@
 <script>
 var S = {{ status|tojson }};
 var S5M = {{ (s5.measured if s5 else {})|tojson }};
+
+/* S6 and S7 keep percent-per-trade books, not the R-based status the older
+   panels share. Folding them into that payload would have meant inventing a
+   stop neither rule has. Each fetches its own. */
+function pctBook(elId, url, opts){
+  var el = document.getElementById(elId);
+  if (!el) return;
+  function pct(v,d){ return (v>=0?'+':'') + Number(v).toFixed(d==null?3:d) + '%'; }
+  fetch(url).then(function(r){ return r.json(); }).then(function(d){
+    var s = (d && d.stats) || {};
+    if (!s.n && !s.open && !s.waiting){
+      el.innerHTML = '<p class="muted" style="font-size:.78rem;line-height:1.7">'+
+        '還沒有任何一筆 —— 這是剛開始跑的紀錄，不是空的結果。<br>'+
+        '<span style="opacity:.7">'+opts.rare+'</span></p>';
+      return;
+    }
+    var col = s.mean==null ? 'var(--muted)' : (s.mean>0 ? '#86efac' : '#fca5a5');
+    var h = '<div style="font-size:1.5rem;font-weight:900;color:'+col+'">'+
+            (s.mean==null ? '尚未結算' : pct(s.mean))+
+            '<span style="font-size:.62rem;color:var(--muted);font-weight:700"> ／筆</span></div>';
+    h += '<div class="muted" style="font-size:.72rem;margin-top:6px;line-height:1.7">';
+    h += '已結算 <b>'+(s.n||0)+'</b> 筆・持倉 <b>'+(s.open||0)+'</b>';
+    if (s.waiting) h += '・掛單中 <b>'+s.waiting+'</b>';
+    if (s.wr!=null) h += '・勝率 '+s.wr.toFixed(0)+'%';
+    /* The median travels with the mean. For these two it is the number that
+       separates "compounds" from "carried by a few winners". */
+    if (s.median!=null) h += '<br>中位數那筆 <b>'+pct(s.median)+'</b>'+
+        ' <span style="opacity:.7">'+opts.med+'</span>';
+    if (s.hold!=null) h += '<br>平均持有 '+s.hold+' 天';
+    if (s.total!=null) h += '・累計 '+pct(s.total,2)+'・已扣成本 '+Number(s.cost_pct).toFixed(2)+'%／筆';
+    h += '</div>';
+    if (s.n>0 && s.n<20)
+      h += '<p class="muted" style="font-size:.68rem;margin-top:9px;line-height:1.6">'+
+           '⚠️ '+s.n+' 筆還太少，看不出回測那個數字。</p>';
+    el.innerHTML = h;
+  }).catch(function(){
+    el.innerHTML = '<span class="muted">讀不到紀錄 —— 這裡不會用 0 代替</span>';
+  });
+}
+pctBook('live-s7','/api/s7',{rare:'RSI2 &lt; 5 平均每個幣兩個月才一次，40 個幣大約一週 4–5 筆。',
+                             med:'（這條的中位數是正的 —— 一半以上的單子直接賺）'});
+pctBook('live-s6','/api/s6',{rare:'要美股收盤後 RSI2 跌破 10 而且還在 200 日均上。',
+                             med:'（跟平均一起看，才知道是不是靠少數大單）'});
 
 /* ── S5's forward book. Own fetch: it is a percent-per-trade record, not the
       R-based status the other panels share, and folding it into that payload
