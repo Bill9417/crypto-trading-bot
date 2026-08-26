@@ -217,6 +217,12 @@
           return NodeFilter.FILTER_REJECT;
         if (p.closest && p.closest("#nav-regime")) // dynamic regime chip
           return NodeFilter.FILTER_REJECT;
+        // A subtree that renders its OWN bilingual copy opts out. Translating
+        // it again is not a no-op: /strategies deliberately prints the other
+        // language as a secondary label, and the substring pass rewrote
+        // 順勢回檔 back into "Trend Pullback" so the row showed English twice.
+        if (p.closest && p.closest("[data-i18n-skip]"))
+          return NodeFilter.FILTER_REJECT;
         return node.nodeValue && node.nodeValue.trim()
           ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
       }
@@ -316,6 +322,10 @@
       if (!node.nodeValue || !CJK.test(node.nodeValue)) continue;
       var p = node.parentNode;
       if (p && (p.nodeName === "SCRIPT" || p.nodeName === "STYLE")) continue;
+      // Same opt-out as the zh path. These are two separate walkers, and
+      // adding the check to only one is why /strategies read correctly in
+      // Chinese and still showed English twice in English.
+      if (p && p.closest && p.closest("[data-i18n-skip]")) continue;
       hits.push(node);
     }
     for (var i = 0; i < hits.length; i++) {

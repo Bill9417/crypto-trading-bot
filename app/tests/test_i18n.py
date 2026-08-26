@@ -178,3 +178,37 @@ def test_english_mode_actually_runs():
     assert "applyEn()" in js
     assert re.search(r'if \(lang === "zh"\) \{ applyZh\(\); \} else \{ applyEn\(\); \}', js), \
         "English mode no longer applies a translation"
+
+
+def test_a_subtree_can_opt_out_of_the_substring_pass():
+    """/strategies renders its own bilingual copy and prints the OTHER
+    language as a secondary label. The substring translator rewrote 順勢回檔
+    back into "Trend Pullback", so the row showed English twice and the
+    Chinese name was unreachable in either mode.
+
+    Translating text that is already the right language is not a no-op when
+    the page put it there on purpose.
+    """
+    with open(os.path.join(APP_DIR, "static", "i18n.js"), encoding="utf-8") as f:
+        js = f.read()
+    assert "data-i18n-skip" in js, (
+        "i18n.js has no opt-out, so a page cannot render its own bilingual copy")
+    # BOTH walkers. zh and en take different code paths, and the opt-out was
+    # added to only one of them at first — the page read correctly in Chinese
+    # and still showed English twice in English.
+    assert js.count("data-i18n-skip") >= 2, (
+        "the opt-out must be honoured by translateTextNodes AND "
+        "translateToEnglish — they are separate walkers")
+    for fn in ("function translateTextNodes", "function translateToEnglish"):
+        i = js.index(fn)
+        j = js.index("\n  }", i)
+        assert "data-i18n-skip" in js[i:j], f"{fn} does not honour the opt-out"
+
+
+def test_the_pages_that_render_their_own_copy_use_it():
+    import os
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "templates", "strategies.html"), encoding="utf-8") as f:
+        page = f.read()
+    assert 'id="lineup" data-i18n-skip' in page, (
+        "the lineup prints both languages by design and must opt out")

@@ -75,6 +75,32 @@
         .tabs { display: grid; grid-template-columns: repeat(4,1fr); gap: 9px; margin-bottom: 16px; }
         .tabs.tabs-3 { grid-template-columns: repeat(3,1fr); }
         .tabs.tabs-4 { grid-template-columns: repeat(4,1fr); }
+        .lineup-card { margin-bottom: 16px; }
+        .lu-wrap { overflow-x: auto; }
+        .lu { width: 100%; border-collapse: collapse; font-size: .82rem; }
+        .lu th { text-align: left; font-size: .62rem; letter-spacing: .09em;
+                 text-transform: uppercase; color: var(--wolf-muted);
+                 font-weight: 800; padding: 0 10px 7px 0; white-space: nowrap; }
+        .lu td { padding: 9px 10px 9px 0; border-top: 1px solid var(--border);
+                 vertical-align: middle; white-space: nowrap; }
+        .lu .lu-name { font-weight: 800; color: var(--wolf-text); }
+        .lu .lu-en { display: block; font-size: .64rem; color: var(--wolf-muted);
+                     font-weight: 600; letter-spacing: .02em; }
+        .lu .num { font-variant-numeric: tabular-nums; font-weight: 800; }
+        .lu .ci { font-size: .68rem; color: var(--wolf-muted);
+                  font-variant-numeric: tabular-nums; }
+        .lu-tag { display: inline-block; font-size: .58rem; font-weight: 900;
+                  letter-spacing: .06em; padding: 2px 7px; border-radius: 999px;
+                  border: 1px solid transparent; }
+        .lu-live { color: #86efac; border-color: rgba(134,239,172,.4);
+                   background: rgba(134,239,172,.10); }
+        .lu-paper { color: var(--wolf-muted); border-color: var(--border); }
+        .lu-off { color: #fca5a5; border-color: rgba(252,165,165,.32); }
+        .lu-row-on { cursor: pointer; }
+        .lu-row-on:hover td { background: rgba(255,255,255,.03); }
+        .lu-foot { font-size: .68rem; color: var(--wolf-muted); line-height: 1.65;
+                   margin: 10px 0 0; }
+        @media (max-width: 720px) { .lu .hide-sm { display: none; } }
         .tabs.tabs-many { grid-template-columns: repeat(6,1fr); }
         @media (max-width: 1280px) { .tabs.tabs-many { grid-template-columns: repeat(3,1fr); } }
         @media (max-width: 700px)  { .tabs.tabs-many { grid-template-columns: repeat(2,1fr); } }
@@ -165,7 +191,7 @@
             <div class="brand-icon">📊</div>
             <div style="min-width:0">
                 <h1>Wolf <span>Strategies</span></h1>
-                <div class="brand-sub"><span class="dot"></span>四大策略 · 規則與即時狀況</div>
+                <div class="brand-sub"><span class="dot"></span><span data-i18n="lead"></span></div>
             </div>
         </div>
         <div class="actions">
@@ -179,48 +205,57 @@
     {% set s5 = p.s5 if p.s5 is defined and p.s5 and not p.s5.error else none %}
     {% set s6 = p.s6 if p.s6 is defined and p.s6 and not p.s6.error else none %}
     {% set s7 = p.s7 if p.s7 is defined and p.s7 and not p.s7.error else none %}
-    <div class="tabs tabs-many" id="tabs">
-        <button class="tab active" data-tab="s1">
-            <div class="tnum">Strategy 1</div>
-            <div class="tname"><span class="tdot" id="dot-s1"></span>多重共振</div>
-            <div class="tsub">Confluence Lights · Bybit</div>
-        </button>
-        <button class="tab" data-tab="s2">
-            <div class="tnum">Strategy 2</div>
-            <div class="tname"><span class="tdot alert" id="dot-s2"></span>信心量表</div>
-            <div class="tsub">Confluence Meter · 訊號</div>
-        </button>
-        <button class="tab" data-tab="s3">
-            <div class="tnum">Strategy 3</div>
-            <div class="tname"><span class="tdot" id="dot-s3"></span>旗標翻轉</div>
-            <div class="tsub">Flag-Flip · Bybit</div>
-        </button>
+    <!-- The answer to "where do I stand", before any tab is clicked. Six
+         panels of prose could not be compared without opening all six, and
+         the three that hold money were the last three. -->
+    <div class="card lineup-card">
+        <div class="card-h"><span class="ic">📊</span><h2 id="lu-h">總覽</h2>
+            <span class="scope" id="lu-s">All strategies</span></div>
+        <div class="lu-wrap"><table class="lu" id="lineup" data-i18n-skip></table></div>
+        <p class="lu-foot" id="lu-foot"></p>
+    </div>
 
+    <div class="tabs tabs-many" id="tabs" data-i18n-skip>
         {% if s7 %}
-        <button class="tab" data-tab="s7">
+        <button class="tab active" data-tab="s7">
             <div class="tnum">Strategy 7</div>
-            <div class="tname"><span class="tdot{% if s7.live %} live{% endif %}"></span>大幣波段</div>
-            <div class="tsub">Large-cap swing · {% if s7.live %}實盤{% else %}紙上{% endif %}</div>
+            <div class="tname"><span class="tdot{% if s7.live %} live{% endif %}"></span><span data-i18n="n7"></span></div>
+            <div class="tsub"><span data-i18n="s7"></span></div>
         </button>
         {% endif %}
         {% if s6 %}
         <button class="tab" data-tab="s6">
             <div class="tnum">Strategy 6</div>
-            <div class="tname"><span class="tdot{% if s6.live %} live{% endif %}"></span>美股回檔</div>
-            <div class="tsub">US pullback · {% if s6.live %}實盤{% else %}紙上{% endif %}</div>
+            <div class="tname"><span class="tdot{% if s6.live %} live{% endif %}"></span><span data-i18n="n6"></span></div>
+            <div class="tsub"><span data-i18n="s6"></span></div>
         </button>
         {% endif %}
         {% if s5 %}
         <button class="tab" data-tab="s5">
             <div class="tnum">Strategy 5</div>
-            <div class="tname"><span class="tdot" id="dot-s5"></span>順勢回檔</div>
-            <div class="tsub">Trend Pullback · 紙上</div>
+            <div class="tname"><span class="tdot" id="dot-s5"></span><span data-i18n="n5"></span></div>
+            <div class="tsub"><span data-i18n="s5"></span></div>
         </button>
         {% endif %}
+        <button class="tab" data-tab="s2">
+            <div class="tnum">Strategy 2</div>
+            <div class="tname"><span class="tdot alert" id="dot-s2"></span><span data-i18n="n2"></span></div>
+            <div class="tsub"><span data-i18n="s2"></span></div>
+        </button>
+        <button class="tab" data-tab="s1">
+            <div class="tnum">Strategy 1</div>
+            <div class="tname"><span class="tdot" id="dot-s1"></span><span data-i18n="n1"></span></div>
+            <div class="tsub"><span data-i18n="s1"></span></div>
+        </button>
+        <button class="tab" data-tab="s3">
+            <div class="tnum">Strategy 3</div>
+            <div class="tname"><span class="tdot" id="dot-s3"></span><span data-i18n="n3"></span></div>
+            <div class="tsub"><span data-i18n="s3"></span></div>
+        </button>
     </div>
 
     <!-- ══════════════ STRATEGY 1 ══════════════ -->
-    <section class="panel active" id="panel-s1">
+    <section class="panel" id="panel-s1">
         <div class="shead">
             <h2>策略一 · 多重共振</h2>
             <span class="sbadge venue">Bybit 實盤 · 每筆 100 USDT</span>
@@ -321,7 +356,7 @@
     {% if s7 %}
     {% set m = s7.measured %}
     <!-- ══════════════ STRATEGY 7 ══════════════ -->
-    <section class="panel" id="panel-s7">
+    <section class="panel active" id="panel-s7">
         <div class="shead">
             <h2>策略七 · 大幣波段</h2>
             <span class="sbadge tf">日線</span>
@@ -480,6 +515,134 @@
 
 <script>
 var S = {{ status|tojson }};
+var P = {{ params|tojson }};
+
+/* ── bilingual ──────────────────────────────────────────────────────────────
+   Same pattern as /trades: one copy table, every string a zh/en pair. The
+   page was written Chinese-first in the markup, so the site's substring
+   translator could only reach fragments of it — "順勢" became "with trend"
+   inside 順勢回檔 and the rest stayed Chinese. Copy that must read in two
+   languages belongs in a table, not in the HTML. */
+var EN = (window.wolfLang ? window.wolfLang() : 'en') !== 'zh';
+function t(zh, en){ return EN ? en : zh; }
+
+var LU = {
+  head: function(){ return t('總覽', 'All strategies'); },
+  sub:  function(){ return t('六套規則，同一個帳戶 —— 依證據強度排序',
+                             'Six rule-sets, one account — ordered by weight of evidence'); },
+  cols: function(){ return EN
+      ? ['Strategy', 'Status', 'Per trade', 'Interval', 'Median', 'Margin']
+      : ['策略', '狀態', '每筆', '信賴區間', '中位數', '保證金']; },
+  live: function(){ return t('實盤', 'LIVE'); },
+  paper:function(){ return t('紙上', 'PAPER'); },
+  off:  function(){ return t('關閉', 'OFF'); },
+  sig:  function(){ return t('只發訊號', 'SIGNALS'); },
+  none: function(){ return t('未量測', 'not measured'); },
+  foot: function(){ return t(
+    '「每筆」是回測的每筆期望值，已扣手續費與滑價。信賴區間跨過零，代表這條規則' +
+      '有沒有優勢還沒被證明 —— 不是證明了沒有。中位數比平均值更能分辨「持續成長」' +
+      '和「靠少數大單」：中位數為負的規則，多數單子在賠。',
+    'Per-trade is backtested expectancy after fees and slippage. An interval ' +
+      'that crosses zero means the edge is UNPROVEN, not disproven. The median ' +
+      'separates compounding from tail-luck better than the mean does — where ' +
+      'it is negative, most individual trades lose.'); }
+};
+
+/* Ordered by weight of evidence, not by number. The three that hold money
+   were the last three tabs, which is exactly backwards. */
+var LINEUP = [
+  {k:'s7', zh:'大幣波段', en:'Large-cap swing',
+   per:2.320, lo:1.360, hi:3.282, med:2.395, unit:'%'},
+  {k:'s6', zh:'美股回檔', en:'US pullback',
+   per:0.413, lo:0.294, hi:0.524, med:null, unit:'%'},
+  {k:'s5', zh:'順勢回檔', en:'Trend pullback',
+   per:0.203, lo:-0.46, hi:0.90, med:null, unit:'%'},
+  {k:'s2', zh:'信心量表', en:'Confluence meter', per:null},
+  {k:'s1', zh:'多重共振', en:'Confluence lights', per:null},
+  {k:'s3', zh:'旗標翻轉', en:'Flag flip', per:null}
+];
+
+function luState(k){
+  var e = (P[k] || {});
+  if (k === 's7' || k === 's6') return e.live ? 'live' : 'paper';
+  if (k === 's5') return (P.s5 && P.s5.live) ? 'live' : 'paper';
+  if (k === 's2') return 'sig';
+  return 'off';
+}
+function luMargin(k){
+  var e = (P[k] || {});
+  if (!e.slots || !e.usdt || !e.lev) return '—';
+  return (e.slots * e.usdt / e.lev).toFixed(0) + 'U';
+}
+
+/* Tab labels and the page lead. Driven from the same table as the lineup so
+   a strategy is never named one way in the row and another on its tab. */
+var I18N = {
+  lead: function(){ return t('六套規則 · 規則、量到的數字、實際紀錄',
+                             'Six rule-sets · rules, what they measured, what they have done'); },
+  n7: function(){ return t('大幣波段', 'Large-cap Swing'); },
+  n6: function(){ return t('美股回檔', 'US Pullback'); },
+  n5: function(){ return t('順勢回檔', 'Trend Pullback'); },
+  n2: function(){ return t('信心量表', 'Confluence Meter'); },
+  n1: function(){ return t('多重共振', 'Confluence Lights'); },
+  n3: function(){ return t('旗標翻轉', 'Flag Flip'); },
+  s7: function(){ return t('Bybit 日線 · ' + (P.s7 && P.s7.live ? '實盤' : '紙上'),
+                           'Bybit daily · ' + (P.s7 && P.s7.live ? 'live' : 'paper')); },
+  s6: function(){ return t('美股日線 · ' + (P.s6 && P.s6.live ? '實盤' : '紙上'),
+                           'US daily · ' + (P.s6 && P.s6.live ? 'live' : 'paper')); },
+  s5: function(){ return t('15 分 · ' + (P.s5 && P.s5.live ? '實盤' : '紙上'),
+                           '15m · ' + (P.s5 && P.s5.live ? 'live' : 'paper')); },
+  s2: function(){ return t('只發訊號', 'signals only'); },
+  s1: function(){ return t('已關閉', 'switched off'); },
+  s3: function(){ return t('已關閉', 'switched off'); }
+};
+function paintI18n(){
+  Array.prototype.forEach.call(document.querySelectorAll('[data-i18n]'), function(el){
+    var f = I18N[el.dataset.i18n];
+    if (f) el.textContent = f();
+  });
+}
+
+function renderLineup(){
+  var h = '<thead><tr>' + LU.cols().map(function(c, i){
+      return '<th' + (i >= 3 ? ' class="hide-sm"' : '') + '>' + c + '</th>';
+    }).join('') + '</tr></thead><tbody>';
+  LINEUP.forEach(function(r){
+    var st = luState(r.k);
+    var cls = st === 'live' ? 'lu-live' : (st === 'off' ? 'lu-off' : 'lu-paper');
+    var lbl = st === 'live' ? LU.live() : st === 'off' ? LU.off()
+            : st === 'sig' ? LU.sig() : LU.paper();
+    var per = r.per == null ? '<span class="ci">' + LU.none() + '</span>'
+        : '<span class="num" style="color:' + (r.per > 0 ? '#86efac' : '#fca5a5') + '">'
+          + (r.per > 0 ? '+' : '') + r.per.toFixed(3) + r.unit + '</span>';
+    /* An interval that crosses zero is shown as crossing zero — it is the
+       difference between "measured to work" and "not yet shown to". */
+    var ci = r.lo == null ? '—'
+        : '<span class="ci">[' + (r.lo > 0 ? '+' : '') + r.lo.toFixed(2) + ', '
+          + (r.hi > 0 ? '+' : '') + r.hi.toFixed(2) + ']'
+          + (r.lo > 0 ? ' ✓' : '') + '</span>';
+    var med = r.med == null ? '<span class="ci">—</span>'
+        : '<span class="num" style="color:' + (r.med > 0 ? '#86efac' : '#fca5a5') + '">'
+          + (r.med > 0 ? '+' : '') + r.med.toFixed(3) + '%</span>';
+    h += '<tr class="lu-row-on" data-go="' + r.k + '">'
+       + '<td><span class="lu-name">' + (EN ? r.en : r.zh) + '</span>'
+       + '<span class="lu-en">' + (EN ? r.zh : r.en) + '</span></td>'
+       + '<td><span class="lu-tag ' + cls + '">' + lbl + '</span></td>'
+       + '<td>' + per + '</td>'
+       + '<td class="hide-sm">' + ci + '</td>'
+       + '<td class="hide-sm">' + med + '</td>'
+       + '<td class="hide-sm"><span class="num">' + luMargin(r.k) + '</span></td>'
+       + '</tr>';
+  });
+  document.getElementById('lineup').innerHTML = h + '</tbody>';
+  document.getElementById('lu-h').textContent = LU.head();
+  document.getElementById('lu-s').textContent = LU.sub();
+  document.getElementById('lu-foot').textContent = LU.foot();
+  paintI18n();
+  Array.prototype.forEach.call(document.querySelectorAll('[data-go]'), function(el){
+    el.addEventListener('click', function(){ show(el.dataset.go); });
+  });
+}
 var S5M = {{ (s5.measured if s5 else {})|tojson }};
 
 /* S6 and S7 keep percent-per-trade books, not the R-based status the older
@@ -669,6 +832,7 @@ function renderS3(d) {
    reason. Unknown keys pass through unchanged — a new gate should show up as
    itself, not vanish. */
 function renderAll(x) { renderS1(x.s1); renderS2(x.s2); renderS3(x.s3); }
+renderLineup();
 renderAll(S);
 
 function load(btn) {

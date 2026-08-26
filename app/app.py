@@ -767,7 +767,7 @@ def sync_record_states_in_scan_data() -> None:
 # this ONE value whenever app.css / i18n.js change and every template busts its
 # cache — no more hunting down 10 hardcoded copies (which once shipped an
 # unstyled page to users). Templates reference it as ?v={{ asset_ver }}.
-ASSET_VER = "20260831"
+ASSET_VER = "20260902"
 
 
 @app.context_processor
@@ -3649,8 +3649,14 @@ def _s5_params() -> dict:
     try:
         import strategy5 as S5
         import strategy5_outcomes as S5O
+        import strategy5_exec as S5X
         return {
             "rsi_max": int(S5.RSI_MAX), "ema": S5.EMA_TREND,
+            # The lineup row reads these. Without them S5 rendered as PAPER
+            # with no margin while it was live and holding three positions —
+            # a status row that is wrong is worse than no status row.
+            "live": bool(S5X.enabled()), "slots": S5X.MAX_OPEN,
+            "usdt": S5X.ORDER_USDT, "lev": S5X.LEVERAGE,
             "hold_h": S5.HOLD_BARS // 4, "tf": S5.TIMEFRAME,
             "measured": {
                 "in_sample": 0.381, "in_n": 283,
