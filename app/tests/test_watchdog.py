@@ -356,3 +356,70 @@ def test_a_skipped_tick_reports_nothing_rather_than_lying(monkeypatch, tmp_path)
     monkeypatch.setattr(W, "_tick", lambda n: ["should not run"])
     with W._tick_lock():                      # hold it, as the other scanner would
         assert W.tick("strategy2_scanner.py") == []
+
+
+# ── tailscale.sh rearm: the node comes before the registration ───────────────
+# 2026-08-26: the watchdog detected a public outage and fired `rearm` twice,
+# eleven minutes apart. Both runs printed "Tailscale is stopped." and carried
+# on to report failure, because every funnel/serve command is a silent no-op on
+# a stopped node. Detection worked; repair could not. These run the real script
+# against a stub `tailscale` so they fail if the guard is removed — pinning the
+# TEXT of the guard would pass no matter what the script actually did.
+
+import os
+import subprocess
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+REARM = os.path.join(REPO, "tailscale.sh")
+
+STUB = """#!/bin/sh
+if [ "$1" = "status" ] && [ "$2" = "--json" ]; then
+  echo '{"BackendState":"'"$FAKE_STATE"'","Self":{"DNSName":"fake.ts.net."}}'
+  exit 0
+fi
+echo "$*" >> "$FAKE_LOG"
+exit 0
+"""
+
+
+def _rearm_with_stub(tmp_path, state):
+    """Run `tailscale.sh rearm` with a stub node in the given BackendState.
+
+    Returns (stdout, [commands the stub actually received]).
+    """
+    binn = tmp_path / "bin"
+    binn.mkdir()
+    stub = binn / "tailscale"
+    stub.write_text(STUB)
+    stub.chmod(0o755)
+    log = tmp_path / "calls.log"
+    log.write_text("")
+
+    env = dict(os.environ)
+    env["PATH"] = f"{binn}:{env['PATH']}"
+    env["FAKE_STATE"] = state
+    env["FAKE_LOG"] = str(log)
+    # rearm holds an mkdir lock in TMPDIR; give each run its own so a real
+    # watchdog re-arm on this machine cannot make the test exit early.
+    env["TMPDIR"] = str(tmp_path)
+
+    p = subprocess.run([REARM, "rearm"], env=env, capture_output=True,
+                       text=True, timeout=120)
+    calls = [ln for ln in log.read_text().splitlines() if ln.strip()]
+    return p.stdout, calls
+
+
+def test_rearm_refuses_when_node_never_comes_up(tmp_path):
+    """A node that stays Stopped must abort BEFORE touching the registration."""
+    out, calls = _rearm_with_stub(tmp_path, "Stopped")
+    assert "up --timeout=30s" in calls, "should try to start a stopped node"
+    # The whole point: no funnel/serve churn against a node that isn't there.
+    assert not [c for c in calls if c.startswith(("funnel", "serve"))], calls
+    assert "NOT re-arming" in out
+
+
+def test_rearm_never_blocks_on_a_logged_out_node(tmp_path):
+    """NeedsLogin must NOT run `up` — it would block on a browser prompt."""
+    out, calls = _rearm_with_stub(tmp_path, "NeedsLogin")
+    assert calls == [], f"nothing should run against a logged-out node: {calls}"
+    assert "LOGGED OUT" in out

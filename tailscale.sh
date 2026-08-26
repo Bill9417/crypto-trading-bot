@@ -49,6 +49,14 @@ if [ ! -x "$TS" ]; then
     exit 1
 fi
 
+# Is the NODE itself up? Distinct from "is the Funnel armed" — a stopped or
+# logged-out tailscaled makes every funnel/serve command a silent no-op that
+# still exits 0, so the difference has to be read out of the JSON explicitly.
+backend_state() {
+    "$TS" status --json 2>/dev/null \
+        | python3 -c 'import sys,json;print((json.load(sys.stdin) or {}).get("BackendState",""))' 2>/dev/null
+}
+
 node_url() {
     # Trailing dot on DNSName is correct DNS but wrong in a URL — strip it.
     "$TS" status --json 2>/dev/null \
@@ -237,6 +245,34 @@ rearm)
     # without a timeline, and the answer changes the fix — a nightly lapse is a
     # renewal problem, a burst is a network problem.
     echo "── $(date '+%Y-%m-%d %H:%M:%S %Z') · re-arming (${REARM_WHY:-watchdog}) ──"
+    # THE NODE BEFORE THE REGISTRATION. On 2026-08-26 the watchdog fired this
+    # twice, eleven minutes apart, and both runs printed "Tailscale is stopped."
+    # and carried straight on to report failure. Every command below is a silent
+    # no-op when the node is down, so a stopped tailscaled turned self-repair
+    # into an endless retry with the site dark throughout — the watchdog was
+    # working perfectly and fixing nothing. You cannot re-register an ingress on
+    # a node that is not there, so bring the node up FIRST.
+    _st="$(backend_state)"
+    if [ "$_st" = "Stopped" ]; then
+        # A Stopped node is still logged in — `up` restores it with no human.
+        # --timeout matters: a watchdog must never block on an auth prompt, and
+        # macOS has no `timeout` binary to wrap this in.
+        echo "Node is Stopped (not just the Funnel) — starting it."
+        "$TS" up --timeout=30s 2>&1 | sed 's/^/    /'
+        sleep 3
+        _st="$(backend_state)"
+    fi
+    if [ "$_st" != "Running" ]; then
+        echo "✗ node backend is '${_st:-unreachable}', not Running — NOT re-arming."
+        if [ "$_st" = "NeedsLogin" ] || [ "$_st" = "NoState" ]; then
+            echo "  The node is LOGGED OUT. This needs a human, once:"
+            echo "      $TS up"
+        else
+            echo "  Is the Tailscale app running? Re-arming cannot help until it is."
+        fi
+        exit 1
+    fi
+
     echo "Re-arming the Funnel registration…"
     "$TS" funnel --https="$PORT" off >/dev/null 2>&1 || true
     "$TS" serve reset >/dev/null 2>&1 || true
