@@ -145,6 +145,11 @@ def consider(sig: dict, ticker: str, bybit_sym: str) -> dict:
             "expires_ts": time.time() + REST_HOURS * 3600,
             "held_days": 0}
         _save(state)
+        try:
+            import strategy_ledger
+            strategy_ledger.record_open("S6", bybit_sym, "long")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[s6-exec] ledger failed: {exc}")
         _tg(f"⏳ 掛單 {ticker} 做多 {ORDER_USDT:g} USDT × {LEVERAGE}x @ "
             f"{px:.4g}\nRSI2 {sig.get('rsi')} · 站上 SMA{S6.SMA_TREND}\n"
             f"出場：收盤站上 {S6.SMA_EXIT} 日均（約 3 天）· 保命停損 "
@@ -153,6 +158,111 @@ def consider(sig: dict, ticker: str, bybit_sym: str) -> dict:
     except Exception as exc:  # noqa: BLE001
         print(f"[s6-exec] error on {ticker}: {exc}")
         return {**out, "reason": f"error: {exc}"}
+
+
+def _exit_due(row: dict, now_ts: float) -> bool:
+    """Check the exit once per US session, not every sweep.
+
+    The rule exits on a CLOSE above the 5-day SMA, so it can only be decided
+    after a session finishes. Checking intraday would read a bar that has not
+    closed — and would also spend a Yahoo call every 15 minutes per position.
+    """
+    import strategy6_scan as S6S
+    et = S6S._et_now(now_ts)
+    if et.weekday() >= 5 or et.hour < S6S.AFTER_HOUR_ET:
+        return False
+    return row.get("last_check") != et.strftime("%Y-%m-%d")
+
+
+def guardian_tick(now_ts: float = None) -> int:
+    """Promote fills, clear dead orders, and RUN THE EXIT.
+
+    S6 shipped without this for one day. consider() opened positions and
+    nothing ever closed them: filled orders sat marked 'pending' forever, the
+    5-day-SMA exit — which IS the rule — never ran, and dead orders held their
+    slots. The only thing under a position was the -12% catastrophe stop.
+    Same class as the zone executor's stuck rows; the lesson did not transfer
+    because S6 was written as a new module rather than by copying one.
+    """
+    if not enabled() or not X.is_live():
+        return 0
+    now_ts = now_ts if now_ts is not None else time.time()
+    import strategy6 as _S6
+    import strategy6_outcomes as S6O
+    import strategy6_scan as S6S
+    state = _load()
+    if not state:
+        return 0
+    book = S6O.load()
+    changed = 0
+    for sym in list(state):
+        row = state[sym]
+        ticker = row.get("ticker") or sym.split("/")[0]
+        try:
+            if row.get("status") == "pending":
+                oid = row.get("order_id")
+                st = X.order_status(sym, oid)["state"] if oid else "gone"
+                if st == "unknown":
+                    continue                       # never guess about an order
+                if st == "filled":
+                    pos = X.get_position(sym)
+                    fill = float((pos or {}).get("entry") or row["entry"])
+                    row["status"] = "open"
+                    row["entry"] = fill
+                    row["opened_ts"] = now_ts
+                    if row.get("key"):
+                        S6O.open_at(book, row["key"], fill, now_ts)
+                    changed += 1
+                    _tg(f"🟢 {ticker} 掛單成交 @ {fill:.4g}\n"
+                        f"出場：收盤站上 {_S6.SMA_EXIT} 日均（約 3 天）")
+                    continue
+                if st == "gone":
+                    state.pop(sym, None)
+                    changed += 1
+                    continue
+                if now_ts >= float(row.get("expires_ts") or 0):
+                    if X.cancel(sym, oid):
+                        continue                   # retry next tick
+                    state.pop(sym, None)
+                    changed += 1
+                    _tg(f"❌ {ticker} 撤單 — {REST_HOURS:g} 小時沒成交")
+                continue
+
+            pos = X.get_position(sym)
+            if not pos:
+                # the catastrophe stop took it, or it was closed by hand
+                state.pop(sym, None)
+                changed += 1
+                _tg(f"{ticker} 倉位已不在交易所，紀錄清除")
+                continue
+            if not _exit_due(row, now_ts):
+                continue
+            row["last_check"] = S6S._et_now(now_ts).strftime("%Y-%m-%d")
+            daily = S6S._closed_daily(ticker, now_ts)
+            if not daily:
+                _save(state)
+                continue
+            held = int((now_ts - float(row.get("opened_ts") or now_ts)) // 86400)
+            reason = _S6.should_exit(daily, held)
+            if not reason:
+                _save(state)
+                continue
+            res = X.close_flip(sym, qty=row.get("qty"), side="long")
+            if not res.get("ok"):
+                _tg(f"⚠️ {ticker} 平倉失敗，下次再試：{res.get('error')}")
+                continue
+            px = float(daily[-1][4])
+            if row.get("key"):
+                S6O.close_at(book, row["key"], px, now_ts, reason, held)
+            state.pop(sym, None)
+            changed += 1
+            _tg(f"⏹ {ticker} 平倉 — {reason}（持有 {held} 天）")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[s6-exec] guardian {sym}: {exc}")
+    if changed:
+        _save(state)
+        S6O.save(book)
+    return changed
 
 
 def status_line() -> str:

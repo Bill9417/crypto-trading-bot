@@ -1046,6 +1046,16 @@ def main() -> None:
                       f" · holding {_s6.get('held')} · errors {_s6.get('errors')}")
         except Exception as exc:  # noqa: BLE001
             print(f"[s6] sweep error: {exc}")
+        # 🧹 S6's EXIT — the 5-day-SMA close, which IS the rule. Runs every
+        # sweep but is a no-op until a US session finishes; a position whose
+        # guardian does not run has only its -12% catastrophe stop under it.
+        try:
+            import strategy6_exec
+            _s6g = strategy6_exec.guardian_tick()
+            if _s6g:
+                print(f"[s6-exec] moved {_s6g} position(s)")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[s6-exec] guardian error: {exc}")
         # 🧹 S5's EXIT. The rule is "hold 24h then leave", so this tick IS
         # the exit — a position whose guardian does not run has only its
         # -20% catastrophe stop under it.

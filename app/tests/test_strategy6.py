@@ -229,3 +229,152 @@ def test_only_the_exec_module_can_trade():
         for b in ("create_order", "open_flip", "open_limit", "close_flip",
                   "set_leverage"):
             assert b not in src, f"{name} must not call {b}"
+
+
+# ── the guardian: S6 shipped without one for a day ──────────────────────────
+def _g_arm(monkeypatch, state, position=None, status="open", closed=None):
+    import config
+    monkeypatch.setattr(S6X, "LIVE", True)
+    monkeypatch.setattr(config, "LIVE_TRADING", True)
+    monkeypatch.setattr(S6X.X, "keys_present", lambda: True)
+    monkeypatch.setattr(S6X.X, "is_live", lambda: True)
+    monkeypatch.setattr(S6X, "_load", lambda: state)
+    monkeypatch.setattr(S6X, "_save", lambda s: None)
+    monkeypatch.setattr(S6X, "_tg", lambda *a, **k: None)
+    monkeypatch.setattr(S6X.X, "order_status", lambda *a, **k: {"state": status})
+    monkeypatch.setattr(S6X.X, "get_position", lambda s, side=None: position)
+    got = []
+    monkeypatch.setattr(S6X.X, "close_flip",
+                        lambda sym, qty=None, side=None: got.append(sym) or
+                        (closed if closed is not None else {"ok": True}))
+    import strategy6_outcomes as S6O
+    monkeypatch.setattr(S6O, "load", lambda: {"rows": [], "since": None})
+    monkeypatch.setattr(S6O, "save", lambda s: None)
+    return got
+
+
+def _pend(**kw):
+    r = {"status": "pending", "order_id": "O1", "ticker": "AAA", "side": "long",
+         "qty": 1.0, "entry": 100.0, "sl": 88.0, "expires_ts": 9e18, "key": "k1"}
+    r.update(kw)
+    return {"AAA/USDT:USDT": r}
+
+
+def test_a_filled_order_is_promoted_not_left_pending(monkeypatch):
+    """THE BUG THAT SHIPPED. consider() opened positions and nothing ever
+    promoted them, so the 5-day-SMA exit — which IS the rule — never ran on a
+    single trade. SNDK and AMAT sat filled and marked 'pending'."""
+    st = _pend()
+    _g_arm(monkeypatch, st, position={"qty": 1.0, "entry": 101.0}, status="filled")
+    assert S6X.guardian_tick(now_ts=1000.0) == 1
+    row = st["AAA/USDT:USDT"]
+    assert row["status"] == "open" and row["entry"] == 101.0
+
+
+def test_a_dead_order_releases_its_slot(monkeypatch):
+    """INTC's order was gone while its row still held a slot."""
+    st = _pend()
+    _g_arm(monkeypatch, st, status="gone")
+    assert S6X.guardian_tick(now_ts=1000.0) == 1
+    assert not st
+
+
+def test_an_unknown_order_is_never_guessed_at(monkeypatch):
+    st = _pend()
+    _g_arm(monkeypatch, st, status="unknown")
+    assert S6X.guardian_tick(now_ts=1000.0) == 0
+    assert "AAA/USDT:USDT" in st
+
+
+def test_the_exit_runs_on_a_close_above_the_5_day(monkeypatch):
+    """This is the whole rule. Without it a position has only its -12%
+    catastrophe stop."""
+    import datetime as dt
+    from zoneinfo import ZoneInfo
+    now = dt.datetime(2026, 8, 26, 18, 0,
+                      tzinfo=ZoneInfo("America/New_York")).timestamp()
+    st = {"AAA/USDT:USDT": {"status": "open", "ticker": "AAA", "qty": 1.0,
+                            "entry": 100.0, "opened_ts": now - 3 * 86400,
+                            "key": "k1"}}
+    got = _g_arm(monkeypatch, st, position={"qty": 1.0})
+    import strategy6_scan as S6S
+    rising = [(now - (30 - i) * 86400, 0, 0, 0, 100 + i, 0) for i in range(30)]
+    monkeypatch.setattr(S6S, "_closed_daily", lambda t, n: rising)
+    assert S6X.guardian_tick(now_ts=now) == 1
+    assert got == ["AAA/USDT:USDT"] and not st
+
+
+def test_the_guardian_holds_while_still_below_the_5_day(monkeypatch):
+    import datetime as dt
+    from zoneinfo import ZoneInfo
+    now = dt.datetime(2026, 8, 26, 18, 0,
+                      tzinfo=ZoneInfo("America/New_York")).timestamp()
+    st = {"AAA/USDT:USDT": {"status": "open", "ticker": "AAA", "qty": 1.0,
+                            "entry": 100.0, "opened_ts": now - 86400, "key": "k1"}}
+    got = _g_arm(monkeypatch, st, position={"qty": 1.0})
+    import strategy6_scan as S6S
+    falling = [(now - (30 - i) * 86400, 0, 0, 0, 100 - i, 0) for i in range(30)]
+    monkeypatch.setattr(S6S, "_closed_daily", lambda t, n: falling)
+    assert S6X.guardian_tick(now_ts=now) == 0
+    assert not got and "AAA/USDT:USDT" in st
+
+
+def test_the_exit_is_checked_once_a_session_not_every_sweep(monkeypatch):
+    """A close can only be read after the session closes, and checking every
+    15 minutes would also spend a Yahoo call per position per sweep."""
+    import datetime as dt
+    from zoneinfo import ZoneInfo
+    et = ZoneInfo("America/New_York")
+    mid = dt.datetime(2026, 8, 26, 12, 0, tzinfo=et).timestamp()
+    aft = dt.datetime(2026, 8, 26, 18, 0, tzinfo=et).timestamp()
+    sat = dt.datetime(2026, 8, 29, 18, 0, tzinfo=et).timestamp()
+    assert S6X._exit_due({}, mid) is False
+    assert S6X._exit_due({}, aft) is True
+    assert S6X._exit_due({"last_check": "2026-08-26"}, aft) is False
+    assert S6X._exit_due({}, sat) is False
+
+
+def test_a_failed_close_keeps_the_row(monkeypatch):
+    import datetime as dt
+    from zoneinfo import ZoneInfo
+    now = dt.datetime(2026, 8, 26, 18, 0,
+                      tzinfo=ZoneInfo("America/New_York")).timestamp()
+    st = {"AAA/USDT:USDT": {"status": "open", "ticker": "AAA", "qty": 1.0,
+                            "entry": 100.0, "opened_ts": now - 3 * 86400,
+                            "key": "k1"}}
+    _g_arm(monkeypatch, st, position={"qty": 1.0},
+           closed={"ok": False, "error": "10001"})
+    import strategy6_scan as S6S
+    rising = [(now - (30 - i) * 86400, 0, 0, 0, 100 + i, 0) for i in range(30)]
+    monkeypatch.setattr(S6S, "_closed_daily", lambda t, n: rising)
+    S6X.guardian_tick(now_ts=now)
+    assert "AAA/USDT:USDT" in st, "a close that failed must be retried"
+
+
+def test_a_vanished_position_releases_its_slot(monkeypatch):
+    st = {"AAA/USDT:USDT": {"status": "open", "ticker": "AAA", "qty": 1.0,
+                            "entry": 100.0, "opened_ts": 0, "key": "k1"}}
+    _g_arm(monkeypatch, st, position=None)
+    assert S6X.guardian_tick(now_ts=1000.0) == 1
+    assert not st
+
+
+def test_the_scanner_actually_calls_the_guardian():
+    """The exit existing is not enough — it has to be driven. S6 had a scan
+    hook and no guardian hook for a day."""
+    import pathlib
+    src = pathlib.Path(__file__).parent.parent.joinpath("strategy2_scanner.py").read_text()
+    assert "strategy6_exec.guardian_tick()" in src
+
+
+def test_the_ledger_knows_the_engines_that_trade():
+    """S5 and S6 opened real positions while strategy_ledger only knew
+    ("S1","S3","S4","ZONE"), so every one of their trades was logged as an
+    unknown strategy and the per-strategy report could not see them."""
+    import strategy_ledger as L
+    assert "S5" in L.STRATEGIES and "S6" in L.STRATEGIES
+
+
+def test_s6_records_who_opened_the_position():
+    import inspect
+    assert 'record_open("S6"' in inspect.getsource(S6X.consider)
