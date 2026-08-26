@@ -343,6 +343,12 @@ def armed_lines() -> list:
     except Exception:  # noqa: BLE001
         pass
     try:
+        import strategy7_exec as S7X
+        if S7X.LIVE and master:
+            out.append(f"S7 大幣波段 {S7X.MAX_OPEN}×{S7X.ORDER_USDT:g}U/{S7X.LEVERAGE}x")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
         import config as _c
         if _c.STRATEGY3_SYMBOLS and master:
             out.append("S3 旗標翻轉 " + ",".join(_c.STRATEGY3_SYMBOLS))

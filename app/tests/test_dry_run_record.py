@@ -158,9 +158,10 @@ LIVE_SWITCHES = {
     # trades over the names Bybit lists, interval [+0.294,+0.524] — the only
     # one in this project clear of zero. 3 x 40 USDT at 2x.
     "S6_LIVE": "true",
-    # New 2026-08-26. Replaces S4. The only rule here whose MEDIAN trade
-    # is positive (+2.395%), which is what compounding actually needs.
-    "S7_LIVE": "false",
+    # Armed 2026-08-26. Replaces S4 and takes the largest share: the only
+    # rule here whose MEDIAN trade is positive (+2.395%), which is what
+    # compounding actually needs. 3 x 40 USDT at 2x.
+    "S7_LIVE": "true",
 }
 
 

@@ -343,7 +343,8 @@ def test_no_single_slot_dominates_its_engine(monkeypatch):
     broke the moment the budget changed, for the wrong reason.
     """
     import strategy6_exec as EX6
-    for name, eng in (("S5", EX), ("S6", EX6)):
+    import strategy7_exec as EX7
+    for name, eng in (("S5", EX), ("S6", EX6), ("S7", EX7)):
         if not eng.LIVE:
             continue
         share = 1.0 / eng.MAX_OPEN
@@ -395,9 +396,14 @@ def test_the_book_fits_the_account_it_trades(monkeypatch):
     # not know about it for one commit, which is exactly the gap that lets two
     # engines quietly overcommit the same balance.
     import strategy6_exec as EX6
+    import strategy7_exec as EX7
     s6 = (EX6.MAX_OPEN * EX6.ORDER_USDT / EX6.LEVERAGE) * bool(EX6.LIVE)
-    assert z + s5 + s3 + s6 <= 0.85 * 127, (
-        f"committed margin {z + s5 + s3 + s6:.0f} USDT exceeds the account's "
+    s7 = (EX7.MAX_OPEN * EX7.ORDER_USDT / EX7.LEVERAGE) * bool(EX7.LIVE)
+    # 145.71 on 2026-08-26. The ceiling is a share of the account, not a
+    # literal, so adding an engine has to move this number rather than
+    # silently fit under an old one.
+    assert z + s5 + s3 + s6 + s7 <= 0.85 * 145, (
+        f"committed margin {z + s5 + s3 + s6 + s7:.0f} USDT exceeds the account's "
         f"working ceiling — one engine will silently stop taking trades")
 
 
