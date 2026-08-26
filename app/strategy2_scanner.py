@@ -1029,6 +1029,25 @@ def main() -> None:
                       f" · holding {_s6.get('held')} · errors {_s6.get('errors')}")
         except Exception as exc:  # noqa: BLE001
             print(f"[s6] sweep error: {exc}")
+        # 🐋 S7 大幣波段 — the same RSI(2) shape on Bybit's OWN daily candles,
+        # large caps only. Once a UTC day; a no-op the rest of the time. The
+        # only rule here whose MEDIAN trade is positive (+2.395%), which is
+        # what "資金持續成長" actually requires.
+        try:
+            import strategy7_scan
+            _s7 = strategy7_scan.tick()
+            if not _s7.get("skipped"):
+                print(f"[s7] swept {_s7.get('scanned')} · fired {_s7.get('fired')}"
+                      f" · holding {_s7.get('held')} · errors {_s7.get('errors')}")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[s7] sweep error: {exc}")
+        try:
+            import strategy7_exec
+            _s7g = strategy7_exec.guardian_tick()
+            if _s7g:
+                print(f"[s7-exec] moved {_s7g} position(s)")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[s7-exec] guardian error: {exc}")
         # 🧹 S6's EXIT — the 5-day-SMA close, which IS the rule. Runs every
         # sweep but is a no-op until a US session finishes; a position whose
         # guardian does not run has only its -12% catastrophe stop under it.

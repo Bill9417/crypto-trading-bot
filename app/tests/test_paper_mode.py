@@ -35,6 +35,7 @@ def _armed() -> dict:
     import strategy3_exec
     import strategy5_exec
     import strategy6_exec
+    import strategy7_exec
     import zone_bybit_exec
     return {
         "S1 / Binance": bool(executor.is_live()),
@@ -50,6 +51,8 @@ def _armed() -> dict:
         "S5 順勢回檔 / Bybit": bool(strategy5_exec.enabled()
                                      and strategy3_exec.is_live()),
         "S6 美股回檔 / Bybit": bool(strategy6_exec.enabled()
+                                    and strategy3_exec.is_live()),
+        "S7 大幣波段 / Bybit": bool(strategy7_exec.enabled()
                                     and strategy3_exec.is_live()),
     }
 

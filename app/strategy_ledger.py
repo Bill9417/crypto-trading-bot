@@ -29,7 +29,7 @@ GRACE_S = 900                   # exchange close time vs our own can differ
 # ZONE added 2026-08-23. A strategy missing from here is not merely absent
 # from the report — record_open() warns and its closed trades fall into the
 # manual bucket, which is how the account's own P&L stops being attributable.
-STRATEGIES = ("S1", "S3", "S4", "S5", "S6", "ZONE")
+STRATEGIES = ("S1", "S3", "S4", "S5", "S6", "S7", "ZONE")
 MANUAL = "manual"
 UNKNOWN = "unknown"
 

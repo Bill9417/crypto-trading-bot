@@ -38,7 +38,7 @@ def _sweep_calls():
 # it here does not fail — but the completeness test below fails if a module
 # named *_outcomes exists and is not listed.
 BOOKS = ["flip_outcomes", "zone_outcomes", "vegas_outcomes", "thrust_outcomes",
-         "strategy5_outcomes", "strategy6_outcomes"]
+         "strategy5_outcomes", "strategy6_outcomes", "strategy7_outcomes"]
 
 
 @pytest.mark.parametrize("book", BOOKS)
@@ -158,6 +158,9 @@ LIVE_SWITCHES = {
     # trades over the names Bybit lists, interval [+0.294,+0.524] — the only
     # one in this project clear of zero. 3 x 40 USDT at 2x.
     "S6_LIVE": "true",
+    # New 2026-08-26. Replaces S4. The only rule here whose MEDIAN trade
+    # is positive (+2.395%), which is what compounding actually needs.
+    "S7_LIVE": "false",
 }
 
 

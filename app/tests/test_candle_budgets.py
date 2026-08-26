@@ -42,6 +42,9 @@ BUDGETS = [
     # anything, which is what strategy5.MIN_CANDLES is.
     ("strategy5_scan", "CANDLES",
      lambda: importlib.import_module("strategy5").MIN_CANDLES),
+    # S7 reads DAILY bars; its warm-up is the 200-day SMA plus room.
+    ("strategy7_scan", "CANDLES",
+     lambda: importlib.import_module("strategy7").MIN_BARS),
 ]
 
 
@@ -75,6 +78,8 @@ def test_raising_the_requirement_raises_the_fetch(mod_name, attr, monkeypatch):
     monkeypatch.setattr(zones, "MIN_CANDLES", zones.MIN_CANDLES + 2000)
     import strategy5
     monkeypatch.setattr(strategy5, "MIN_CANDLES", strategy5.MIN_CANDLES + 2000)
+    import strategy7
+    monkeypatch.setattr(strategy7, "MIN_BARS", strategy7.MIN_BARS + 2000)
     mod = importlib.reload(importlib.import_module(mod_name))
     try:
         import zones
@@ -82,6 +87,7 @@ def test_raising_the_requirement_raises_the_fetch(mod_name, attr, monkeypatch):
                 "strategy3_scanner": lambda: strategy3_signal.MIN_CANDLES,
                 "zone_bybit_scan": lambda: zones.MIN_CANDLES,
                 "strategy5_scan": lambda: strategy5.MIN_CANDLES,
+                "strategy7_scan": lambda: strategy7.MIN_BARS,
                 }.get(mod_name, _meter_need)()
         assert getattr(mod, attr) >= need, (
             f"{mod_name}.{attr} did not follow its requirement up — it is a "
