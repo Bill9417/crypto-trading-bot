@@ -254,13 +254,35 @@ rearm)
     # a node that is not there, so bring the node up FIRST.
     _st="$(backend_state)"
     if [ "$_st" = "Stopped" ]; then
-        # A Stopped node is still logged in — `up` restores it with no human.
-        # --timeout matters: a watchdog must never block on an auth prompt, and
-        # macOS has no `timeout` binary to wrap this in.
+        # A Stopped node is still logged in — bare `up` resumes it with no human.
+        #
+        # BARE, and that is not tidiness. `tailscale up` with ANY flag switches
+        # from "resume with the saved prefs" to "apply exactly these prefs", and
+        # then refuses unless every non-default pref is restated:
+        #     Error: changing settings via 'tailscale up' requires mentioning
+        #     all non-default flags ... tailscale up --timeout=45s --accept-routes
+        # This node runs --accept-routes, so the tidier-looking `up --timeout=30s`
+        # written here first ABORTED instead of recovering — the guard would have
+        # been decoration. Restating the prefs would be worse: that list rots
+        # silently the next time one is changed in the GUI.
         echo "Node is Stopped (not just the Funnel) — starting it."
-        "$TS" up --timeout=30s 2>&1 | sed 's/^/    /'
-        sleep 3
-        _st="$(backend_state)"
+        "$TS" up >/dev/null 2>&1 &
+        _up=$!
+    fi
+    # Starting is not a failure — it is a node mid-handshake, and after a network
+    # flap it can sit there a full minute. Poll rather than declare it broken.
+    if [ "$_st" = "Stopped" ] || [ "$_st" = "Starting" ]; then
+        # The timeout is imposed from OUTSIDE the command, because the --timeout
+        # flag is exactly what we cannot pass. macOS ships no `timeout` binary.
+        _n=0
+        while [ "$_n" -lt "${TS_UP_TRIES:-12}" ]; do
+            sleep 5
+            _st="$(backend_state)"
+            [ "$_st" = "Running" ] && break
+            _n=$((_n + 1))
+        done
+        [ -n "${_up:-}" ] && { kill "$_up" 2>/dev/null || true
+                               wait "$_up" 2>/dev/null || true; }
     fi
     if [ "$_st" != "Running" ]; then
         echo "✗ node backend is '${_st:-unreachable}', not Running — NOT re-arming."
@@ -269,6 +291,11 @@ rearm)
             echo "      $TS up"
         else
             echo "  Is the Tailscale app running? Re-arming cannot help until it is."
+            echo "  If it is running and this stays 'Starting', the macOS network"
+            echo "  extension is wedged — \`tailscale status\` names a DERP relay it"
+            echo "  cannot reach and says MagicSock ReceiveIPv4 is not running."
+            echo "  Only restarting the app clears that:"
+            echo "      osascript -e 'quit app \"Tailscale\"' && sleep 5 && open -a Tailscale"
         fi
         exit 1
     fi

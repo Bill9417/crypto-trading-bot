@@ -402,6 +402,9 @@ def _rearm_with_stub(tmp_path, state):
     # rearm holds an mkdir lock in TMPDIR; give each run its own so a real
     # watchdog re-arm on this machine cannot make the test exit early.
     env["TMPDIR"] = str(tmp_path)
+    # The real poll waits 12x5s for a node that will never come up; the stub's
+    # answer is fixed, so one pass proves the same branch.
+    env["TS_UP_TRIES"] = "1"
 
     p = subprocess.run([REARM, "rearm"], env=env, capture_output=True,
                        text=True, timeout=120)
@@ -412,7 +415,11 @@ def _rearm_with_stub(tmp_path, state):
 def test_rearm_refuses_when_node_never_comes_up(tmp_path):
     """A node that stays Stopped must abort BEFORE touching the registration."""
     out, calls = _rearm_with_stub(tmp_path, "Stopped")
-    assert "up --timeout=30s" in calls, "should try to start a stopped node"
+    # BARE `up`: any flag makes tailscale demand every non-default pref be
+    # restated, and this node runs --accept-routes, so `up --timeout=30s`
+    # aborts instead of recovering.
+    assert calls[0] == "up", f"should resume a stopped node with a bare up: {calls}"
+    assert not [c for c in calls if c.startswith("up ")], f"no flags on up: {calls}"
     # The whole point: no funnel/serve churn against a node that isn't there.
     assert not [c for c in calls if c.startswith(("funnel", "serve"))], calls
     assert "NOT re-arming" in out

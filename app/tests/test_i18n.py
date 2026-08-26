@@ -18,6 +18,7 @@ runs it.
 import json
 import os
 import re
+import shutil
 import subprocess
 
 import pytest
@@ -115,6 +116,27 @@ def test_the_language_button_keeps_its_own_label():
 
 
 # ── the applied result ───────────────────────────────────────────────────────
+def _node_bin():
+    """node as an ABSOLUTE path — the one answer both the guard and the call use.
+
+    These used to disagree. The skipif asked os.path.exists("/opt/homebrew/bin/
+    node"); _translate() then ran subprocess ["node", ...] by BARE NAME off
+    PATH. Different questions, so the guard could not protect the call it
+    guarded. launchd hands its jobs PATH=/usr/bin:/bin:/usr/sbin:/sbin, which
+    has no homebrew in it: the file is on disk, the guard says "installed", and
+    the call dies FileNotFoundError.
+
+    On 2026-08-26 that failed the pre-flight gate on every auto-heal relaunch —
+    six in a row, 5 minutes apart — and held the entire live stack down for 45
+    minutes over a dev tool that was installed the whole time. run_all.sh had
+    already learned this for python (PYTHON=/Users/.../miniforge3/bin/python);
+    node never got the same treatment.
+    """
+    return shutil.which("node") or next(
+        (p for p in ("/opt/homebrew/bin/node", "/usr/local/bin/node")
+         if os.path.exists(p)), None)
+
+
 def _translate(samples):
     """Run the REAL toEnglish() out of i18n.js under node."""
     with open(os.path.join(APP_DIR, "static", "i18n.js"), encoding="utf-8") as f:
@@ -127,15 +149,13 @@ def _translate(samples):
     prog = ("global.window = global;\n" + table_js + m.group(0) +
             "\nconsole.log(JSON.stringify(" + json.dumps(samples) +
             ".map(toEnglish)));")
-    p = subprocess.run(["node", "-e", prog], capture_output=True, text=True,
-                       timeout=30)
+    p = subprocess.run([_node_bin(), "-e", prog], capture_output=True,
+                       text=True, timeout=30)
     assert p.returncode == 0, p.stderr
     return json.loads(p.stdout.strip().split("\n")[-1])
 
 
-@pytest.mark.skipif(not os.path.exists("/opt/homebrew/bin/node")
-                    and not os.path.exists("/usr/local/bin/node"),
-                    reason="node not installed")
+@pytest.mark.skipif(_node_bin() is None, reason="node not installed")
 def test_compound_words_survive_translation():
     """The four corruptions this design exists to prevent, checked through the
     real applier rather than by reading the rule."""
@@ -145,9 +165,7 @@ def test_compound_words_survive_translation():
             f"a fragment was replaced inside a longer word: {got!r}"
 
 
-@pytest.mark.skipif(not os.path.exists("/opt/homebrew/bin/node")
-                    and not os.path.exists("/usr/local/bin/node"),
-                    reason="node not installed")
+@pytest.mark.skipif(_node_bin() is None, reason="node not installed")
 def test_runtime_assembled_strings_translate():
     """The reason this is substring replacement and not a lookup: the text is
     built at runtime around numbers, so no fixed key can ever equal the node."""
