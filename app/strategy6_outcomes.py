@@ -22,6 +22,8 @@ STORE_FILE = os.path.join(os.path.dirname(__file__), "s6_outcomes.json")
 # what the cost study said the rule needs to survive. Imported from the shared
 # module where possible so the card, the book and the measurement cannot drift.
 COST_PCT = float(os.getenv("S6_COST_PCT", "0.06"))
+# How often the paper book may re-price itself. See tick().
+SETTLE_EVERY_SEC = float(os.getenv("S6_SETTLE_EVERY_SEC", "3600"))
 MAX_SETTLE_PER_TICK = int(os.getenv("S6_MAX_SETTLE", "40"))
 
 
@@ -93,6 +95,64 @@ def close_at(store: dict, key: str, price: float, ts: float, reason: str,
                      net_pct=round(g - r["cost_pct"], 4))
             return True
     return False
+
+
+def _live_keys() -> set:
+    """Row keys the live executor is managing. Empty in dry-run, which is when
+    this whole path matters — see paper_settle.settle_daily."""
+    try:
+        import strategy6_exec as X6
+        if not X6.enabled():
+            return set()
+        return {r.get("key") for r in X6._load().values() if r.get("key")}
+    except Exception:  # noqa: BLE001 — never let this stop a settle
+        return set()
+
+
+def settle(store: dict, now_ts: float = None) -> int:
+    """Price entries and exits from real US closes. See paper_settle."""
+    import paper_settle
+    import strategy6_scan as S6S
+    now_ts = now_ts if now_ts is not None else time.time()
+    def bars_for(ticker):
+        # Paced. The scan's own loop sleeps between Yahoo calls; this one is
+        # separate and hits a name per held row, so without it a book with a
+        # dozen open rows would burst a dozen requests at once.
+        try:
+            return S6S._closed_daily(ticker, now_ts)
+        finally:
+            time.sleep(S6S.PACE_SEC)
+
+    return paper_settle.settle_daily(store, bars_for, S6.should_exit,
+                                     skip_keys=_live_keys(), now_ts=now_ts)
+
+
+def tick(now_ts: float = None) -> dict:
+    """Settle what can be settled, at most once an hour.
+
+    Rate-gated because the sweep runs every few minutes while each waiting row
+    costs its own Yahoo request — the scan deliberately SKIPS held names, so
+    their bars are never already in hand.
+
+    An HOUR, not a calendar day. The first cut used a once-per-day gate and it
+    was wrong in a way that only showed up on real data: Yahoo was missing
+    AMZN's Friday bar while it had MRVL's, and a daily gate would have parked
+    that row until the next day over a gap that clears by itself. Settling is
+    idempotent and reads only completed sessions, so retrying costs nothing but
+    a request and buys self-healing.
+    """
+    now_ts = now_ts if now_ts is not None else time.time()
+    store = load()
+    waiting = [r for r in store["rows"] if r.get("exit_price") is None]
+    if not waiting:
+        return {"settled": 0, "open": 0, "rows": len(store["rows"])}
+    if now_ts - float(store.get("settled_ts") or 0) < SETTLE_EVERY_SEC:
+        return {"settled": 0, "open": len(waiting), "rows": len(store["rows"])}
+    n = settle(store, now_ts)
+    store["settled_ts"] = now_ts
+    save(store)
+    open_n = sum(1 for r in store["rows"] if r.get("exit_price") is None)
+    return {"settled": n, "open": open_n, "rows": len(store["rows"])}
 
 
 def stats(store: dict = None) -> dict:

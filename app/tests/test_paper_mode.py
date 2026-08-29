@@ -74,8 +74,16 @@ def _armed() -> dict:
 # same day: inverting flips gross and never cost, so it pays only where a
 # slice loses more than TWICE its cost, and the worst slice of 33,046 trades
 # loses about 1.05x.
-ARMED_ON_PURPOSE = {"S5 順勢回檔 / Bybit", "S6 美股回檔 / Bybit",
-                    "S7 大幣波段 / Bybit"}
+#
+# 2026-08-29: the owner asked for Bybit live trading off — "just dry run but
+# record the correct data" — so S5, S6 and S7 come down with everything else
+# and this set is empty again. Empty is the strongest form of the assertion
+# this file makes: ANY path going live now fails here, with no exception to
+# reason about first. The Bybit account was flat when it happened (140.59
+# USDT, zero positions), which matters — a disarmed engine does not run its
+# guardian, so anything still open would have been left with nobody to close
+# it.
+ARMED_ON_PURPOSE: set = set()
 
 
 def test_only_the_strategy_that_was_armed_on_purpose_is_armed():
@@ -84,14 +92,21 @@ def test_only_the_strategy_that_was_armed_on_purpose_is_armed():
         f"armed: {sorted(on)} — expected exactly {sorted(ARMED_ON_PURPOSE)}")
 
 
-def test_arming_bybit_does_not_arm_binance():
+def test_binance_is_not_armed():
     """The trap this file exists for. LIVE_TRADING has to be true for ANY
     Bybit strategy to leave dry-run, and the Binance executor read that switch
     alone — so the running bot, which recorded exec="binance", would have
     started placing real Binance orders for a strategy whose walk-forward is
-    negative."""
+    negative.
+
+    This used to open with `assert config.LIVE_TRADING is True` to state its
+    own premise, which made a POSTURE change fail a test about a COUPLING bug:
+    turning the master off on 2026-08-29 broke it, reporting "the premise of
+    this test is gone" for a system that had become strictly safer. The
+    standing claim is just that Binance is dry, and it must hold under every
+    posture. The coupling itself is proved by flipping all four combinations
+    in the next test, which needs no premise at all."""
     import executor
-    assert config.LIVE_TRADING is True, "the premise of this test is gone"
     assert config.BINANCE_LIVE is False
     assert executor.is_live() is False, "Binance is armed"
 

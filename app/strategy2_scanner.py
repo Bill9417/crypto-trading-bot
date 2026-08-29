@@ -1075,6 +1075,27 @@ def main() -> None:
                 print(f"[s5] settled {_s5o['settled']} · {_s5o['open']} open")
         except Exception as exc:  # noqa: BLE001
             print(f"[s5] outcomes error: {exc}")
+        # 📒 S6 and S7 settle from CANDLES, not from fills. Their open_at /
+        # close_at are reachable only from guardian_tick(), which returns 0
+        # while the engine is dry — so in paper mode both books appended
+        # signals that could never be scored. Written out one call each rather
+        # than looped over their names: the posture test finds a book's settle
+        # by parsing THIS file for `<book>.tick`, and a dynamic __import__ is
+        # invisible to it. Each tick is gated to once a day internally.
+        try:
+            import strategy6_outcomes
+            _s6o = strategy6_outcomes.tick()
+            if _s6o.get("settled"):
+                print(f"[s6] settled {_s6o['settled']} · {_s6o['open']} open")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[s6] outcomes error: {exc}")
+        try:
+            import strategy7_outcomes
+            _s7o = strategy7_outcomes.tick()
+            if _s7o.get("settled"):
+                print(f"[s7] settled {_s7o['settled']} · {_s7o['open']} open")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[s7] outcomes error: {exc}")
         # ₿ What BTC was doing, hour by hour. Refreshed HERE and never from a
         # web request: the /trades page must not wait on an exchange, and a
         # page that fell back to "flat" on a failed fetch would assert a

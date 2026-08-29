@@ -19,6 +19,7 @@ Two invariants, and each has already been broken once:
 """
 import ast
 import os
+import re
 
 import pytest
 
@@ -41,14 +42,36 @@ BOOKS = ["flip_outcomes", "zone_outcomes", "vegas_outcomes", "thrust_outcomes",
          "strategy5_outcomes", "strategy6_outcomes", "strategy7_outcomes"]
 
 
+def _writes_to(book):
+    """Does ANY module write to this book? Searched across the whole app.
+
+    This used to ask the sweep alone, and that made the test below vacuous for
+    the three newest engines: S5, S6 and S7 call <book>.note from their own
+    strategy*_scan modules, never from strategy2_scanner, so `records` was
+    False and the assertion never ran. S6 then spent three days appending
+    signals it could not settle, under a green test named
+    test_every_book_that_records_also_settles.
+    """
+    for f in os.listdir(APP_DIR):
+        if not f.endswith(".py") or f == f"{book}.py":
+            continue
+        with open(os.path.join(APP_DIR, f), encoding="utf-8") as fh:
+            body = fh.read()
+        if f"{book}.note" in body or f"{book}.record" in body:
+            return True
+        # imported under an alias — `import strategy6_outcomes as S6O`
+        m = re.search(rf"^import {re.escape(book)} as (\w+)$", body, re.M)
+        if m and (f"{m.group(1)}.note" in body or f"{m.group(1)}.record" in body):
+            return True
+    return False
+
+
 @pytest.mark.parametrize("book", BOOKS)
 def test_every_book_that_records_also_settles(book):
     """A book that only records is a claim nobody can falsify. 供需區 sat at
     76 open / 0 settled for as long as it existed."""
-    calls = _sweep_calls()
-    records = f"{book}.note" in calls or f"{book}.record" in calls
-    settles = f"{book}.tick" in calls
-    if records:
+    settles = f"{book}.tick" in _sweep_calls()
+    if _writes_to(book):
         assert settles, (
             f"{book} records signals but nothing settles them — its live "
             f"record can only ever be empty")
@@ -138,7 +161,16 @@ def test_a_wrapper_does_not_write_into_the_book_it_borrows(tmp_path,
 # Binance executor read it alone, arming Bybit armed Binance too. BINANCE_LIVE
 # is the switch that used to be missing, and it is the one that keeps S1 dry.
 LIVE_SWITCHES = {
-    "LIVE_TRADING": "true",         # orders permitted — venue gated below
+    # 2026-08-29: the owner asked for Bybit live trading OFF — "just dry run
+    # but record the correct data". So the master switch goes down too, and
+    # this list is back to what it was built to assert: nothing is armed.
+    #
+    # The master is not redundant with the ten flags below it. Every Bybit
+    # engine gates on `LIVE and config.LIVE_TRADING and keys_present()`, so
+    # with the master false a single flag flipped by accident — or by a merge,
+    # or by an .env restored from a backup taken while an engine was live —
+    # still cannot place an order. One switch, not ten, has to hold.
+    "LIVE_TRADING": "false",        # master — real orders PERMITTED at all
     "BINANCE_LIVE": "false",        # S1 / S2 -> Binance orders
     "STRATEGY2_LIVE": "false",      # S2 as the live engine
     "STRATEGY3_LIVE": "false",      # S3 — Bybit flag-flip
@@ -150,18 +182,17 @@ LIVE_SWITCHES = {
     # zero) and it competed for the margin S5 earns +0.27 USDT a trade with.
     "ZONE_BYBIT_LIVE": "false",
     "ZONE_BYBIT_INVERT": "false",   # 反向做單 — armed and disarmed the same day
-    # ← the one armed on purpose. The only rule here that measured positive
-    # OUT OF SAMPLE: +0.203%/trade on 475 trades over coins it was never
-    # fitted on. 6 x 50 USDT at 3x.
-    "S5_LIVE": "true",
-    # Armed 2026-08-25. The best-evidenced rule here: +0.413%/trade on 4,728
-    # trades over the names Bybit lists, interval [+0.294,+0.524] — the only
-    # one in this project clear of zero. 3 x 40 USDT at 2x.
-    "S6_LIVE": "true",
-    # Armed 2026-08-26. Replaces S4 and takes the largest share: the only
-    # rule here whose MEDIAN trade is positive (+2.395%), which is what
-    # compounding actually needs. 3 x 40 USDT at 2x.
-    "S7_LIVE": "true",
+    # S5 armed 2026-08-23, S6 2026-08-25, S7 2026-08-26; all three disarmed
+    # 2026-08-29 by the owner. Nothing was measured wrong — this is a posture
+    # change, not a verdict. Their edges stand where they stood:
+    #   S5  +0.203%/trade on 475 out-of-sample trades, interval includes zero
+    #   S6  +0.413%/trade on 4,728 trades, interval [+0.294,+0.524] — clear
+    #   S7  +2.320%/trade, the only rule here with a positive MEDIAN
+    # and the forward record keeps accumulating either way, which is the
+    # entire reason this file's OTHER half exists.
+    "S5_LIVE": "false",
+    "S6_LIVE": "false",
+    "S7_LIVE": "false",
 }
 
 

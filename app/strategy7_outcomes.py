@@ -29,6 +29,8 @@ STORE_FILE = os.path.join(os.path.dirname(__file__), "s7_outcomes.json")
 # Bybit crypto-perp maker round trip. The rule survives taker too
 # (+2.090% vs +2.320%), so this is not load-bearing the way S6's is.
 COST_PCT = float(os.getenv("S7_COST_PCT", "0.08"))
+# How often the paper book may re-price itself. See tick().
+SETTLE_EVERY_SEC = float(os.getenv("S7_SETTLE_EVERY_SEC", "3600"))
 MAX_SETTLE_PER_TICK = int(os.getenv("S7_MAX_SETTLE", "40"))
 
 
@@ -100,6 +102,65 @@ def close_at(store: dict, key: str, price: float, ts: float, reason: str,
                      net_pct=round(g - r["cost_pct"], 4))
             return True
     return False
+
+
+def _live_keys() -> set:
+    """Row keys the live executor is managing. Empty in dry-run, which is when
+    this whole path matters — see paper_settle.settle_daily."""
+    try:
+        import strategy7_exec as X7
+        if not X7.enabled():
+            return set()
+        return {r.get("key") for r in X7._load().values() if r.get("key")}
+    except Exception:  # noqa: BLE001 — never let this stop a settle
+        return set()
+
+
+def settle(store: dict, client=None, now_ts: float = None) -> int:
+    """Price entries and exits from Bybit's own daily closes. See paper_settle.
+
+    The book stores the BASE ("BTC") while the feed is keyed by ccxt symbol
+    ("BTC/USDT:USDT"), so the map comes from the live universe rather than from
+    string-building — a base name is not an asset ID, and this project has
+    already paid for assuming otherwise once, when the S1 mirror matched a
+    Binance ticker to a different Bybit coin and sized a trade 344x over.
+    """
+    import paper_settle
+    import strategy7_scan as S7S
+    now_ts = now_ts if now_ts is not None else time.time()
+    if client is None:
+        import strategy3_exec as X
+        client = X.client()
+    try:
+        smap = {s.split("/")[0]: s for s in S7S.universe(client)}
+    except Exception:  # noqa: BLE001
+        smap = {}
+
+    def bars_for(ticker):
+        sym = smap.get(ticker)
+        if not sym:
+            return []          # delisted, or dropped out of the universe
+        return S7S.closed_daily(client, sym, now_ts)
+
+    return paper_settle.settle_daily(store, bars_for, S7.should_exit,
+                                     skip_keys=_live_keys(), now_ts=now_ts)
+
+
+def tick(client=None, now_ts: float = None) -> dict:
+    """Settle what can be settled, at most once an hour — same reasoning as
+    S6's, and the same gate, so the two books cannot drift apart."""
+    now_ts = now_ts if now_ts is not None else time.time()
+    store = load()
+    waiting = [r for r in store["rows"] if r.get("exit_price") is None]
+    if not waiting:
+        return {"settled": 0, "open": 0, "rows": len(store["rows"])}
+    if now_ts - float(store.get("settled_ts") or 0) < SETTLE_EVERY_SEC:
+        return {"settled": 0, "open": len(waiting), "rows": len(store["rows"])}
+    n = settle(store, client, now_ts)
+    store["settled_ts"] = now_ts
+    save(store)
+    open_n = sum(1 for r in store["rows"] if r.get("exit_price") is None)
+    return {"settled": n, "open": open_n, "rows": len(store["rows"])}
 
 
 def stats(store: dict = None) -> dict:
