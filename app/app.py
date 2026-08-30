@@ -3575,6 +3575,36 @@ def _strategies_params() -> dict:
             "sl_mult": config.STRATEGY2_PREMIUM_SL_MULT,
             "tp1_r": config.STRATEGY2_PREMIUM_TP1_R,
             "tp2_r": config.STRATEGY2_PREMIUM_TP2_R,
+            "require_aligned": config.STRATEGY2_PREMIUM_REQUIRE_ALIGNED,
+            # Measured 2026-08-30, labs/meter_lab.py: 25 Binance perps, 15m,
+            # 2025-12 → 2026-08, 582,204 readings over 264 days, MARKET-NEUTRAL
+            # (forward return minus what every other coin did the same minute).
+            # S2 read "未量測" on this page for months; it is measured now, and
+            # what it measured is that the read is real and far too small to
+            # pay for a 15m round trip.
+            "measured": {
+                "n": 582204, "days": 264, "symbols": 25,
+                "gross_atr": 0.121, "cost_atr": 0.772, "net_atr": -0.651,
+                "wr": 49.3,
+                "factors": [
+                    {"k": "ema_stack", "w": 20, "edge": 0.146},
+                    {"k": "price_ema200", "w": 15, "edge": 0.095},
+                    {"k": "smc", "w": 25, "edge": 0.031},
+                    {"k": "vegas", "w": 15, "edge": 0.094},
+                    {"k": "tunnel", "w": 10, "edge": 0.119},
+                    {"k": "volume", "w": 10, "edge": 0.106},
+                ],
+                "holds": [{"h": 12, "g": 0.121, "n": -0.651},
+                          {"h": 48, "g": 0.234, "n": -0.538},
+                          {"h": 96, "g": 0.591, "n": -0.181},
+                          {"h": 192, "g": 0.761, "n": -0.011}],
+                "gates": [{"k": "conviction", "g": 0.1188},
+                          {"k": "adx", "g": 0.1258},
+                          {"k": "aligned", "g": 0.0911},
+                          {"k": "premium", "g": 0.0981},
+                          {"k": "against", "g": 0.1972}],
+                "refit_in": 0.1153, "refit_out": 0.1148,
+                "lab": "labs/meter_lab.py"},
         },
         "s3": {
             "adx_th": config.STRATEGY3_ADX_TH,

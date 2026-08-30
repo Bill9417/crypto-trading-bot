@@ -351,7 +351,8 @@
                 <ul class="rules">
                     <li>信心量表 <b>0–100</b>，綜合：EMA 排列、價格 vs EMA200、SMC 內部結構、趨勢線、市場結構轉折 <span class="en">MSB</span>、Vegas 通道。</li>
                     <li>訊號觸發：MSB 結構轉折的<b>起漲/起跌邊緣</b> + 量表 <code class="k">≥{{ p.s2.long_th }}</code>（多）/ <code class="k">≤{{ p.s2.short_th }}</code>（空）+ 價格站對 EMA200 一側。</li>
-                    <li><b>⭐ 精選 PREMIUM</b> 門檻：信心 <code class="k">≥{{ p.s2.premium_score }}</code> + 與 BTC 趨勢<b>同向</b> + ADX <code class="k">≥{{ p.s2.premium_adx }}</code>。只有精選會<b>即時推播</b>。</li>
+                    <li><b>⭐ 精選 PREMIUM</b> 門檻：信心 <code class="k">≥{{ p.s2.premium_score }}</code> + ADX <code class="k">≥{{ p.s2.premium_adx }}</code>{% if p.s2.require_aligned %} + 與 BTC 趨勢<b>同向</b>{% endif %}。只有精選會<b>即時推播</b>。
+                        {% if not p.s2.require_aligned %}<b>「與 BTC 同向」這個條件已經拿掉</b> —— 實測它是讓 ⭐ 變差的那一項（見下）。{% endif %}</li>
                     <li>計畫：停損 <code class="k">{{ p.s2.sl_mult }}×ATR</code> · TP1 <code class="k">{{ p.s2.tp1_r }}R</code> · TP2 <code class="k">{{ p.s2.tp2_r }}R</code>。</li>
                     <li>其餘訊號進 30 分鐘匯總欄與網頁，不打擾。</li>
                 </ul>
@@ -359,6 +360,47 @@
                     <b>誠實勝率</b>：60 天實測回放 — 全部訊號約 <b>49%</b> 先到 TP1；⭐ 精選門檻約 <b>59%</b>。
                     扣手續費後<b>沒有穩定正期望值</b>，高勝率來自幾何（緊停利），不是預測力。當作參考、非投資建議。
                 </div>
+            </div>
+            <div class="card" style="border-color:rgba(255,210,87,.35)">
+                {% set m = p.s2.measured %}
+                <div class="card-h"><span class="ic">🔬</span><h2>量到的數字</h2>
+                    <span class="scope">What it measured</span></div>
+                <ul class="rules">
+                    <li>這頁以前寫「未量測」。<b>現在量了</b>：{{ m.symbols }} 個幣、15 分線、
+                        {{ m.days }} 個交易日、<code class="k">{{ '{:,}'.format(m.n) }}</code> 筆讀數，
+                        而且是<b>扣掉大盤</b>的（同一分鐘其他幣的平均漲跌減掉）——
+                        不扣的話每個因子看起來都很強，那只是<b>多頭市場</b>，不是指標。</li>
+                    <li><b>分數確實有訊息，但很小。</b>做多（≥{{ p.s2.long_th }}）
+                        <code class="k">+{{ m.gross_atr }} ATR</code>，區間不碰零。
+                        問題是一趟來回的成本是 <code class="k">{{ m.cost_atr }} ATR</code> ——
+                        <b>成本是訊號的 6 倍</b>，淨值 <code class="k">{{ m.net_atr }} ATR</code>。</li>
+                    <li><b>權重和資訊量幾乎是反的：</b>
+                        {% for f in m.factors|sort(attribute='edge') %}<code class="k">{{ f.k }}</code>
+                        權重 {{ f.w }}／實測 {{ '%.3f'|format(f.edge) }}{% if not loop.last %} ·
+                        {% endif %}{% endfor %}。
+                        權重最大的 <b>SMC（25）是唯一區間碰到零的</b>，權重最小的 tunnel（10）是它的 4 倍。</li>
+                    <li><b>但改權重沒有用。</b>用前 {{ (m.days/2)|int }} 天重配權重，
+                        後 {{ (m.days/2)|int }} 天測試：新權重 {{ m.refit_out }}、原權重 {{ m.refit_in }} ——
+                        <b>一樣</b>。因子彼此高度同向，所以混合結果對權重不敏感。
+                        「把權重調好」本來就是錯的假設。</li>
+                    <li><b>抱久一點也追不上成本：</b>
+                        {% for h in m.holds %}{{ h.h }}h {{ '%+.3f'|format(h.g) }}／淨 {{ '%+.3f'|format(h.n) }}{% if not loop.last %} ·
+                        {% endif %}{% endfor %}。
+                        要抱到 <b>8 天</b>才勉強打平，而那時區間已經寬到不算結論。</li>
+                    <li><b>⭐ 的門檻選到的是比較差的單。</b>
+                        只看信心 <code class="k">+0.1188</code> ·
+                        加 ADX <code class="k">+0.1258</code> ·
+                        <b>加「與 BTC 同向」<code class="k">+0.0911</code></b> ·
+                        完整 ⭐ 門檻 <code class="k">+0.0981</code> ·
+                        <b>逆著 BTC 做 <code class="k">+0.1972</code></b>。
+                        實際紀錄也同意：⭐ 那層 −0.254R、勝率 25%，其他 −0.006R。
+                        所以<b>同向這個條件已經關掉</b>。</li>
+                </ul>
+                <p class="muted" style="font-size:.7rem;line-height:1.7;margin:8px 0 0">
+                    完整計算在 <code class="k">{{ m.lab }}</code>，
+                    和線上量表的逐根對帳在 <code class="k">tests/test_meter_lab.py</code>。<br>
+                    ⚠️ 一個交易所、一段多頭、9 個月。這足以停用一個門檻，不足以拿來下單。
+                </p>
             </div>
             <div class="card">
                 <div class="card-h"><span class="ic">📡</span><h2>即時狀況</h2><span class="scope">Live now</span></div>

@@ -29,14 +29,37 @@ def test_premium_short_mirror():
     assert t["premium"] and t["aligned"]
 
 
-def test_no_premium_when_fighting_btc():
+def test_fighting_btc_is_reported_but_no_longer_blocks_premium():
+    """CHANGED 2026-08-30 with the measurement that should have preceded it.
+
+    This test used to assert that a signal against the BTC regime can never be
+    ⭐. labs/meter_lab.py measured that requirement over 264 days of 15m bars,
+    market-neutral: conviction alone +0.1188 ATR, adding the alignment filter
+    +0.0911, and trading AGAINST the regime +0.1972. The filter was the part
+    that hurt, and the live book agrees — the ⭐ tier is -0.254R at 25% win
+    against -0.006R for everything else.
+
+    `against` is still computed and still shown, because it is a true fact
+    about the signal. It is just not a gate any more.
+    """
     t = S2S.classify_signal("long", 95, 30.0, "bear")
-    assert t["against"] and not t["premium"]
+    assert t["against"], "the regime read itself must survive"
+    assert t["premium"] is not config.STRATEGY2_PREMIUM_REQUIRE_ALIGNED
 
 
-def test_no_premium_in_neutral_regime_when_alignment_required():
-    t = S2S.classify_signal("long", 95, 30.0, "neutral")
-    assert not t["aligned"] and not t["premium"]
+def test_alignment_can_still_be_required_by_config():
+    """The flag is kept, not deleted: the measurement is 264 days on one venue
+    in one regime, which is enough to stop defaulting to it and not enough to
+    remove the option."""
+    was = config.STRATEGY2_PREMIUM_REQUIRE_ALIGNED
+    try:
+        config.STRATEGY2_PREMIUM_REQUIRE_ALIGNED = True
+        assert not S2S.classify_signal("long", 95, 30.0, "bear")["premium"]
+        assert not S2S.classify_signal("long", 95, 30.0, "neutral")["premium"]
+        config.STRATEGY2_PREMIUM_REQUIRE_ALIGNED = False
+        assert S2S.classify_signal("long", 95, 30.0, "neutral")["premium"]
+    finally:
+        config.STRATEGY2_PREMIUM_REQUIRE_ALIGNED = was
 
 
 def test_no_premium_below_adx_floor():

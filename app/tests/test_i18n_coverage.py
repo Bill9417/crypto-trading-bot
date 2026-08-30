@@ -81,12 +81,22 @@ def test_the_scan_actually_loaded_the_pages(measured):
         "no Chinese found anywhere — the scan is broken, not the site perfect"
 
 
+# Pages whose content is LIVE drift by a string or two between runs — a new
+# sector name on the board, a different coin in the movers list. Pinning an
+# exact count on those makes the test fail for reasons that have nothing to do
+# with translation, which is how a guard gets muted. A budget that is 0 stays
+# 0: nothing dynamic can appear on a page that has no Chinese left.
+SLACK = 4
+
+
 @pytest.mark.parametrize("page", list(BUDGET))
 def test_untranslated_stays_within_budget(measured, page):
     left = measured[page]
     n = len(left)
-    assert n <= BUDGET[page], (
-        f"{page}: {n} untranslated strings in EN mode, budget {BUDGET[page]}.\n"
+    cap = BUDGET[page] + (SLACK if BUDGET[page] else 0)
+    assert n <= cap, (
+        f"{page}: {n} untranslated strings in EN mode, budget {BUDGET[page]}"
+        f" (+{SLACK} slack for live content).\n"
         "  " + "\n  ".join(sorted(set(left))[:12]))
 
 

@@ -189,8 +189,13 @@ def _conviction(direction: str, score) -> int:
 
 def classify_signal(direction: str, score, adx, regime: str) -> dict:
     """Tiering for one fired signal — pure, unit-testable.
-    aligned = trades WITH the BTC regime; premium = the measured best gate
-    (conviction + alignment + a real trend per ADX)."""
+    aligned = trades WITH the BTC regime.
+
+    premium was documented as "the measured best gate" and was not measured
+    until 2026-08-30 (labs/meter_lab.py), when it turned out to select WORSE
+    trades than plain conviction. The alignment requirement is the part that
+    hurt, so it now defaults OFF; `aligned` is still computed and reported
+    because it is a fact about the signal worth showing, just not a gate."""
     aligned = (direction == "long" and regime == "bull") or \
               (direction == "short" and regime == "bear")
     against = (direction == "long" and regime == "bear") or \

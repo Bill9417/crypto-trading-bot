@@ -649,7 +649,14 @@ STRATEGY2_LIVE_TOP_N = int(os.getenv("STRATEGY2_LIVE_TOP_N", str(TOP_SYMBOL_LIMI
 # over 60 symbols), higher win rate, better expectancy. (Alert-only tier —
 # STRATEGY2_LIVE is false — so this changes which alerts fire, not live orders.)
 STRATEGY2_PREMIUM_MIN_SCORE = int(os.getenv("STRATEGY2_PREMIUM_MIN_SCORE", "85"))
-STRATEGY2_PREMIUM_REQUIRE_ALIGNED = _env_bool("STRATEGY2_PREMIUM_REQUIRE_ALIGNED", True)
+# MEASURED OFF 2026-08-30 (labs/meter_lab.py). Requiring a signal to agree
+# with the BTC regime was the part of the ⭐ gate that HURT: over 264 days of
+# 15m bars, market-neutral, conviction alone scored +0.1188 ATR, adding this
+# filter took it to +0.0911, and trading AGAINST the regime scored +0.1972.
+# The live book agrees from the other side — the ⭐ tier is -0.254R at 25% win
+# against -0.006R for everything else. It shipped as "the measured best gate"
+# and had never been measured.
+STRATEGY2_PREMIUM_REQUIRE_ALIGNED = _env_bool("STRATEGY2_PREMIUM_REQUIRE_ALIGNED", False)
 STRATEGY2_PREMIUM_MIN_ADX = float(os.getenv("STRATEGY2_PREMIUM_MIN_ADX", "20"))
 # Cap immediate ⭐ alerts per sweep so a market-wide pump (many alts aligning
 # with BTC at once) can't fire a 20-message burst into the promo channel. Any
