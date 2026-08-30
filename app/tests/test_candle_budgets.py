@@ -45,6 +45,8 @@ BUDGETS = [
     # S7 reads DAILY bars; its warm-up is the 200-day SMA plus room.
     ("strategy7_scan", "CANDLES",
      lambda: importlib.import_module("strategy7").MIN_BARS),
+    ("strategy8_scan", "CANDLES",
+     lambda: importlib.import_module("strategy8").MIN_BARS),
 ]
 
 
@@ -88,6 +90,8 @@ def test_raising_the_requirement_raises_the_fetch(mod_name, attr, monkeypatch):
                 "zone_bybit_scan": lambda: zones.MIN_CANDLES,
                 "strategy5_scan": lambda: strategy5.MIN_CANDLES,
                 "strategy7_scan": lambda: strategy7.MIN_BARS,
+                "strategy8_scan": lambda: importlib.import_module(
+                    "strategy8").MIN_BARS,
                 }.get(mod_name, _meter_need)()
         assert getattr(mod, attr) >= need, (
             f"{mod_name}.{attr} did not follow its requirement up — it is a "

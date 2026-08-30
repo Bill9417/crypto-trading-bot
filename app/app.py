@@ -3589,7 +3589,37 @@ def _strategies_params() -> dict:
         "s5": _s5_params(),
         "s6": _s6_params(),
         "s7": _s7_params(),
+        "s8": _s8_params(),
     }
+
+
+def _s8_params() -> dict:
+    """S8 三線動能 — the owner's KD/RSI/MACD notebook, PAPER ONLY.
+
+    `measured` carries the negative verdict, not a flattering subset of it.
+    This is the one card on the hub whose backtest says do not trade it, and
+    the page has to say so as plainly as the others say the opposite.
+    """
+    try:
+        import strategy8 as S8
+        import strategy8_outcomes as O
+        return {
+            "rsi": S8.RSI_LEN, "rsi_floor": int(S8.RSI_FLOOR),
+            "sma": S8.SMA_TREND, "kd": S8.KD_LEN, "dull_bars": S8.DULL_BARS,
+            "dull_high": int(S8.DULL_HIGH), "dull_low": int(S8.DULL_LOW),
+            "shrink": S8.SHRINK_BARS, "max_hold": S8.MAX_HOLD_DAYS,
+            "live": False, "paper_only": True,
+            "measured": {
+                "verdict": "negative",
+                "us_null": 0.445, "us_rule": 0.341, "us_edge": -0.104,
+                "us_n": 17570, "us_median": -0.540,
+                "cx_null": 0.234, "cx_rule": 2.098, "cx_edge": 1.864,
+                "cx_n": 761, "cx_median": -1.973, "cx_wr": 35,
+                "lab": "labs/s8_lab.py"},
+            "record": O.stats(),
+        }
+    except Exception as exc:  # noqa: BLE001 — a missing book must not 500 the hub
+        return {"error": str(exc)[:150]}
 
 
 def _s6_params() -> dict:
@@ -5186,6 +5216,20 @@ def _copy_context() -> dict:
             r["status"] = copy_engine.status_for(r["user_id"])
         ctx["followers"] = rows
     return ctx
+
+
+@app.route("/api/s8")
+@login_required
+def api_s8():
+    """S8 三線動能's paper book. The payload carries the BACKTEST VERDICT
+    alongside the live rows on purpose — this rule measured negative, and a
+    forward record shown without that context reads as a recommendation."""
+    try:
+        import strategy8_outcomes
+        return jsonify(strategy8_outcomes.web_view())
+    except Exception as exc:  # noqa: BLE001
+        return jsonify({"stats": {"n": 0}, "rows": [],
+                        "error": str(exc)[:200]}), 200
 
 
 @app.route("/copy")

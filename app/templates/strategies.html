@@ -205,6 +205,7 @@
     {% set s5 = p.s5 if p.s5 is defined and p.s5 and not p.s5.error else none %}
     {% set s6 = p.s6 if p.s6 is defined and p.s6 and not p.s6.error else none %}
     {% set s7 = p.s7 if p.s7 is defined and p.s7 and not p.s7.error else none %}
+    {% set s8 = p.s8 if p.s8 is defined and p.s8 and not p.s8.error else none %}
     <!-- The answer to "where do I stand", before any tab is clicked. Six
          panels of prose could not be compared without opening all six, and
          the three that hold money were the last three. -->
@@ -228,6 +229,13 @@
             <div class="tnum">Strategy 6</div>
             <div class="tname"><span class="tdot{% if s6.live %} live{% endif %}"></span><span data-i18n="n6"></span></div>
             <div class="tsub"><span data-i18n="s6"></span></div>
+        </button>
+        {% endif %}
+        {% if s8 %}
+        <button class="tab" data-tab="s8">
+            <div class="tnum">8</div>
+            <div class="tname"><span class="tdot"></span><span data-i18n="n8"></span></div>
+            <div class="tsub"><span data-i18n="s8"></span></div>
         </button>
         {% endif %}
         {% if s5 %}
@@ -453,6 +461,66 @@
     </section>
     {% endif %}
 
+    {% if s8 %}
+    {% set m = s8.measured %}
+    <!-- ══════════════ STRATEGY 8 ══════════════
+         The one card here whose measurement says DO NOT TRADE THIS. It is on
+         the hub anyway because the forward record is the only thing that can
+         confirm or overturn a backtest — but the verdict leads the panel, so
+         the record can never be read as a recommendation. -->
+    <section class="panel" id="panel-s8">
+        <div class="shead">
+            <h2>策略八 · 三線動能</h2>
+            <span class="sbadge tf">日線</span>
+            <span class="sbadge alert">純紙上．永不下單</span>
+        </div>
+        <div class="card" style="border-color:rgba(255,77,109,.45);margin-bottom:12px">
+            <div class="card-h"><span class="ic">⚠️</span><h2>回測結論：這條規則沒有優勢</h2>
+                <span class="scope">Measured negative</span></div>
+            <ul class="rules">
+                <li><b>美股上，它輸給「什麼都不做」。</b>同樣的持有天數、同樣的成本，
+                    <b>每一根 K 棒都買</b>是 <code class="k">{{ '%+.3f'|format(m.us_null) }}%</code>／筆；
+                    這條規則只有 <code class="k">{{ '%+.3f'|format(m.us_rule) }}%</code>
+                    （n={{ m.us_n }}）。差距 <code class="k">{{ '%+.3f'|format(m.us_edge) }}%</code>。
+                    它<b>丟掉了六成的機會，而留下來的比丟掉的更差</b>。</li>
+                <li>加密貨幣上它有贏過空轉（<code class="k">{{ '%+.3f'|format(m.cx_edge) }}%</code>），
+                    但<b>中位數是 {{ '%+.3f'|format(m.cx_median) }}%</b>、勝率只有 {{ m.cx_wr }}%、
+                    樣本 n={{ m.cx_n }} 而且只有一段多頭。
+                    <b>少數大單撐著一堆小賠 —— 這種形狀不會複利。</b></li>
+                <li>那為什麼還要記錄？因為<b>回測只是假設，只有前瞻紀錄能推翻它</b>。
+                    紙上記錄不花錢，而「相信回測卻不記錄」的代價是半年後再重做一次。
+                    <b>要翻案，需要的是中位數轉正。</b></li>
+            </ul>
+            <p class="muted" style="font-size:.7rem;line-height:1.7;margin:8px 0 0">
+                完整計算在 <code class="k">{{ m.lab }}</code>。這個策略<b>沒有 executor 模組</b> ——
+                不是關掉，是根本不存在，所以任何設定都不可能讓它下單。
+            </p>
+        </div>
+        <div class="grid">
+            <div class="card">
+                <div class="card-h"><span class="ic">📋</span><h2>規則</h2><span class="scope">Rules</span></div>
+                <ul class="rules">
+                    <li><b>KD 只看鈍化。</b>K 連 <code class="k">{{ s8.dull_bars }}</code> 根在
+                        <code class="k">{{ s8.dull_low }}</code> 以下（低檔鈍化）就<b>不進場</b> ——
+                        不去接從天上掉下來的刀。</li>
+                    <li><b>RSI 只看 50。</b><code class="k">RSI({{ s8.rsi }})</code> 要在
+                        <code class="k">{{ s8.rsi_floor }}</code> 以上<b>而且還在往上</b>，
+                        收盤也要站在 <code class="k">{{ s8.sma }} 日均</code> 之上。</li>
+                    <li><b>MACD 只看柱狀體。</b>柱狀體比前一根<b>放大</b>（或負值往正值靠近）才進場；
+                        連 <code class="k">{{ s8.shrink }}</code> 根縮短就出場。</li>
+                    <li><b>高檔鈍化不急賣：</b>K 連 {{ s8.dull_bars }} 根在
+                        <code class="k">{{ s8.dull_high }}</code> 以上時，動能出場<b>暫停</b>，續抱。
+                        最多抱 <code class="k">{{ s8.max_hold }}</code> 天。次日收盤進場。</li>
+                </ul>
+            </div>
+            <div class="card">
+                <div class="card-h"><span class="ic">📓</span><h2>實際紀錄</h2><span class="scope">Forward record</span></div>
+                <div id="live-s8"><span class="muted">載入中…</span></div>
+            </div>
+        </div>
+    </section>
+    {% endif %}
+
     {% if s5 %}
     {% set m = s5.measured %}
     <!-- ══════════════ STRATEGY 5 ══════════════ -->
@@ -581,6 +649,7 @@ var I18N = {
   lead: function(){ return t('六套規則 · 規則、量到的數字、實際紀錄',
                              'Six rule-sets · rules, what they measured, what they have done'); },
   n7: function(){ return t('大幣波段', 'Large-cap Swing'); },
+  n8: function(){ return t('三線動能', 'Three-line Momentum'); },
   n6: function(){ return t('美股回檔', 'US Pullback'); },
   n5: function(){ return t('順勢回檔', 'Trend Pullback'); },
   n2: function(){ return t('信心量表', 'Confluence Meter'); },
@@ -590,6 +659,7 @@ var I18N = {
                            'Bybit daily · ' + (P.s7 && P.s7.live ? 'live' : 'paper')); },
   s6: function(){ return t('美股日線 · ' + (P.s6 && P.s6.live ? '實盤' : '紙上'),
                            'US daily · ' + (P.s6 && P.s6.live ? 'live' : 'paper')); },
+  s8: function(){ return t('Bybit 日線 · 純紙上（回測為負）', 'Bybit daily · paper only (measured negative)'); },
   s5: function(){ return t('15 分 · ' + (P.s5 && P.s5.live ? '實盤' : '紙上'),
                            '15m · ' + (P.s5 && P.s5.live ? 'live' : 'paper')); },
   s2: function(){ return t('只發訊號', 'signals only'); },
@@ -687,6 +757,10 @@ pctBook('live-s7','/api/s7',{rare:'RSI2 &lt; 5 平均每個幣兩個月才一次
                              med:'（這條的中位數是正的 —— 一半以上的單子直接賺）'});
 pctBook('live-s6','/api/s6',{rare:'要美股收盤後 RSI2 跌破 10 而且還在 200 日均上。',
                              med:'（跟平均一起看，才知道是不是靠少數大單）'});
+/* S8's record is the evidence for or against its own backtest, so the note
+   names what would actually overturn it rather than describing the rule. */
+pctBook('live-s8','/api/s8',{rare:'三個條件同時成立，40 個幣大約一週幾筆。',
+                             med:'（回測說中位數 −1.97% —— 要翻案，這個數字必須轉正）'});
 
 /* ── S5's forward book. Own fetch: it is a percent-per-trade record, not the
       R-based status the other panels share, and folding it into that payload

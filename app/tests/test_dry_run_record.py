@@ -39,7 +39,8 @@ def _sweep_calls():
 # it here does not fail — but the completeness test below fails if a module
 # named *_outcomes exists and is not listed.
 BOOKS = ["flip_outcomes", "zone_outcomes", "vegas_outcomes", "thrust_outcomes",
-         "strategy5_outcomes", "strategy6_outcomes", "strategy7_outcomes"]
+         "strategy5_outcomes", "strategy6_outcomes", "strategy7_outcomes",
+         "strategy8_outcomes"]
 
 
 def _writes_to(book):

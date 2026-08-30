@@ -53,7 +53,12 @@ def save(store: dict, path: str = None) -> None:
 
 
 def key_of(sig: dict, ticker: str) -> str:
-    return f"s6|{ticker}|{int(sig.get('ts') or 0)}"
+    """s7|, not s6| — this was a copy-paste from S6 and it is a real hazard,
+    not a cosmetic one. The shared settler skips rows whose key belongs to a
+    LIVE executor (paper_settle skip_keys); S6 and S7 emitting the same key for
+    the same ticker on the same bar would make one book skip a row the other
+    owns. Safe to change: the S7 book had no rows when this was found."""
+    return f"s7|{ticker}|{int(sig.get('ts') or 0)}"
 
 
 def note(sig: dict, ticker: str, store: dict = None, now_ts: float = None,

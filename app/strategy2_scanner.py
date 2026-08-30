@@ -1096,6 +1096,27 @@ def main() -> None:
                 print(f"[s7] settled {_s7o['settled']} · {_s7o['open']} open")
         except Exception as exc:  # noqa: BLE001
             print(f"[s7] outcomes error: {exc}")
+        # 📓 S8 三線動能 — the owner's KD/RSI/MACD notebook, recorded forward.
+        # It measured NEGATIVE (labs/s8_lab.py) and is paper-only: there is no
+        # strategy8_exec, so the scan below cannot reach an account. Written
+        # out rather than looped: the posture tripwire finds a book's settle by
+        # parsing THIS file for `<book>.tick`, and a dynamic import is
+        # invisible to it.
+        try:
+            import strategy8_scan
+            _s8 = strategy8_scan.tick()
+            if _s8.get("fired"):
+                print(f"[s8] swept {_s8['scanned']} · fired {_s8['fired']} · "
+                      f"holding {_s8['held']} · errors {_s8['errors']}")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[s8] scan error: {exc}")
+        try:
+            import strategy8_outcomes
+            _s8o = strategy8_outcomes.tick()
+            if _s8o.get("settled"):
+                print(f"[s8] settled {_s8o['settled']} · {_s8o['open']} open")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[s8] outcomes error: {exc}")
         # 💧 The 資金流向 board: ~260 OI/OHLC calls, rate-gated to once every
         # 30 minutes inside tick(). It lives here rather than in the /flow
         # route for the reason the 板塊 card had to learn the hard way — a
