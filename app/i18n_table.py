@@ -47,6 +47,16 @@ TITLES = {
     "📦 供需區進場": "📦 Supply / Demand Zones",
     "🚀 壓力翻支撐": "🚀 Resistance→Support Flip",
     "🧩 板塊": "🧩 Sectors",
+    # /strategies panel chrome. These are whole text nodes (a card <h2>, a
+    # badge <span>), so they match as whole-node keys despite being short —
+    # the 3-CJK substring rule only applies to keys used INSIDE a longer
+    # string, and none of these are.
+    "規則": "Rules", "即時狀況": "Live now", "執行方式": "How it executes",
+    "全自動交易": "Fully automated", "全自動 · 反手": "Automated · reverses",
+    "只發訊號": "Signals only", "已關閉": "Switched off",
+    "日線": "Daily", "純紙上．永不下單": "Paper only · never trades",
+    "Bybit 實盤": "Bybit live", "TV.pine 共振": "TV.pine agreement",
+    "Bybit 實盤 · 每筆 100 USDT": "Bybit live · 100 USDT per trade",
     # 💧 資金流向 — the nav label and the page's own title. The page itself
     # writes the rest of its copy through window.wolfLang(): nearly every
     # string on it is assembled around a live number or painted onto a canvas,
@@ -289,6 +299,38 @@ SUB_OK = {
     "檔（美股永續已排除 ": " coins (equity perps excluded: ",
     " 檔不列入。": " left out.",
     "，其中 ": ", of which ",
+    # ── the 2026-08-30 coverage pass. Each of these is a FRAGMENT assembled
+    #    in JS around a live number, which is why none of them could be
+    #    reached by a whole-node key. Ordered longest-first by the generator,
+    #    and every one is checked by unsafe_substrings() against the real
+    #    rendered corpus before it ships.
+    "🌍 重大事件 · ": "🌍 Major event · ",
+    "🏛 聯準會 / 總經": "🏛 Fed / Macro", "⚔️ 地緣政治": "⚔️ Geopolitics",
+    "🚨 駭客 / 風險": "🚨 Hack / Risk", "⚖️ 監管政策": "⚖️ Regulation",
+    "來源 ": "source ",
+    "多單平倉": "long closed", "空單平倉": "short closed",
+    "多單進場": "long entry", "空單進場": "short entry",
+    " 個引擎 ": " engines ",
+    "做多·信心 ": "long·conf ", "做空·信心 ": "short·conf ",
+    # 持倉 and 測試 were tried here and REJECTED by unsafe_substrings():
+    # 持倉 sits inside 帳戶與持倉 ("account and positions") and 測試 inside
+    # 前向測試 ("forward test"), so both would have corrupted a longer word on
+    # a page neither of them belongs to. Left out rather than forced.
+    "隧道翻多": "tunnel reclaim",
+    # Longer than " 個引擎 " so the generator applies these FIRST — otherwise
+    # the short key wins and leaves "4 engines 多" half-translated, which is
+    # exactly what the first pass shipped.
+    " 個引擎 多": " engines long", " 個引擎 空": " engines short",
+    # 持倉 alone was rejected (it sits inside 帳戶與持倉); with the sign it
+    # cannot reach that phrase, which ends in an arrow.
+    "持倉 +": "position +", "持倉 −": "position −",
+    "S2 訊號": "S2 signal",
+    "24h 各類別中位漲跌": "median 24h move per sector",
+    "隧道上方爆量": "tunnel volume thrust",
+    # The dashboard navigator's page links (dashboard_layout.GROUP_LINKS).
+    "美股專區": "US markets",
+    "美股進場": "US entries", "台股進場": "TW entries",
+    "市場看板": "Market board", "3D 宇宙": "3D universe",
     " 有分類；未分類 ": " are classified; unclassified ",
     "取成交額前 ": "Top ", 
     "收紅翻綠 ": "up bar ", "爆量 ": "surge ", "過波動門檻 ": "ATR gate ",

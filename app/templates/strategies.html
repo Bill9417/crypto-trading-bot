@@ -708,6 +708,15 @@ function paintI18n(){
     var f = I18N[el.dataset.i18n];
     if (f) el.textContent = f();
   });
+  /* -html for prose that carries markup. The rule lists are <li> with <b> and
+     <code> inside them, and textContent would flatten every one of them into
+     a grey sentence. Kept separate from data-i18n rather than sniffing for
+     tags: which of the two a string needs is a property of the string, and
+     guessing it per render is how a stray "<" starts eating the page. */
+  Array.prototype.forEach.call(document.querySelectorAll('[data-i18n-html]'), function(el){
+    var f = I18N[el.getAttribute('data-i18n-html')];
+    if (f) el.innerHTML = f();
+  });
 }
 
 function renderLineup(){

@@ -1,0 +1,96 @@
+"""A budget per page for untranslated 中文, so coverage can only improve.
+
+"The page looks mixed" is an opinion and nobody can act on it. This turns it
+into a number per page, and pins that number: a change that leaves more
+Chinese on an English page than the budget allows fails here.
+
+THE BUDGETS ARE A RATCHET, not a target. They are the measured counts on
+2026-08-30 and every one of them should be driven toward zero. Lowering a
+number here when you fix a page is the point; raising one is the thing this
+file exists to make you argue for.
+
+NOT EVERY PAGE IS IN SCOPE. /tw, /us and /markets are written in 中文 for a
+Taiwanese audience who open them from a LINE link — they are Chinese on
+purpose, and "fixing" them would break the only readers they have. Taiwanese
+company names are proper nouns and stay Chinese everywhere, per the rule
+i18n_table.py already states.
+
+Needs the dev server up; skipped otherwise, so this never blocks the pre-flight
+gate on a machine that is not running one.
+"""
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# Measured 2026-08-30. Drive these DOWN.
+BUDGET = {
+    "/": 113,
+    "/stocks": 56,
+    "/market": 43,
+    "/strategies": 32,
+    "/copy": 26,
+    "/coin": 14,
+    "/reality": 8,
+    "/trades": 5,
+    "/health": 2,
+    "/performance": 1,
+    "/bybit": 1,
+    # Already clean — these must STAY at zero.
+    "/flow": 0,
+    "/universe": 0,
+    "/funnel": 0,
+    "/account": 0,
+}
+
+
+def _server_up():
+    import socket
+    with socket.socket() as s:
+        s.settimeout(0.4)
+        try:
+            s.connect(("127.0.0.1", 4000))
+            return True
+        except OSError:
+            return False
+
+
+pytestmark = pytest.mark.skipif(
+    not _server_up(), reason="dev server not running on :4000")
+
+
+@pytest.fixture(scope="module")
+def measured():
+    import asyncio
+    pytest.importorskip("playwright")
+    from labs import i18n_coverage as cov
+    per_page, _corpus = asyncio.run(
+        cov.measure(list(BUDGET), cov._cookie()))
+    return per_page
+
+
+def test_the_scan_actually_loaded_the_pages(measured):
+    """A scan that failed to load every page reports zero untranslated
+    strings and passes every budget below — the vacuous-green shape this
+    repo has shipped twice."""
+    failed = [p for p, v in measured.items() if v is None]
+    assert not failed, f"pages failed to load: {failed}"
+    assert sum(len(v) for v in measured.values()) > 0, \
+        "no Chinese found anywhere — the scan is broken, not the site perfect"
+
+
+@pytest.mark.parametrize("page", list(BUDGET))
+def test_untranslated_stays_within_budget(measured, page):
+    left = measured[page]
+    n = len(left)
+    assert n <= BUDGET[page], (
+        f"{page}: {n} untranslated strings in EN mode, budget {BUDGET[page]}.\n"
+        "  " + "\n  ".join(sorted(set(left))[:12]))
+
+
+def test_the_pages_that_are_clean_stay_clean(measured):
+    """Zero is the only budget that cannot silently rot upward by one."""
+    for page in ("/flow", "/universe", "/funnel", "/account"):
+        assert not measured[page], f"{page} regressed: {measured[page][:6]}"
