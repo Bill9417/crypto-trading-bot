@@ -52,6 +52,9 @@ TITLES = {
     # string on it is assembled around a live number or painted onto a canvas,
     # which is the case i18n.js exposes wolfLang() for.
     "💧 資金流向": "💧 Capital Flow", "資金流向": "Capital Flow",
+    "近 5 日板塊資金流": "sector flow, last 5 sessions",
+    "實際被開倉或平倉的錢，不是漲跌幅 —— 一個板塊可以在沒人進場的情況下上漲":
+        "Money that actually opened or closed positions, not % change — a sector can rise with nobody taking a position",
     "🐋 OI 異常": "🐋 OI Anomaly",
     "🐳 巨鯨持倉": "🐳 Whale Positioning",
     "💥 清算地圖": "💥 Liquidation Map",

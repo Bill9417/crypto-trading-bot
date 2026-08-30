@@ -2600,6 +2600,132 @@
         })();
         </script>
 
+        <!-- 💧 資金流向 — the compact form of /flow. Sits beside 板塊 on
+             purpose: that card says what MOVED (median 24h change), this one
+             says where money went (Δ open contracts × price). A sector can
+             rise on nobody taking a position, and it can bleed capital for a
+             week while its prices look flat — reading the two side by side is
+             the whole point.
+
+             Reads flow_board.json through /api/flow, which makes no exchange
+             call, so this card costs the dashboard nothing to poll. -->
+        <section class="analytics-panel" data-card="flow">
+            <div class="analytics-head">
+                <div>
+                    <div class="analytics-title">💧 資金流向 <span style="text-transform:none;letter-spacing:0;font-weight:600;opacity:.7;">近 5 日板塊資金流</span></div>
+                    <div class="analytics-subtitle">實際被開倉或平倉的錢，不是漲跌幅 —— 一個板塊可以在沒人進場的情況下上漲</div>
+                </div>
+            </div>
+            <div id="flow-body"><div class="analytics-subtitle">載入中…</div></div>
+        </section>
+        <style>
+        /* Prefix is flw-, not fl-: .fl-v is ALREADY DEFINED by the 壓力翻支撐
+           card above with `grid-area: v`, and a shared class name in a 6,000-
+           line single-file template is invisible until it silently breaks the
+           other card's layout — which it did, throwing every value onto its
+           own row. */
+        .flw-line { display: flex; align-items: baseline; gap: 6px 14px; flex-wrap: wrap;
+                   font-size: .74rem; margin: 2px 0 10px; color: var(--wolf-muted); }
+        .flw-line b { font-weight: 900; font-size: .96rem; font-variant-numeric: tabular-nums; }
+        .flw-row { display: grid; grid-template-columns: minmax(74px,1.1fr) minmax(60px,1.5fr) 78px 44px;
+                  align-items: center; gap: 8px; padding: 4px 0; font-size: .76rem; }
+        .flw-row .nm { font-weight: 700; overflow: hidden; text-overflow: ellipsis;
+                      white-space: nowrap; }
+        /* One diverging bar per row on a shared square-rooted scale. Flows span
+           four orders of magnitude here; on a linear scale every sector but the
+           largest is an invisible sliver. */
+        .flw-bar { position: relative; height: 13px; }
+        .flw-bar::before { content:''; position:absolute; left:50%; top:0; bottom:0;
+                          width:1px; background:rgba(255,255,255,.15); }
+        .flw-bar i { position:absolute; top:2px; bottom:2px; border-radius:3px; }
+        .flw-v { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
+        .flw-q { font-size: .62rem; font-weight: 800; text-align: right; opacity: .9; }
+        .flw-more { display:inline-block; margin-top:9px; font-size:.72rem; font-weight:700;
+                   color: var(--wolf-gold); text-decoration:none; }
+        .flw-more:hover { text-decoration: underline; }
+        @media (max-width: 520px) { .flw-row { grid-template-columns: minmax(64px,1fr) 1.2fr 70px; }
+                                    .flw-q { display: none; } }
+        </style>
+        <script>
+        (function () {
+            /* Same rule as /flow: this card writes its own copy around live
+               numbers, which a phrase table cannot reach. i18n.js exposes
+               wolfLang() for exactly that. */
+            var ZH = !!(window.wolfLang && window.wolfLang() === 'zh');
+            var L = function (zh, en) { return ZH ? zh : en; };
+            var QC = { rising:'#2ee88a', rotating:'#ffd257', watching:'#29ddff', ebbing:'#ff4d6d' };
+            var QN = ZH ? { rising:'漲潮', rotating:'輪動', watching:'觀望', ebbing:'退潮' }
+                        : { rising:'Rising', rotating:'Rotating', watching:'Waiting', ebbing:'Ebbing' };
+            function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){
+                return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]);});}
+            function usd(v){
+                if(v===null||v===undefined||isNaN(v)) return '—';
+                var s=v<0?'−':'+', a=Math.abs(v);
+                if(a>=1e9) return s+'$'+(a/1e9).toFixed(2)+'B';
+                if(a>=1e6) return s+'$'+(a/1e6).toFixed(1)+'M';
+                if(a>=1e3) return s+'$'+(a/1e3).toFixed(0)+'K';
+                return s+'$'+a.toFixed(0);
+            }
+            function pct(v){ return (v===null||v===undefined||isNaN(v)) ? '—'
+                : (v>=0?'+':'−')+Math.abs(v).toFixed(2)+'%'; }
+            function paint(d){
+                var el=document.getElementById('flow-body'); if(!el) return;
+                var rows=(d&&d.sectors)||[];
+                if(!rows.length){
+                    /* Say WHICH failure this is. "資料不足" covers a missing
+                       route, a dead network and an empty board, and those need
+                       three different things done about them. */
+                    var why = (d&&d.http===404) ? L('這個功能還沒生效 —— 需要重啟（/restart）','Not live yet — needs a restart (/restart)')
+                            : (d&&d.http)       ? ('伺服器回應 '+d.http)
+                            : (d&&d.neterr)     ? (L('連不上伺服器：','Cannot reach the server: ')+esc(d.neterr))
+                            : (d&&d.error)      ? (L('載入失敗：','Failed to load: ')+esc(d.error))
+                            : L('掃描還沒跑完第一輪，約 30 分鐘更新一次','The first sweep has not finished; this rebuilds every ~30 min');
+                    el.innerHTML='<div class="analytics-subtitle">'+why+'</div>'; return; }
+
+                var s=d.sentiment||{}, rv=d.review||{};
+                var tone = (s.score>=62) ? 'var(--long)' : (s.score>=45) ? 'var(--wolf-gold)' : 'var(--short)';
+                var head='<div class="flw-line">'
+                  + '<span>'+L('資金情緒','Capital sentiment')+' <b style="color:'+tone+'">'+(s.score==null?'—':s.score)+'</b> '
+                  + '<span style="color:'+tone+';font-weight:700">'+esc((ZH?s.label:s.label_en)||'')+'</span></span>';
+                if(rv.latest){
+                    var e=rv.latest.edge;
+                    head += '<span>'+L('回顧：前 3 名隔日勝過其他 ','Review: top 3 beat the rest by ')
+                          + '<b style="color:'+(e>=0?'var(--long)':'var(--short)')+'">'+pct(e)+'</b></span>';
+                }
+                head += '</div>';
+
+                var mx=1;
+                rows.forEach(function(r){ mx=Math.max(mx, Math.abs(r.flow_5d||0)); });
+                var body=rows.map(function(r){
+                    var v=r.flow_5d||0, up=v>=0, col=QC[r.quadrant]||'#8b93a7';
+                    var w=Math.sqrt(Math.abs(v)/mx)*50;
+                    var bar=up ? 'left:50%;width:'+w+'%;background:linear-gradient(90deg,'+col+'44,'+col+')'
+                               : 'right:50%;width:'+w+'%;background:linear-gradient(90deg,'+col+','+col+'44)';
+                    var name = ZH ? r.sector : (r.sector_en || r.sector);
+                    return '<div class="flw-row">'
+                      + '<div class="nm">'+esc(name)+'</div>'
+                      + '<div class="flw-bar"><i style="'+bar+'"></i></div>'
+                      + '<div class="flw-v" style="color:'+(up?'var(--long)':'var(--short)')+'">'+usd(v)+'</div>'
+                      + '<div class="flw-q" style="color:'+col+'">'+esc(QN[r.quadrant]||'—')+'</div>'
+                      + '</div>';
+                }).join('');
+
+                el.innerHTML = head + body
+                  + '<a class="flw-more" href="/flow">'+L('完整資金流向地圖 · 美股 · 20 日回放 →',
+                                                         'Full flow map · US sectors · 20-day replay →')+'</a>';
+            }
+            function load(){ if(document.hidden) return;
+                fetch('/api/flow?market=crypto')
+                    .then(function(r){ return r.ok ? r.json() : {sectors: [], http: r.status}; })
+                    .then(paint)
+                    .catch(function(e){ paint({sectors: [], neterr: String(e && e.message || e)}); }); }
+            load();
+            /* The board itself only rebuilds every 30 min, so anything faster
+               is re-fetching a file that cannot have changed. */
+            if (window.wolfPoll) wolfPoll(load, 300000); else setInterval(load, 300000);
+        })();
+        </script>
+
         <!-- 🧩 板塊 — which corner of crypto is moving. MEDIAN per sector,
              not mean: one coin at +80% drags a mean up ten points and makes a
              flat sector look like a rotation. Coverage is printed because
