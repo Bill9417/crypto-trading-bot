@@ -32,6 +32,9 @@
   <g id="wi-wallet"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H19v3"/><rect x="3" y="7.5" width="18" height="12" rx="2.5"/><circle cx="16.5" cy="13.5" r="1.3"/></g>
   <g id="wi-coins"><ellipse cx="12" cy="6.5" rx="8" ry="3.2"/><path d="M4 6.5v5c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2v-5"/><path d="M4 11.5v5c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2v-5"/></g>
   <g id="wi-shield"><path d="M12 2.5l8 3v6c0 5-3.4 9-8 10.5C7.4 20.5 4 16.5 4 11.5v-6z"/><path d="M9 12l2.2 2.2L15.5 10"/></g>
+  <g id="wi-flow"><path d="M3 7h7a3 3 0 0 1 0 6H6a3 3 0 0 0 0 6h9"/><path d="M15 4l4 3-4 3"/><path d="M13 16l4 3-4 3"/></g>
+  <g id="wi-scope"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/><path d="M8.5 12l2-2.5 2 2 2-3"/></g>
+  <g id="wi-book"><path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H19v18H5.5A1.5 1.5 0 0 1 4 19.5z"/><path d="M8 7.5h7M8 11h7M8 14.5h4"/></g>
   <g id="wi-heart"><path d="M2.5 12.5h4l2-4 3 8 2.5-5 1.5 2.5h6"/><path d="M20.5 8.5a4.6 4.6 0 0 0-8.5-2.4A4.6 4.6 0 0 0 3.5 8.5"/></g>
 </defs></svg>
 
@@ -45,40 +48,57 @@
   </a>
 
   <nav class="wsb-nav">
+    {# Every destination has its OWN glyph. Three pairs used to share one:
+       Market Pulse / 幣種分析 both wore wi-pulse, Capital Flow / Performance
+       both wore wi-bars, and Reality Check / Trade Log both wore wi-sliders.
+       In a 17-item rail the icon is what you actually navigate by — the label
+       is read second, and on the phone drawer sometimes not at all. #}
     <div class="wsb-group">Overview</div>
     <a href="{{ url_for('index') }}" class="wsb-item{% if request.endpoint == 'index' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-grid"/></svg><span>Overview</span></a>
     <a href="/market" class="wsb-item{% if request.endpoint == 'market' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-pulse"/></svg><span>Market Pulse</span></a>
-    {# Hardcoded href like its neighbours — url_for on a route the running
-       process has not imported yet would 500 the whole nav (see line 15). #}
     {# Literal href like its neighbours — url_for on a route the running
        process has not imported yet would 500 the whole nav (see line 15). #}
-    <a href="/flow" class="wsb-item{% if request.endpoint == 'flow_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-bars"/></svg><span>資金流向</span></a>
-    <a href="/coin" class="wsb-item{% if request.endpoint == 'coin_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-pulse"/></svg><span>幣種分析</span></a>
+    <a href="/flow" class="wsb-item{% if request.endpoint == 'flow_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-flow"/></svg><span>資金流向</span></a>
+
+    {# 研究 — the tools you OPEN A QUESTION with, as against the boards above
+       that you read. 幣種分析 sat under Overview and 訊號漏斗 under Strategy;
+       they are the same activity and now sit together. #}
+    <div class="wsb-group">Research</div>
+    <a href="/coin" class="wsb-item{% if request.endpoint == 'coin_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-scope"/></svg><span>幣種分析</span></a>
+    <a href="{{ url_for('funnel') }}" class="wsb-item{% if request.endpoint == 'funnel' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-filter"/></svg><span>Signal Funnel</span></a>
     <a href="/universe" class="wsb-item{% if request.endpoint == 'universe_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-cube"/></svg><span>3D Universe</span></a>
 
     <div class="wsb-group">Strategy</div>
     <a href="/strategies" class="wsb-item{% if request.endpoint in ('strategies', 'strategy2') %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-layers"/></svg><span>Strategies</span></a>
-    <a href="{{ url_for('funnel') }}" class="wsb-item{% if request.endpoint == 'funnel' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-filter"/></svg><span>Signal Funnel</span></a>
+    <a href="/reality" class="wsb-item{% if request.endpoint == 'reality_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-sliders"/></svg><span>Reality Check</span></a>
+
+    {# 紀錄 — what actually happened, as against what a rule claims. Kept apart
+       from Strategy on purpose: this project's whole posture is that the two
+       disagree until the record says otherwise. #}
+    <div class="wsb-group">Record</div>
     {# Performance carries the owner's own trade history and per-trade P&L, so
        it is admin-only. Hidden here rather than left to 403 — a nav item that
        always fails is worse than one that isn't there. #}
     {% if current_user.is_admin %}
     <a href="{{ url_for('performance') }}" class="wsb-item{% if request.endpoint == 'performance' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-bars"/></svg><span>Performance</span></a>
     {% endif %}
-    
-    <a href="/reality" class="wsb-item{% if request.endpoint == 'reality_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-sliders"/></svg><span>Reality Check</span></a>
-    <a href="/trades" class="wsb-item{% if request.endpoint == 'trades_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-sliders"/></svg><span>Trade Log</span></a>
+    <a href="/trades" class="wsb-item{% if request.endpoint == 'trades_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-book"/></svg><span>Trade Log</span></a>
 
     <div class="wsb-group">Stocks</div>
     <a href="/tw" class="wsb-item{% if request.endpoint == 'tw_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-bank"/></svg><span>TW Stocks</span></a>
     <a href="/us" class="wsb-item{% if request.endpoint == 'us_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-flag"/></svg><span>US Stocks</span></a>
     <a href="/stocks" class="wsb-item{% if request.endpoint == 'stocks_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-line"/></svg><span>Market Board</span></a>
-    <a href="/copy" class="wsb-item{% if request.endpoint == 'copy_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-users"/></svg><span>Copy Trading</span></a>
 
+    {# 跟單 moved out of Stocks, where it never belonged — it is a CRYPTO
+       account feature (Bybit keys, margin, approvals), and it sat under 股市
+       only because that group had room. #}
+    <div class="wsb-group">Accounts</div>
+    <a href="/copy" class="wsb-item{% if request.endpoint == 'copy_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-users"/></svg><span>Copy Trading</span></a>
     {% if current_user.is_admin %}
-    <div class="wsb-group">Admin</div>
     <a href="{{ url_for('account') }}" class="wsb-item{% if request.endpoint == 'account' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-wallet"/></svg><span>Binance</span></a>
     <a href="{{ url_for('bybit_page') }}" class="wsb-item{% if request.endpoint == 'bybit_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-coins"/></svg><span>Bybit</span></a>
+
+    <div class="wsb-group">Admin</div>
     <a href="{{ url_for('admin_users') }}" class="wsb-item{% if request.endpoint == 'admin_users' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-shield"/></svg><span>Users</span></a>
     <a href="/health" class="wsb-item{% if request.endpoint == 'health_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-heart"/></svg><span>Health</span></a>
     {% endif %}
@@ -109,12 +129,12 @@
    the bar and the drawer identify the page identically. #}
 {% set _wsb_titles = {
     'index': ('Overview', 'wi-grid'), 'market': ('Market Pulse', 'wi-pulse'),
-    'coin_page': ('幣種分析', 'wi-pulse'), 'universe_page': ('3D Universe', 'wi-cube'),
-    'flow_page': ('資金流向', 'wi-bars'),
+    'coin_page': ('幣種分析', 'wi-scope'), 'universe_page': ('3D Universe', 'wi-cube'),
+    'flow_page': ('資金流向', 'wi-flow'),
     'strategies': ('Strategies', 'wi-layers'), 'strategy2': ('Strategies', 'wi-layers'),
     'funnel': ('Signal Funnel', 'wi-filter'), 'performance': ('Performance', 'wi-bars'),
 'reality_page': ('Reality Check', 'wi-sliders'),
-    'trades_page': ('交易紀錄', 'wi-sliders'),
+    'trades_page': ('交易紀錄', 'wi-book'),
     'tw_page': ('TW Stocks', 'wi-bank'), 'us_page': ('US Stocks', 'wi-flag'),
     'stocks_page': ('Market Board', 'wi-line'), 'copy_page': ('Copy Trading', 'wi-users'),
     'account': ('Binance', 'wi-wallet'), 'bybit_page': ('Bybit', 'wi-coins'),
