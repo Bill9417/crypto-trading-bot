@@ -1096,6 +1096,19 @@ def main() -> None:
                 print(f"[s7] settled {_s7o['settled']} · {_s7o['open']} open")
         except Exception as exc:  # noqa: BLE001
             print(f"[s7] outcomes error: {exc}")
+        # 💧 The 資金流向 board: ~260 OI/OHLC calls, rate-gated to once every
+        # 30 minutes inside tick(). It lives here rather than in the /flow
+        # route for the reason the 板塊 card had to learn the hard way — a
+        # 300-symbol fetch inside a web request holds a waitress worker for
+        # 17 seconds per poll and the cache never gets a chance to help.
+        try:
+            import flow_board
+            _fb = flow_board.tick()
+            if _fb.get("ran"):
+                print(f"[flow] board rebuilt · {_fb.get('crypto')} crypto / "
+                      f"{_fb.get('us')} US sectors")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[flow] board error: {exc}")
         # ₿ What BTC was doing, hour by hour. Refreshed HERE and never from a
         # web request: the /trades page must not wait on an exchange, and a
         # page that fell back to "flat" on a failed fetch would assert a

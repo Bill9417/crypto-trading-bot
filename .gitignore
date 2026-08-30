@@ -134,3 +134,8 @@ thrust_outcomes.json
 thrust_state.json
 liquidations_buffer.json.*.tmp
 btc_hourly.json
+
+# 💧 Flow board — a 30-minute CACHE rebuilt from the exchanges on every sweep,
+# not a record. Unlike s*_outcomes.json (which IS the forward record and is
+# tracked), nothing is lost by deleting it.
+app/flow_board.json

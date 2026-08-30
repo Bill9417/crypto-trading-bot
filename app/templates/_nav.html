@@ -50,6 +50,9 @@
     <a href="/market" class="wsb-item{% if request.endpoint == 'market' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-pulse"/></svg><span>Market Pulse</span></a>
     {# Hardcoded href like its neighbours — url_for on a route the running
        process has not imported yet would 500 the whole nav (see line 15). #}
+    {# Literal href like its neighbours — url_for on a route the running
+       process has not imported yet would 500 the whole nav (see line 15). #}
+    <a href="/flow" class="wsb-item{% if request.endpoint == 'flow_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-bars"/></svg><span>資金流向</span></a>
     <a href="/coin" class="wsb-item{% if request.endpoint == 'coin_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-pulse"/></svg><span>幣種分析</span></a>
     <a href="/universe" class="wsb-item{% if request.endpoint == 'universe_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-cube"/></svg><span>3D Universe</span></a>
 
@@ -107,6 +110,7 @@
 {% set _wsb_titles = {
     'index': ('Overview', 'wi-grid'), 'market': ('Market Pulse', 'wi-pulse'),
     'coin_page': ('幣種分析', 'wi-pulse'), 'universe_page': ('3D Universe', 'wi-cube'),
+    'flow_page': ('資金流向', 'wi-bars'),
     'strategies': ('Strategies', 'wi-layers'), 'strategy2': ('Strategies', 'wi-layers'),
     'funnel': ('Signal Funnel', 'wi-filter'), 'performance': ('Performance', 'wi-bars'),
     's4_page': ('S4 Radar', 'wi-target'), 'reality_page': ('Reality Check', 'wi-sliders'),

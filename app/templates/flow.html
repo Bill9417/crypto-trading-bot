@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <!-- iOS Safari auto-links anything shaped like a phone number. A flow of
+         41.5300 is NNN.NNNN = a 7-digit US number, so Safari turned it into a
+         blue tel: link that dialled when tapped. -->
+    <meta name="format-detection" content="telephone=no">
+    <title>資金流向 · Capital Flow</title>
+    <meta name="theme-color" content="#0a0b0f">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/app.css?v={{ asset_ver }}">
+<style>
+* { box-sizing: border-box; }
+body {
+    background: var(--wolf-slate); background-image: var(--page-bg-glow);
+    background-attachment: fixed;
+    color: var(--wolf-text); margin: 0; min-height: 100vh;
+    font-family: 'Inter', 'Noto Sans TC', -apple-system, sans-serif;
+}
+.page-wrap { max-width: var(--page-max); margin: 0 auto; padding: 12px 16px 40px; }
+
+/* ── top strip ─────────────────────────────────────────────────────────── */
+.fl-top {
+    display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap;
+    padding: 10px 14px; margin-bottom: 14px;
+    background: var(--wolf-card); border: 1px solid var(--wolf-border);
+    border-left: 4px solid var(--wolf-gold); border-radius: var(--radius);
+    box-shadow: var(--shadow);
+}
+.fl-top h1 { font-size: 1.02rem; font-weight: 900; margin: 0; letter-spacing: .2px; }
+.fl-top h1 span { color: var(--wolf-muted); font-weight: 600; font-size: .74rem;
+                  margin-left: 7px; letter-spacing: .06em; }
+.fl-seg { display: flex; gap: 3px; padding: 3px; border-radius: 999px;
+          background: rgba(255,255,255,.05); border: 1px solid var(--wolf-border); }
+.fl-seg button {
+    border: 0; background: transparent; color: var(--wolf-muted); cursor: pointer;
+    font: 700 .76rem/1 'Inter','Noto Sans TC',sans-serif; padding: 7px 14px;
+    border-radius: 999px; transition: background .15s, color .15s;
+}
+.fl-seg button.on { background: var(--wolf-gold); color: #1a1408; }
+.fl-when { margin-left: auto; font-size: .72rem; color: var(--wolf-muted);
+           display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fl-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px;
+           border-radius: 999px; background: rgba(255,255,255,.05);
+           border: 1px solid var(--wolf-border); font-size: .69rem; font-weight: 600; }
+.fl-chip.warn { border-color: rgba(255,210,87,.4); color: var(--wolf-gold); }
+
+/* ── cards ─────────────────────────────────────────────────────────────── */
+.card {
+    background: var(--wolf-card); border: 1px solid var(--wolf-border);
+    border-radius: var(--radius); box-shadow: var(--shadow);
+    padding: 16px 18px; margin-bottom: 14px;
+}
+.card h2 { font-size: .92rem; font-weight: 900; margin: 0 0 3px; }
+.card .sub { font-size: .71rem; color: var(--wolf-muted); margin: 0 0 12px;
+             line-height: 1.55; }
+
+/* ── hero ──────────────────────────────────────────────────────────────── */
+.hero { border-left: 3px solid var(--wolf-blue); }
+.hero-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+             margin-bottom: 12px; }
+.hero-head h2 { margin: 0; font-size: 1.06rem; }
+.hero-head .d { font-size: .72rem; color: var(--wolf-muted); }
+
+/* sentiment dial */
+.gauge-row { display: flex; align-items: baseline; gap: 9px; margin-bottom: 6px; }
+.gauge-row .lbl { font-size: .78rem; color: var(--wolf-muted); font-weight: 600; }
+.gauge-row .val { font-size: 1.5rem; font-weight: 900; line-height: 1;
+                  font-variant-numeric: tabular-nums; }
+.gauge-row .mood { font-size: .84rem; font-weight: 800; }
+.gauge {
+    position: relative; height: 9px; border-radius: 999px; margin: 8px 0 5px;
+    background: linear-gradient(90deg,#ff4d6d 0%,#ff8a5c 26%,#ffd257 50%,#8ee06b 74%,#2ee88a 100%);
+}
+.gauge i {
+    position: absolute; top: 50%; width: 17px; height: 17px; border-radius: 50%;
+    background: #fff; border: 3px solid var(--wolf-slate);
+    transform: translate(-50%,-50%); box-shadow: 0 2px 8px rgba(0,0,0,.6);
+    transition: left .5s cubic-bezier(.22,1,.36,1);
+}
+.gauge-ends { display: flex; justify-content: space-between;
+              font-size: .66rem; color: var(--wolf-muted); font-weight: 600; }
+
+.hero-lines { margin-top: 14px; display: grid; gap: 9px; }
+.hl { display: flex; gap: 9px; align-items: baseline; flex-wrap: wrap;
+      font-size: .82rem; line-height: 1.6; }
+/* `display: flex` above outranks the UA sheet's [hidden] { display: none },
+   so el.hidden = true left the row on screen — the crypto whale strip stayed
+   visible after switching to the US tab, captioning US sectors with coins. */
+.hl[hidden] { display: none; }
+.hl > b { flex: 0 0 auto; color: var(--wolf-muted); font-weight: 700;
+          font-size: .75rem; min-width: 74px; }
+.hl-v { flex: 1 1 240px; min-width: 0; }
+.tag {
+    display: inline-flex; align-items: baseline; gap: 5px; padding: 2px 8px;
+    margin: 2px 5px 2px 0; border-radius: 7px; font-size: .78rem; font-weight: 700;
+    background: rgba(255,255,255,.05); border: 1px solid var(--wolf-border);
+    border-bottom-width: 2px; text-decoration: none; color: var(--wolf-text);
+}
+.tag:hover { background: var(--wolf-card-hi); }
+.tag em { font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pos { color: var(--long); } .neg { color: var(--short); }
+.tag.pos-b { border-bottom-color: var(--long); }
+.tag.neg-b { border-bottom-color: var(--short); }
+
+.summary-wrap { margin-top: 14px; padding-top: 12px;
+                border-top: 1px dashed rgba(255,255,255,.12); }
+.summary-wrap summary {
+    cursor: pointer; font-size: .78rem; font-weight: 800; color: var(--wolf-gold);
+    list-style: none; display: flex; align-items: center; gap: 6px;
+}
+.summary-wrap summary::-webkit-details-marker { display: none; }
+.summary-wrap summary::after { content: '▾'; font-size: .7rem; transition: transform .2s; }
+.summary-wrap[open] summary::after { transform: rotate(180deg); }
+.summary-wrap p { margin: 9px 0 0; font-size: .82rem; line-height: 1.85;
+                  color: #d6dbe4; }
+
+/* ── quadrant stat tiles ───────────────────────────────────────────────── */
+.quads { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px;
+         margin-bottom: 14px; }
+@media (max-width: 620px) { .quads { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+.quad {
+    background: var(--wolf-card); border: 1px solid var(--wolf-border);
+    border-top: 3px solid var(--q); border-radius: var(--radius);
+    padding: 13px 14px; box-shadow: var(--shadow); cursor: pointer;
+    transition: background .15s, transform .15s;
+}
+.quad:hover { background: var(--wolf-card-hi); transform: translateY(-1px); }
+.quad.off { opacity: .38; }
+.quad .qn { font-size: .8rem; font-weight: 900; color: var(--q); }
+.quad .qv { font-size: 1.85rem; font-weight: 900; line-height: 1.15;
+            font-variant-numeric: tabular-nums; }
+.quad .qd { font-size: .67rem; color: var(--wolf-muted); line-height: 1.45; }
+
+/* ── bubble chart ──────────────────────────────────────────────────────── */
+.chart-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+              margin-bottom: 10px; }
+.chart-head h2 { margin: 0; }
+.chart-tools { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.btn-s {
+    border: 1px solid var(--wolf-border); background: rgba(255,255,255,.05);
+    color: var(--wolf-muted); border-radius: 999px; cursor: pointer;
+    font: 700 .72rem/1 'Inter','Noto Sans TC',sans-serif; padding: 6px 12px;
+}
+.btn-s:hover { color: var(--wolf-text); border-color: var(--wolf-border-hi); }
+.btn-s.on { background: var(--wolf-gold); color: #1a1408; border-color: var(--wolf-gold); }
+.canvas-box { position: relative; width: 100%; height: 460px; }
+@media (max-width: 720px) { .canvas-box { height: 380px; } }
+#bubbles { width: 100%; height: 100%; display: block; touch-action: pan-y; }
+.tip {
+    position: absolute; pointer-events: none; opacity: 0; z-index: 9;
+    background: rgba(12,14,20,.97); border: 1px solid var(--wolf-border-hi);
+    border-radius: 10px; padding: 9px 11px; font-size: .74rem; line-height: 1.6;
+    box-shadow: 0 10px 30px rgba(0,0,0,.6); max-width: 240px;
+    transition: opacity .12s;
+}
+.tip b { color: var(--wolf-gold); }
+.replay { display: flex; align-items: center; gap: 11px; margin-top: 12px;
+          padding-top: 12px; border-top: 1px solid rgba(255,255,255,.07); }
+.replay input[type=range] { flex: 1; accent-color: var(--wolf-gold); min-width: 0; }
+.replay .rd { font-size: .74rem; font-weight: 800; color: var(--wolf-gold);
+              font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 78px; }
+
+/* ── sector table ──────────────────────────────────────────────────────── */
+.sec-list { display: grid; gap: 8px; }
+.sec {
+    border: 1px solid var(--wolf-border); border-radius: 12px; overflow: hidden;
+    background: rgba(255,255,255,.02);
+}
+.sec-row {
+    display: grid; grid-template-columns: 15px minmax(0,1.5fr) 92px 78px 66px 46px;
+    align-items: center; gap: 9px; padding: 11px 13px; cursor: pointer;
+    font-size: .8rem;
+}
+.sec-row:hover { background: rgba(255,255,255,.04); }
+.sec-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--q); }
+.sec-name { font-weight: 800; display: flex; align-items: center; gap: 7px;
+            min-width: 0; }
+.sec-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sec-name i { font-style: normal; font-size: .64rem; font-weight: 700;
+              color: var(--q); border: 1px solid var(--q); border-radius: 5px;
+              padding: 1px 5px; flex: 0 0 auto; opacity: .85; }
+.sec-flow { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sec-ret { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sec-n { text-align: right; font-size: .68rem; color: var(--wolf-muted); }
+.spark { width: 46px; height: 20px; }
+@media (max-width: 700px) {
+    .sec-row { grid-template-columns: 15px minmax(0,1fr) 84px 66px; }
+    .sec-n, .spark { display: none; }
+}
+.sec-body { display: none; padding: 4px 13px 13px 37px; }
+.sec.open .sec-body { display: block; }
+.mem { display: flex; flex-wrap: wrap; gap: 5px; }
+.mem a {
+    display: inline-flex; align-items: baseline; gap: 5px; padding: 3px 8px;
+    border-radius: 7px; background: rgba(255,255,255,.04);
+    border: 1px solid var(--wolf-border); font-size: .72rem; font-weight: 700;
+    text-decoration: none; color: var(--wolf-text);
+}
+.mem a:hover { border-color: var(--wolf-border-hi); }
+.mem a em { font-style: normal; font-size: .67rem; font-variant-numeric: tabular-nums; }
+
+/* ── review table ──────────────────────────────────────────────────────── */
+.rev-top { display: flex; gap: 12px 26px; flex-wrap: wrap; align-items: baseline;
+           margin-bottom: 12px; }
+.rev-stat .k { font-size: .68rem; color: var(--wolf-muted); font-weight: 700; }
+.rev-stat .v { font-size: 1.3rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+table.rev { width: 100%; border-collapse: collapse; font-size: .76rem; }
+table.rev th { text-align: left; font-size: .66rem; color: var(--wolf-muted);
+               font-weight: 700; padding: 5px 8px; border-bottom: 1px solid var(--wolf-border); }
+table.rev td { padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,.05);
+               font-variant-numeric: tabular-nums; }
+table.rev td.pk { font-weight: 700; }
+.rev-scroll { overflow-x: auto; }
+.empty { color: var(--wolf-muted); font-size: .8rem; padding: 14px 0; line-height: 1.7; }
+</style>
+</head>
+<body class="has-sidebar">
+{% include '_nav.html' %}
+<div class="page-wrap">
+
+  <div class="fl-top">
+    <h1>💧 <span id="t-title">資金流向</span><span id="t-title-sub">CAPITAL FLOW</span></h1>
+    <div class="fl-seg" id="mkt">
+      <button data-m="crypto" class="on" id="t-mk-crypto">加密貨幣</button>
+      <button data-m="us" id="t-mk-us">美股</button>
+    </div>
+    <div class="fl-when" id="when"></div>
+  </div>
+
+  <!-- ── 今日重點 ─────────────────────────────────────────────────────── -->
+  <div class="card hero">
+    <div class="hero-head">
+      <h2 id="hero-title">今日重點</h2>
+      <span class="d" id="hero-date"></span>
+    </div>
+
+    <div class="gauge-row">
+      <span class="lbl" id="t-sent">資金情緒</span>
+      <span class="val" id="sent-v">—</span>
+      <span class="mood" id="sent-l"></span>
+    </div>
+    <div class="gauge"><i id="sent-pin" style="left:50%"></i></div>
+    <div class="gauge-ends"><span id="t-g0">資金撤離</span><span id="t-g1">強力流入</span></div>
+
+    <div class="hero-lines">
+      <div class="hl"><b id="t-l-in">資金流入最多</b><div class="hl-v" id="h-in">—</div></div>
+      <div class="hl"><b id="t-l-out">資金流出最多</b><div class="hl-v" id="h-out">—</div></div>
+      <div class="hl"><b id="t-l-rev">回顧</b><div class="hl-v" id="h-rev">—</div></div>
+      <div class="hl" id="h-whale-row" hidden><b id="t-l-whale">大戶異常</b><div class="hl-v" id="h-whale">—</div></div>
+    </div>
+
+    <details class="summary-wrap" open>
+      <summary id="t-sum">盤後總結</summary>
+      <p id="h-sum">—</p>
+    </details>
+  </div>
+
+  <!-- ── 四象限 ───────────────────────────────────────────────────────── -->
+  <div class="quads" id="quads"></div>
+
+  <!-- ── 泡泡圖 ───────────────────────────────────────────────────────── -->
+  <div class="card">
+    <div class="chart-head">
+      <div>
+        <h2 id="t-map">板塊資金地圖</h2>
+        <p class="sub" style="margin-bottom:0" id="t-map-sub"></p>
+      </div>
+      <div class="chart-tools">
+        <button class="btn-s" id="play">▶</button>
+      </div>
+    </div>
+    <div class="canvas-box">
+      <canvas id="bubbles"></canvas>
+      <div class="tip" id="tip"></div>
+    </div>
+    <div class="replay">
+      <span class="rd" id="rdate">—</span>
+      <input type="range" id="slider" min="0" max="0" value="0">
+      <button class="btn-s" id="live">最新</button>
+    </div>
+  </div>
+
+  <!-- ── 板塊列表 ─────────────────────────────────────────────────────── -->
+  <div class="card">
+    <h2 id="t-detail">板塊明細</h2>
+    <p class="sub" id="sec-sub"></p>
+    <div class="sec-list" id="secs"></div>
+  </div>
+
+  <!-- ── 跟著資金走有效嗎 ─────────────────────────────────────────────── -->
+  <div class="card">
+    <h2 id="t-rev-h">跟著資金走，有效嗎？</h2>
+    <p class="sub" id="t-rev-sub"></p>
+    <div id="rev"></div>
+  </div>
+
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+
+/* ── language ─────────────────────────────────────────────────────────────
+   i18n.js translates TEXT NODES from a phrase table. Almost every string on
+   this page is assembled in JS around a live number, and four of them are
+   painted onto a <canvas> where no DOM walker can reach them at all. i18n.js
+   documents this case and exposes window.wolfLang() for it — a page that
+   builds its own copy asks which language is active and writes it directly.
+   The toggle calls location.reload(), so reading it once here is enough. */
+const ZH = (window.wolfLang && window.wolfLang() === 'zh');
+const L = (zh, en) => ZH ? zh : en;
+
+const QC = { rising:'#2ee88a', rotating:'#ffd257', watching:'#29ddff', ebbing:'#ff4d6d' };
+const QN = ZH ? { rising:'漲潮', rotating:'輪動', watching:'觀望', ebbing:'退潮' }
+              : { rising:'Rising', rotating:'Rotating', watching:'Waiting', ebbing:'Ebbing' };
+const QD = ZH ? { rising:'資金加速流入', rotating:'資金流入但放緩',
+                  watching:'資金流出但放緩', ebbing:'資金加速流出' }
+              : { rising:'inflow accelerating', rotating:'inflow slowing',
+                  watching:'outflow slowing', ebbing:'outflow accelerating' };
+/* What each corner of the map MEANS. Painted on the canvas, so these can only
+   be switched here. */
+const CORNER = ZH ? ['趨勢確認','買盤吸收','空頭回補','資金撤離']
+                  : ['Trend confirmed','Absorption','Short covering','Capital exit'];
+
+const COPY = {
+  't-title':    L('資金流向','Capital Flow'),
+  /* The 'CAPITAL FLOW' tagline is a translation of the 中文 title, so beside
+     an English title it just says the same thing twice. */
+  't-title-sub': L('CAPITAL FLOW',''),
+  't-mk-crypto':L('加密貨幣','Crypto'),
+  't-mk-us':    L('美股','US stocks'),
+  't-sent':     L('資金情緒','Capital sentiment'),
+  't-g0':       L('資金撤離','Money leaving'),
+  't-g1':       L('強力流入','Strong inflow'),
+  't-l-in':     L('資金流入最多','Biggest inflows'),
+  't-l-out':    L('資金流出最多','Biggest outflows'),
+  't-l-rev':    L('回顧','Review'),
+  't-l-whale':  L('大戶異常','Whale anomaly'),
+  't-sum':      L('盤後總結','Post-market read'),
+  't-map':      L('板塊資金地圖','Sector Flow Map'),
+  't-detail':   L('板塊明細','Sector detail'),
+  't-rev-h':    L('跟著資金走，有效嗎？','Does following the flow actually work?'),
+  'live':       L('最新','Latest'),
+};
+const HTML = {
+  't-map-sub': L('橫軸 = 近 5 日資金流，縱軸 = 同期報酬率。<b>右下角最值得看</b>：資金進來了，價格卻沒漲。',
+                 'X = capital flow over the last 5 sessions, Y = return over the same window. '
+               + '<b>The bottom-right corner is the interesting one</b>: money arrived and price did not follow.'),
+  't-rev-sub': L('每個交易日取當天資金流入前 3 名的板塊，看它們<b>隔天</b>的表現，'
+               + '並和<b>沒被選中的板塊</b>相比 — 大盤整體上漲時前 3 名跟著漲並不算本事。'
+               + '這是這頁唯一會公開出錯的數字。',
+                 'Each session, take the 3 sectors with the largest inflow and score what they did '
+               + '<b>the next day</b> — against the sectors that were <b>not</b> picked, because '
+               + 'the top 3 rising with everything else is not an edge. '
+               + 'This is the only number on the page that can be publicly wrong.'),
+};
+
+let DATA = null, MARKET = 'crypto', DAY = -1, PLAYING = null, FILTER = null;
+const secName = s => (ZH ? s.sector : (s.sector_en || s.sector));
+
+/* $ formatting — the axis and every number on the page share one function so a
+   sector can never read +$3.7B in the table and +3700M in the tooltip. */
+function usd(v, dp) {
+  if (v === null || v === undefined || isNaN(v)) return '—';
+  const s = v < 0 ? '−' : '+', a = Math.abs(v);
+  if (a >= 1e9) return s + '$' + (a/1e9).toFixed(dp ?? 2) + 'B';
+  if (a >= 1e6) return s + '$' + (a/1e6).toFixed(dp ?? 1) + 'M';
+  if (a >= 1e3) return s + '$' + (a/1e3).toFixed(0) + 'K';
+  return s + '$' + a.toFixed(0);
+}
+const pct = v => (v === null || v === undefined || isNaN(v)) ? '—'
+                 : (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2) + '%';
+const cls = v => (v === null || v === undefined) ? '' : (v >= 0 ? 'pos' : 'neg');
+
+/* Flow spans $400K to $3.7B. On a linear axis every sector but the largest
+   collapses onto the origin, so the axis is signed-log: it keeps the sign
+   (which is the whole point of a flow) while making four orders of magnitude
+   readable at once. */
+const slog = v => Math.sign(v) * Math.log10(1 + Math.abs(v));
+
+/* Sum the trailing `n` days ENDING at index `end`. The replay needs a window
+   that moves, not a fixed tail, or every frame would redraw the same board. */
+function win(arr, end, n) {
+  let s = null;
+  for (let i = Math.max(0, end - n + 1); i <= end; i++) {
+    const v = arr[i];
+    if (v === null || v === undefined) continue;   // a gap is not a zero
+    s = (s ?? 0) + v;
+  }
+  return s;
+}
+
+function frame(dayIdx) {
+  const out = [];
+  for (const s of DATA.sectors) {
+    const flow = win(s.flow_raw, dayIdx, 5);
+    const ret  = win(s.ret_raw,  dayIdx, 5);
+    if (flow === null) continue;
+    out.push({ ...s, f: flow, r: ret ?? 0, has_r: ret !== null });
+  }
+  return out;
+}
+
+/* ── canvas ──────────────────────────────────────────────────────────── */
+const cv = $('#bubbles'), cx = cv.getContext('2d');
+let HIT = [];
+
+function draw() {
+  if (!DATA) return;
+  const box = cv.parentElement.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = box.width * dpr; cv.height = box.height * dpr;
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const W = box.width, H = box.height;
+  cx.clearRect(0, 0, W, H);
+
+  const pts = frame(DAY < 0 ? DATA.days.length - 1 : DAY)
+              .filter(p => !FILTER || p.quadrant === FILTER);
+  HIT = [];
+  const pad = { l: 52, r: 16, t: 16, b: 34 };
+  const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
+  if (!pts.length || iw <= 0 || ih <= 0) {
+    cx.fillStyle = '#8b93a7'; cx.font = '600 13px Inter, sans-serif';
+    cx.textAlign = 'center';
+    cx.fillText(L('這一天沒有足夠的資料','Not enough data for this day'), W/2, H/2);
+    return;
+  }
+
+  /* Symmetric domains so x=0 and y=0 sit where the eye expects them: the
+     quadrant boundaries ARE the reading, and an auto-fitted asymmetric axis
+     would put "no flow" somewhere off-centre and quietly change what the
+     top-right corner means. */
+  const fx = pts.map(p => slog(p.f)), fy = pts.map(p => p.r);
+  const mx = Math.max(0.4, ...fx.map(Math.abs)) * 1.18;
+  const my = Math.max(0.6, ...fy.map(Math.abs)) * 1.25;
+  const X = v => pad.l + (slog(v) + mx) / (2*mx) * iw;
+  const Y = v => pad.t + (my - v) / (2*my) * ih;
+  const x0 = X(0), y0 = Y(0);
+
+  /* quadrant washes */
+  const wash = [[x0, pad.t, W-pad.r-x0, y0-pad.t, 'rgba(46,232,138,.055)'],
+                [x0, y0, W-pad.r-x0, pad.t+ih-y0, 'rgba(255,210,87,.055)'],
+                [pad.l, pad.t, x0-pad.l, y0-pad.t, 'rgba(41,221,255,.05)'],
+                [pad.l, y0, x0-pad.l, pad.t+ih-y0, 'rgba(255,77,109,.05)']];
+  for (const [a,b,c,d,col] of wash) { cx.fillStyle = col; cx.fillRect(a,b,c,d); }
+
+  /* axes */
+  cx.strokeStyle = 'rgba(255,255,255,.22)'; cx.lineWidth = 1;
+  cx.beginPath(); cx.moveTo(pad.l, y0); cx.lineTo(W-pad.r, y0);
+  cx.moveTo(x0, pad.t); cx.lineTo(x0, pad.t+ih); cx.stroke();
+
+  cx.font = '600 10px Inter, sans-serif'; cx.fillStyle = '#6b7488';
+  cx.textAlign = 'right';
+  for (const t of [-2,-1,1,2]) {
+    const v = my * t / 2.4, y = Y(v);
+    if (y < pad.t || y > pad.t+ih) continue;
+    cx.fillText((v>=0?'+':'−') + Math.abs(v).toFixed(1) + '%', pad.l - 7, y + 3);
+    cx.strokeStyle = 'rgba(255,255,255,.05)';
+    cx.beginPath(); cx.moveTo(pad.l, y); cx.lineTo(W-pad.r, y); cx.stroke();
+  }
+  cx.textAlign = 'center'; cx.fillStyle = '#6b7488';
+  cx.fillText(L('← 資金流出        資金流入 →','← outflow        inflow →'),
+              (pad.l + W - pad.r)/2, H - 9);
+
+  /* corner legends — what each quadrant MEANS, not just where it is */
+  cx.font = '800 10px "Noto Sans TC", Inter, sans-serif';
+  const corners = [
+    [CORNER[0], W-pad.r-6, pad.t+13,    'right', 'rgba(46,232,138,.55)'],
+    [CORNER[1], W-pad.r-6, pad.t+ih-6,  'right', 'rgba(255,210,87,.6)'],
+    [CORNER[2], pad.l+6,   pad.t+13,    'left',  'rgba(41,221,255,.5)'],
+    [CORNER[3], pad.l+6,   pad.t+ih-6,  'left',  'rgba(255,77,109,.5)'],
+  ];
+  for (const [t,x,y,al,col] of corners) {
+    cx.textAlign = al; cx.fillStyle = col; cx.fillText(t, x, y);
+  }
+
+  /* bubbles — AREA (not radius) proportional to size, or a sector twice as
+     big looks four times as big */
+  const smax = Math.max(...pts.map(p => Math.abs(p.f) || 1));
+  const sorted = [...pts].sort((a,b) => Math.abs(b.f) - Math.abs(a.f));
+  /* 11 crypto sectors and 24 US ones cannot share a bubble scale: at the crypto
+     size the US board packed five labels into one smear. Size follows the count
+     so both fit. */
+  const RB = pts.length > 15 ? 6 : 9, RS = pts.length > 15 ? 21 : 30;
+
+  /* Sectors cluster: five of them landed inside one bubble-width on the right
+     and their labels stacked into an unreadable smear. A few relaxation passes
+     push overlapping circles apart along the line between their centres. The
+     BIGGEST bubble is pinned each time, so the sector that matters most keeps
+     its true position and only the small ones drift — a nudge of a few pixels
+     on a signed-log axis is far below the resolution anyone reads off it, and
+     the tooltip always carries the exact number. */
+  const lay = sorted.map(p => ({ p, x: X(p.f), y: Y(p.r),
+                                 r: RB + Math.sqrt(Math.abs(p.f) / smax) * RS }));
+  for (let pass = 0; pass < 140; pass++) {
+    let moved = false;
+    for (let i = 0; i < lay.length; i++)
+      for (let j = i + 1; j < lay.length; j++) {
+        const a = lay[i], b = lay[j];
+        let dx = b.x - a.x, dy = b.y - a.y;
+        let d = Math.hypot(dx, dy), need = (a.r + b.r) * 0.98;
+        if (d >= need) continue;
+        if (d < 0.01) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; d = 1; }
+        const push = (need - d) / d * 0.5;
+        b.x += dx * push; b.y += dy * push;   // i is larger (sorted); it holds
+        moved = true;
+      }
+    if (!moved) break;
+  }
+  for (const it of lay) {
+    it.x = Math.min(W - pad.r - it.r, Math.max(pad.l + it.r, it.x));
+    it.y = Math.min(pad.t + ih - it.r, Math.max(pad.t + it.r, it.y));
+  }
+
+  for (const { p, x, y, r } of lay) {
+    const col = QC[p.quadrant] || '#8b93a7';
+    cx.beginPath(); cx.arc(x, y, r, 0, 6.2832);
+    cx.fillStyle = col + '2e'; cx.fill();
+    cx.strokeStyle = col + 'cc'; cx.lineWidth = 1.5; cx.stroke();
+    HIT.push({ x, y, r, p });   // hit-test the DRAWN circle, not the true point
+  }
+
+  /* Labels last, biggest first, and a label is DROPPED when its box would land
+     on one already drawn. Pushing the circles apart is not enough on its own:
+     two bubbles can sit side by side and still have their text collide, which
+     is what turned the US board's right-hand cluster into a smear of five
+     half-legible sector names. An unlabelled bubble is still readable — its
+     colour, size and position all carry meaning, and hovering names it —
+     whereas two names printed over each other lose both. */
+  const drawn = [];
+  const fits = (bx, by, bw, bh) => !drawn.some(d =>
+      Math.abs(bx - d.x) * 2 < bw + d.w && Math.abs(by - d.y) * 2 < bh + d.h);
+  for (const { p, x, y, r } of lay) {
+    if (r <= (pts.length > 15 ? 13 : 16)) continue;
+    const lim = ZH ? 6 : 11, raw = secName(p);
+    const nm = raw.length > lim ? raw.slice(0, lim - 1) + '…' : raw;
+    const fs = Math.min(12, Math.max(9, r / 3.1));
+    cx.font = '800 ' + fs + 'px "Noto Sans TC", Inter, sans-serif';
+    const w = Math.max(cx.measureText(nm).width, 34) + 6, h = fs + 13;
+    if (!fits(x, y + 5, w, h)) continue;
+    drawn.push({ x, y: y + 5, w, h });
+    cx.textAlign = 'center'; cx.fillStyle = '#f3f5f8';
+    cx.fillText(nm, x, y - 1);
+    cx.font = '700 9px Inter, sans-serif';
+    cx.fillStyle = QC[p.quadrant] || '#8b93a7';
+    cx.fillText(usd(p.f, 1), x, y + 11);
+  }
+}
+
+cv.addEventListener('mousemove', e => {
+  const b = cv.getBoundingClientRect(), mx = e.clientX-b.left, my = e.clientY-b.top;
+  let hit = null;
+  for (const h of HIT) if ((mx-h.x)**2 + (my-h.y)**2 <= h.r**2) hit = h;
+  const tip = $('#tip');
+  if (!hit) { tip.style.opacity = 0; return; }
+  const p = hit.p;
+  tip.innerHTML = `<b>${secName(p)}</b> · <span style="color:${QC[p.quadrant]}">${QN[p.quadrant]||'—'}</span><br>`
+    + L('5 日資金流 ','5d flow ') + `<span class="${cls(p.f)}">${usd(p.f)}</span><br>`
+    + L('5 日報酬 ','5d return ') + `<span class="${cls(p.r)}">${p.has_r ? pct(p.r) : '—'}</span>`
+    + (p.ticker ? `<br><span style="color:#8b93a7">${p.ticker}</span>`
+                : `<br><span style="color:#8b93a7">${p.n}${L(' 檔',' coins')}</span>`);
+  tip.style.opacity = 1;
+  tip.style.left = Math.min(b.width - 250, hit.x + 14) + 'px';
+  tip.style.top  = Math.max(0, hit.y - 46) + 'px';
+});
+cv.addEventListener('mouseleave', () => $('#tip').style.opacity = 0);
+
+/* ── render ──────────────────────────────────────────────────────────── */
+function render() {
+  const d = DATA, last = d.days.length - 1;
+
+  /* header */
+  const age = d.ts ? Math.round((Date.now()/1000 - d.ts)/60) : null;
+  $('#when').innerHTML =
+      (d.days.length ? `<span class="fl-chip">${L('資料日期 ','data date ')}${d.days[last]}</span>` : '')
+    + (d.universe ? `<span class="fl-chip">${d.universe}${L(' 檔已分類',' classified')}`
+        + (d.unmapped ? ` · ${d.unmapped}${L(' 檔未分類',' unclassified')}` : '') + `</span>` : '')
+    + (d.sectors.length ? `<span class="fl-chip">${d.sectors.length}${L(' 個板塊',' sectors')}</span>` : '')
+    + (age !== null ? `<span class="fl-chip${d.stale?' warn':''}">${d.stale?'⚠ ':''}`
+        + L(`更新於 ${age} 分鐘前`, `updated ${age} min ago`) + `</span>` : '');
+
+  /* sentiment */
+  const s = d.sentiment || {};
+  $('#sent-v').textContent = s.score ?? '—';
+  $('#sent-l').textContent = (ZH ? s.label : s.label_en) || '';
+  $('#sent-l').style.color = (s.score === null || s.score === undefined) ? 'var(--wolf-muted)'
+      : s.score >= 62 ? 'var(--long)' : s.score >= 45 ? 'var(--wolf-gold)' : 'var(--short)';
+  $('#sent-pin').style.left = (s.score ?? 50) + '%';
+  $('#hero-date').textContent = d.days.length ? `（${d.days[last]}）` : '';
+  $('#hero-title').textContent = L('今日重點','Today\u2019s read') + ' · '
+      + (MARKET === 'crypto' ? L('加密貨幣','Crypto') : L('美股','US stocks'));
+
+  /* in / out */
+  const tag = (x, sign) => `<a class="tag ${sign>0?'pos-b':'neg-b'}" href="#sec-${encodeURIComponent(x.sector)}">`
+      + `${secName(x)} <em class="${cls(x.flow_5d)}">${usd(x.flow_5d)}</em></a>`;
+  const inn = d.sectors.filter(x => (x.flow_5d||0) > 0).slice(0,3);
+  const out = d.sectors.filter(x => (x.flow_5d||0) < 0).slice(-3).reverse();
+  $('#h-in').innerHTML  = inn.length ? inn.map(x => tag(x, 1)).join('')
+      : `<span class="empty">${L('近 5 日沒有板塊淨流入','No sector had net inflow over 5 sessions')}</span>`;
+  $('#h-out').innerHTML = out.length ? out.map(x => tag(x,-1)).join('')
+      : `<span class="empty">${L('近 5 日沒有板塊淨流出','No sector had net outflow over 5 sessions')}</span>`;
+
+  /* review one-liner */
+  const rv = d.review || {};
+  if (rv.latest) {
+    const P = rv.latest, nm = n => { const m = d.sectors.find(s2 => s2.sector === n); return m ? secName(m) : n; };
+    const names = P.picked.map(nm).join(ZH ? '、' : ', ');
+    $('#h-rev').innerHTML = ZH
+      ? `${P.day} 資金流入前 3 名（${names}），隔日平均 <b class="${cls(P.picked_ret)}">${pct(P.picked_ret)}</b>`
+        + `，其他板塊 <b class="${cls(P.unpicked_ret)}">${pct(P.unpicked_ret)}</b>`
+        + `（差 <b class="${cls(P.edge)}">${pct(P.edge)}</b>）`
+      : `Top 3 inflow on ${P.day} (${names}) averaged <b class="${cls(P.picked_ret)}">${pct(P.picked_ret)}</b> the next day`
+        + `, the rest <b class="${cls(P.unpicked_ret)}">${pct(P.unpicked_ret)}</b>`
+        + ` (edge <b class="${cls(P.edge)}">${pct(P.edge)}</b>)`;
+  } else {
+    $('#h-rev').innerHTML = `<span class="empty">${(ZH ? rv.reason : rv.reason_en) || L('尚無足夠歷史','No history yet')}</span>`;
+  }
+
+  /* whale row — crypto only, and only when the radar actually has something */
+  const wh = (d.whales || []).slice(0,3);
+  $('#h-whale-row').hidden = !wh.length;
+  if (wh.length) $('#h-whale').innerHTML = wh.map(w =>
+      `<a class="tag ${w.oi_pct>=0?'pos-b':'neg-b'}" href="/coin/${w.base}">`
+      + `${w.base} <em class="${cls(w.oi_pct)}">${L('未平倉 ','OI ')}${pct(w.oi_pct)}</em></a>`).join('');
+
+  $('#h-sum').textContent = (ZH ? d.summary : d.summary_en) || '—';
+
+  /* quadrant tiles */
+  $('#quads').innerHTML = ['rising','rotating','watching','ebbing'].map(q =>
+      `<div class="quad${FILTER && FILTER!==q ? ' off':''}" data-q="${q}" style="--q:${QC[q]}">
+         <div class="qn">${QN[q]}</div>
+         <div class="qv">${d.counts[q] ?? 0}</div>
+         <div class="qd">${QD[q]}</div>
+       </div>`).join('');
+  document.querySelectorAll('.quad').forEach(el => el.onclick = () => {
+      FILTER = FILTER === el.dataset.q ? null : el.dataset.q; render();
+  });
+
+  /* what the flow number IS — different per market, and never conflated */
+  $('#sec-sub').innerHTML = MARKET === 'crypto'
+    ? L('資金流 = <b>未平倉合約張數的變化 × 價格</b>，也就是實際被開倉或平倉的錢。'
+        + '刻意不用「未平倉金額」的變化：價格漲的時候，它會在沒有人開倉的日子顯示資金流入。',
+        'Flow = <b>change in open contracts × price</b> — money actually opening or closing positions. '
+        + 'Deliberately NOT the change in OI notional: that reads as an inflow on days when price rose '
+        + 'and nobody opened anything.')
+    : L('資金流 = <b>成交金額 × 當日收盤在高低區間的位置</b>（Chaikin 資金流）。'
+        + '這是<b>推估值</b>，不是實際申贖資料 — 美股沒有免費的法人買賣超公開資料。',
+        'Flow = <b>dollar volume × where the close landed in the day\u2019s range</b> (Chaikin money flow). '
+        + 'This is an <b>estimate</b> from the tape, not a record of fund flows — US markets publish no free '
+        + 'institutional net-buy figure.');
+
+  const shown = d.sectors.filter(x => !FILTER || x.quadrant === FILTER);
+  $('#secs').innerHTML = shown.length ? shown.map(x => `
+    <div class="sec" id="sec-${encodeURIComponent(x.sector)}" style="--q:${QC[x.quadrant]||'#8b93a7'}">
+      <div class="sec-row">
+        <span class="sec-dot"></span>
+        <span class="sec-name"><span>${secName(x)}</span><i>${QN[x.quadrant]||'—'}</i></span>
+        <span class="sec-flow ${cls(x.flow_5d)}">${usd(x.flow_5d)}</span>
+        <span class="sec-ret ${cls(x.ret_5d)}">${pct(x.ret_5d)}</span>
+        <span class="sec-n">${x.ticker || (x.n + L(' 檔',' coins'))}</span>
+        <canvas class="spark" data-s="${(x.spark||[]).join(',')}"></canvas>
+      </div>
+      <div class="sec-body">${
+        x.members && x.members.length
+          ? '<div class="mem">' + x.members.slice(0,14).map(m =>
+              `<a href="/coin/${m.base}">${m.base} <em class="${cls(m.flow_5d)}">${usd(m.flow_5d,1)}</em></a>`).join('') + '</div>'
+          : `<span class="empty">${x.ticker
+              ? L(`${x.ticker} 這檔 ETF 就是這個板塊本身，沒有成分股明細。`,
+                  `${x.ticker} is the sector itself — this ETF has no per-member breakdown here.`)
+              : L('沒有成分明細。','No member breakdown.')}</span>`
+      }</div>
+    </div>`).join('')
+    : `<div class="empty">${L('這個象限目前沒有板塊。','No sector is in this quadrant right now.')}</div>`;
+
+  document.querySelectorAll('.sec-row').forEach(r =>
+      r.onclick = () => r.parentElement.classList.toggle('open'));
+  document.querySelectorAll('.spark').forEach(drawSpark);
+
+  /* review table */
+  if (!rv.n) {
+    $('#rev').innerHTML = `<div class="empty">${(ZH ? rv.reason : rv.reason_en)
+        || L('尚無足夠歷史可以評分。','Not enough history to score yet.')}</div>`;
+  } else {
+    const nm = n => { const m = d.sectors.find(s2 => s2.sector === n); return m ? secName(m) : n; };
+    $('#rev').innerHTML = `
+      <div class="rev-top">
+        <div class="rev-stat"><div class="k">${L('平均勝過其他板塊','Average edge over the rest')}</div>
+          <div class="v ${cls(rv.avg_edge)}">${pct(rv.avg_edge)}</div></div>
+        <div class="rev-stat"><div class="k">${L('贏的天數','Days it won')}</div>
+          <div class="v">${rv.hit_rate}%</div></div>
+        <div class="rev-stat"><div class="k">${L('樣本','Sample')}</div>
+          <div class="v">${rv.n}${L(' 天',' days')}</div></div>
+        <div class="rev-stat"><div class="k">${L('結論','Verdict')}</div>
+          <div class="v" style="font-size:.92rem;color:var(--wolf-gold)">${ZH ? rv.verdict : rv.verdict_en}</div></div>
+      </div>
+      <div class="rev-scroll"><table class="rev">
+        <thead><tr><th>${L('資金流入日','Flow day')}</th><th>${L('前 3 名板塊','Top 3 sectors')}</th>
+          <th>${L('隔日','Next day')}</th>
+          <th style="text-align:right">${L('前 3 名','Top 3')}</th>
+          <th style="text-align:right">${L('其他','Rest')}</th>
+          <th style="text-align:right">${L('差距','Edge')}</th></tr></thead>
+        <tbody>${rv.rows.slice().reverse().map(r => `<tr>
+          <td>${r.day}</td><td class="pk">${r.picked.map(nm).join(ZH ? '、' : ', ')}</td><td>${r.next_day}</td>
+          <td style="text-align:right" class="${cls(r.picked_ret)}">${pct(r.picked_ret)}</td>
+          <td style="text-align:right" class="${cls(r.unpicked_ret)}">${pct(r.unpicked_ret)}</td>
+          <td style="text-align:right" class="${cls(r.edge)}"><b>${pct(r.edge)}</b></td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+  }
+
+  /* replay range */
+  const sl = $('#slider');
+  sl.max = last; if (DAY < 0) sl.value = last;
+  $('#rdate').textContent = d.days[DAY < 0 ? last : DAY] || '—';
+  draw();
+}
+
+function drawSpark(el) {
+  const raw = (el.dataset.s || '').split(',').filter(v => v !== '' && v !== 'null');
+  if (raw.length < 2) return;
+  const vals = raw.map(Number);
+  const dpr = window.devicePixelRatio || 1;
+  el.width = 46*dpr; el.height = 20*dpr;
+  const c = el.getContext('2d'); c.setTransform(dpr,0,0,dpr,0,0);
+  const mx = Math.max(...vals.map(Math.abs)) || 1;
+  const bw = 46 / vals.length;
+  vals.forEach((v,i) => {
+    const h = Math.max(1, Math.abs(v)/mx * 8.5);
+    c.fillStyle = v >= 0 ? 'rgba(46,232,138,.75)' : 'rgba(255,77,109,.75)';
+    c.fillRect(i*bw, v >= 0 ? 10-h : 10, Math.max(1,bw-0.9), h);
+  });
+}
+
+/* ── controls ────────────────────────────────────────────────────────── */
+const PLAY_TXT = L('▶ 回放','▶ Replay'), PAUSE_TXT = L('⏸ 暫停','⏸ Pause');
+$('#slider').oninput = e => { DAY = +e.target.value; stop();
+    $('#rdate').textContent = DATA.days[DAY]; draw(); };
+$('#live').onclick = () => { stop(); DAY = -1; render(); };
+function stop() {
+  if (!PLAYING) return;
+  clearInterval(PLAYING); PLAYING = null;
+  $('#play').textContent = PLAY_TXT; $('#play').classList.remove('on');
+}
+$('#play').onclick = () => {
+  if (PLAYING) return stop();
+  DAY = Math.max(0, DATA.days.length - 20);
+  $('#play').textContent = PAUSE_TXT; $('#play').classList.add('on');
+  PLAYING = setInterval(() => {
+    DAY++;
+    if (DAY >= DATA.days.length) { stop(); DAY = -1; render(); return; }
+    $('#slider').value = DAY; $('#rdate').textContent = DATA.days[DAY]; draw();
+  }, 420);
+};
+document.querySelectorAll('#mkt button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#mkt button').forEach(x => x.classList.toggle('on', x === b));
+  MARKET = b.dataset.m; stop(); DAY = -1; FILTER = null; load();
+});
+window.addEventListener('resize', draw);
+
+/* static copy, written once in whichever language is active */
+for (const [id, txt] of Object.entries(COPY)) { const el = $('#' + id); if (el) el.textContent = txt; }
+for (const [id, html] of Object.entries(HTML)) { const el = $('#' + id); if (el) el.innerHTML = html; }
+$('#play').textContent = PLAY_TXT;
+
+async function load() {
+  try {
+    const r = await fetch('/api/flow?market=' + MARKET);
+    DATA = await r.json();
+    render();
+  } catch (e) {
+    $('#secs').innerHTML = `<div class="empty">${L('載入失敗：','Failed to load: ')}${e}</div>`;
+  }
+}
+load();
+setInterval(() => { if (!document.hidden && !PLAYING) load(); }, 300000);
+</script>
+</body>
+</html>

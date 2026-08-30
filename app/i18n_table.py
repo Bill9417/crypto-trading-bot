@@ -47,6 +47,11 @@ TITLES = {
     "📦 供需區進場": "📦 Supply / Demand Zones",
     "🚀 壓力翻支撐": "🚀 Resistance→Support Flip",
     "🧩 板塊": "🧩 Sectors",
+    # 💧 資金流向 — the nav label and the page's own title. The page itself
+    # writes the rest of its copy through window.wolfLang(): nearly every
+    # string on it is assembled around a live number or painted onto a canvas,
+    # which is the case i18n.js exposes wolfLang() for.
+    "💧 資金流向": "💧 Capital Flow", "資金流向": "Capital Flow",
     "🐋 OI 異常": "🐋 OI Anomaly",
     "🐳 巨鯨持倉": "🐳 Whale Positioning",
     "💥 清算地圖": "💥 Liquidation Map",

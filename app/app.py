@@ -4229,6 +4229,50 @@ def api_sectors():
         return jsonify({"sectors": [], "error": str(e)[:150]}), 200
 
 
+@app.route("/flow")
+@login_required
+def flow_page():
+    """💧 資金流向 — sector capital flow for crypto perps and US sectors.
+
+    Renders empty and fills from /api/flow, because the board is a file the
+    scanner writes: the page must never be the thing that fetches 260 symbols.
+    """
+    return render_template("flow.html")
+
+
+@app.route("/api/flow")
+@login_required
+def api_flow():
+    """The flow board, from disk. No exchange call, so polling is free.
+
+    The 大戶異常 line is spliced in here rather than in flow_board: it is the
+    crowd radar's own state file, already collected on a different cadence for
+    a different page, and duplicating that fetch inside the flow collector
+    would double the OI request budget to show the same three coins.
+    """
+    market = "us" if (request.args.get("market") == "us") else "crypto"
+    try:
+        import flow_board
+        out = flow_board.web_view(market)
+    except Exception as e:  # noqa: BLE001 — a board must never 500 the page
+        print(f"[flow] failed: {e}")
+        return jsonify({"sectors": [], "days": [], "counts": {},
+                        "review": {"n": 0, "reason": str(e)[:150]},
+                        "summary": "", "error": str(e)[:150]}), 200
+    if market == "crypto":
+        try:
+            import crowd_radar
+            recent = (crowd_radar.web_view() or {}).get("recent") or []
+            out["whales"] = [
+                {"base": (r.get("symbol") or "").replace("USDT", ""),
+                 "oi_pct": r.get("oi_pct"), "state": r.get("state")}
+                for r in recent[:3] if r.get("symbol")]
+        except Exception as e:  # noqa: BLE001 — a strip must not break the board
+            print(f"[flow] crowd radar strip: {e}")
+            out["whales"] = []
+    return jsonify(_json_safe(out))
+
+
 @app.route("/api/crowd_radar")
 @login_required
 def api_crowd_radar():
