@@ -19,6 +19,16 @@
     <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
     <link rel="stylesheet" href="/static/app.css?v={{ asset_ver }}">
     <style>
+        /* News "link" was a 15x20px inline anchor — 27 of them on this page,
+           each a quarter of the smallest documented touch target. Inline-block
+           with padding gives a thumb something to land on; the negative margin
+           keeps the surrounding sentence exactly where it was. */
+        .news-link {
+            color: var(--wolf-blue, #7fb3ff);
+            display: inline-block; padding: 8px 10px; margin: -8px -4px;
+            text-decoration: underline; text-underline-offset: 2px;
+        }
+
         /* theme variables now come from static/app.css */
         * { box-sizing: border-box; }
         body {
@@ -76,9 +86,9 @@
             position: relative; overflow: hidden;
         }
         .stat-card::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, var(--wolf-blue), transparent); }
-        .stat-label { font-size: 0.65rem; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: var(--wolf-muted); }
+        .stat-label { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: var(--wolf-muted); }
         .stat-value { font-size: 1.25rem; font-weight: 800; margin-top: 4px; line-height: 1; }
-        .stat-note { font-size: 0.66rem; color: var(--wolf-muted); margin-top: 5px; }
+        .stat-note { font-size: 0.68rem; color: var(--wolf-muted); margin-top: 5px; }
         .up { color: var(--long); } .down { color: var(--short); }
 
         /* ── Panels (matches dashboard .analytics-panel) ── */
@@ -97,7 +107,7 @@
 
         /* ── Futures table ── */
         table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
-        th { text-align: right; font-weight: 700; color: var(--wolf-muted); font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.05em; padding: 6px 8px; }
+        th { text-align: right; font-weight: 700; color: var(--wolf-muted); font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.05em; padding: 6px 8px; }
         th:first-child, td:first-child { text-align: left; }
         td { text-align: right; padding: 10px 8px; border-top: 1px solid rgba(255,255,255,0.045); }
         tbody tr:hover { background: rgba(0,210,255,0.04); }
@@ -105,7 +115,7 @@
         .coin { width: 26px; height: 26px; flex: 0 0 26px; border-radius: 50%; display: grid; place-items: center; font-size: 9px; font-weight: 800; color: #171a26; background: linear-gradient(135deg, var(--wolf-blue), var(--wolf-gold)); }
         .asset .nm { font-weight: 700; }
         .muted { color: var(--wolf-muted); }
-        .pill { font-size: 0.66rem; padding: 3px 8px; border-radius: 999px; font-weight: 700; }
+        .pill { font-size: 0.68rem; padding: 3px 8px; border-radius: 999px; font-weight: 700; }
         .pill.up { background: rgba(22,163,74,0.18); color: #4ade80; }
         .pill.down { background: rgba(220,38,38,0.18); color: #f87171; }
 
@@ -120,11 +130,12 @@
         /* ── Liquidations panel ── */
         .liq-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 14px; }
         .liq-cell { background: rgba(255,255,255,.03); border: 1px solid var(--wolf-border); border-radius: 11px; padding: 11px 13px; }
-        .liq-k { font-size: .6rem; text-transform: uppercase; letter-spacing: .05em; color: var(--wolf-muted); font-weight: 700; margin-bottom: 4px; }
+        .liq-k { font-size: 0.68rem; text-transform: uppercase; letter-spacing: .05em; color: var(--wolf-muted); font-weight: 700; margin-bottom: 4px; }
         .liq-v { font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; }
-        .liq-sub { font-size: .64rem; color: var(--wolf-muted); margin-top: 3px; }
+        .liq-sub { font-size: 0.68rem; color: var(--wolf-muted); margin-top: 3px; }
         .liq-win-btn { background: transparent; border: 1px solid var(--wolf-border); color: var(--wolf-muted);
-            font: inherit; font-size: .68rem; font-weight: 700; padding: 4px 12px; border-radius: 8px; cursor: pointer; }
+            font: inherit; font-size: .68rem; font-weight: 700; padding: 8px 14px; min-height: 34px;
+            border-radius: 8px; cursor: pointer; }
         .liq-win-btn.active { background: var(--wolf-blue); color: #000; border-color: var(--wolf-blue); }
         .liq-ex-row { display: grid; grid-template-columns: 74px 1fr 120px; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid rgba(255,255,255,.045); font-size: .78rem; }
         .liq-ex-row:first-child { border-top: none; }
@@ -135,7 +146,7 @@
         .liq-heat { display: flex; gap: 3px; align-items: stretch; height: 62px; margin-top: 4px; }
         .liq-heat > div { position: relative; flex: 1; min-width: 0; background: rgba(255,255,255,.02); border-radius: 3px; }
         .liq-sym-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-        .liq-sym-chip { font-size: .66rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--wolf-border); color: var(--wolf-text); background: rgba(255,255,255,.03); }
+        .liq-sym-chip { font-size: 0.68rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--wolf-border); color: var(--wolf-text); background: rgba(255,255,255,.03); }
         .liq-sym-chip b { color: var(--wolf-gold); }
 
         /* ── News sentiment ── */
@@ -143,7 +154,7 @@
         .sent-badge.pos { background: rgba(22,163,74,.16); color: #4ade80; }
         .sent-badge.neg { background: rgba(220,38,38,.16); color: #f87171; }
         .sent-badge.neu { background: rgba(255,255,255,.07); color: var(--wolf-muted); }
-        .news-sent { font-size: .58rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; flex: 0 0 auto; align-self: flex-start; margin-top: 2px; }
+        .news-sent { font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; flex: 0 0 auto; align-self: flex-start; margin-top: 2px; }
         .news-sent.bullish { background: rgba(22,163,74,.16); color: #4ade80; }
         .news-sent.bearish { background: rgba(220,38,38,.16); color: #f87171; }
         .news-sent.neutral { background: rgba(255,255,255,.06); color: var(--wolf-muted); }
@@ -154,7 +165,7 @@
         @media (max-width: 480px) { .sm-grid { grid-template-columns: 1fr; } }
         .fg-value { font-size: 2rem; font-weight: 800; line-height: 1; }
         .fg-label { font-size: 0.72rem; font-weight: 700; margin-top: 4px; }
-        .fg-delta { font-size: 0.66rem; color: var(--wolf-muted); margin-top: 4px; }
+        .fg-delta { font-size: 0.68rem; color: var(--wolf-muted); margin-top: 4px; }
         .fg-spark { width: 100%; height: 30px; margin-top: 8px; display: block; }
         .stk-row { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; border-top: 1px solid rgba(255,255,255,0.045); font-size: 0.8rem; }
         .stk-row:first-child { border-top: none; }
@@ -165,9 +176,13 @@
         .news-item { padding: 10px 0; border-top: 1px solid rgba(255,255,255,0.05); display: flex; gap: 10px; }
         .news-item:first-child { border-top: none; }
         .news-rail { width: 3px; flex: 0 0 3px; border-radius: 3px; background: var(--wolf-gold); opacity: 0.5; }
-        .news-item a { color: var(--wolf-text); text-decoration: none; font-size: 0.82rem; font-weight: 500; line-height: 1.45; display: block; }
+        .news-item a { color: var(--wolf-text); text-decoration: none; font-size: 0.82rem;
+            font-weight: 500; line-height: 1.45; display: block;
+            /* one-line headlines were 19px tall; pad to a thumb, keep the
+               row rhythm with a matching negative margin */
+            padding: 7px 0; margin: -7px 0; }
         .news-item a:hover { color: var(--wolf-blue); }
-        .news-meta { font-size: 0.66rem; color: var(--wolf-muted); margin-top: 4px; }
+        .news-meta { font-size: 0.68rem; color: var(--wolf-muted); margin-top: 4px; }
         .news-src { color: var(--wolf-gold); font-weight: 700; }
 
         /* ── Whale vs Crowd positioning ── */
@@ -177,7 +192,7 @@
            column instead of overflowing across the whales bar */
         .pos-coin { display: flex; align-items: center; gap: 3px 8px; font-weight: 800; font-size: 0.82rem; flex-wrap: wrap; }
         .pos-coin .coin { width: 24px; height: 24px; flex: 0 0 24px; }
-        .pos-cap { display: flex; justify-content: space-between; align-items: baseline; font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--wolf-muted); margin-bottom: 5px; }
+        .pos-cap { display: flex; justify-content: space-between; align-items: baseline; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--wolf-muted); margin-bottom: 5px; }
         .pos-cap .lng { color: var(--long); font-weight: 800; }
         .pos-cap .sht { color: var(--short); font-weight: 800; }
         .lsbar { display: flex; height: 12px; border-radius: 7px; overflow: hidden; background: rgba(255,255,255,0.06); }
@@ -185,8 +200,8 @@
         .lsbar .l { background: var(--long); }
         .lsbar .s { background: var(--short); }
         .pos-taker { text-align: right; font-size: 0.78rem; }
-        .pos-taker small { display: block; font-size: 0.56rem; text-transform: uppercase; letter-spacing: .04em; color: var(--wolf-muted); margin-bottom: 2px; }
-        .div-chip { font-size: 0.54rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; padding: 2px 7px; border-radius: 999px; background: rgba(255,207,75,0.16); color: var(--wolf-gold); }
+        .pos-taker small { display: block; font-size: 0.68rem; text-transform: uppercase; letter-spacing: .04em; color: var(--wolf-muted); margin-bottom: 2px; }
+        .div-chip { font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; padding: 2px 7px; border-radius: 999px; background: rgba(255,207,75,0.16); color: var(--wolf-gold); }
         @media (max-width: 760px) { .pos-row { grid-template-columns: 1fr; gap: 9px; } .pos-taker { text-align: left; } }
 
         /* daily circuit-breaker banner (matches dashboard) */
@@ -319,12 +334,12 @@
         <div class="analytics-panel">
             <div class="analytics-head">
                 <div class="analytics-title">🐋 Crowd radar <span style="text-transform:none;letter-spacing:0;font-weight:600;">— 未平倉異常堆積（{{ crowd.span_h|default(2) }}h）</span></div>
-                <div style="font-size:.66rem;opacity:.6;" id="crowd-ago">—</div>
+                <div style="font-size:0.68rem;opacity:.6;" id="crowd-ago">—</div>
             </div>
             {% if crowd and crowd.recent %}
             <div style="overflow-x:auto;">
             <table style="width:100%;border-collapse:collapse;font-size:.76rem;">
-                <thead><tr style="text-align:left;opacity:.55;font-size:.66rem;text-transform:uppercase;letter-spacing:.04em;">
+                <thead><tr style="text-align:left;opacity:.55;font-size:0.68rem;text-transform:uppercase;letter-spacing:.04em;">
                     <th style="padding:6px 8px;">Symbol</th><th style="padding:6px 8px;">判讀</th>
                     <th style="padding:6px 8px;text-align:right;">未平倉</th>
                     <th style="padding:6px 8px;text-align:right;">價格</th>
@@ -341,17 +356,17 @@
                     <td style="padding:6px 8px;font-weight:700;">{{ r.symbol[:-4] }}</td>
                     <td style="padding:6px 8px;color:{{ '#86efac' if bullish else '#fca5a5' }};">
                         {{ crowd.read_zh.get(r.state, r.state) }}
-                        {% if not building %}<span style="opacity:.5;font-size:.62rem;">平倉</span>{% endif %}
+                        {% if not building %}<span style="opacity:.5;font-size:0.68rem;">平倉</span>{% endif %}
                     </td>
                     <td style="padding:6px 8px;text-align:right;font-variant-numeric:tabular-nums;color:{{ '#86efac' if r.oi_pct > 0 else '#fca5a5' }};">{{ '%+.1f'|format(r.oi_pct) }}%</td>
                     <td style="padding:6px 8px;text-align:right;font-variant-numeric:tabular-nums;opacity:.8;">{{ '%+.1f'|format(r.px_pct) }}%</td>
-                    <td style="padding:6px 8px;text-align:right;font-variant-numeric:tabular-nums;opacity:.7;">前 {{ '%.1f'|format([0.1, 100 - r.pctile]|max) }}%</td>
+                    <td style="padding:6px 8px;text-align:right;font-variant-numeric:tabular-nums;opacity:.7;"><span>前</span> {{ '%.1f'|format([0.1, 100 - r.pctile]|max) }}%</td>
                     <td style="padding:6px 8px;text-align:right;font-variant-numeric:tabular-nums;opacity:.7;">{% if r.ratio %}{{ '%.2f'|format(r.ratio) }}{% else %}—{% endif %}</td>
                     {# Size, not as a gate but as the caveat made visible: most
                        of this universe is 小型, where the same +20% can be one
                        trader rather than a crowd. #}
                     <td style="padding:6px 8px;text-align:right;font-variant-numeric:tabular-nums;opacity:.7;white-space:nowrap;">
-                        {% if r.notional %}{{ r.tier }} ${{ '%.1f'|format(r.notional / 1000000) }}M{% else %}—{% endif %}</td>
+                        {% if r.notional %}<span>{{ r.tier }}</span> ${{ '%.1f'|format(r.notional / 1000000) }}M{% else %}—{% endif %}</td>
                     <td style="padding:6px 8px;text-align:right;opacity:.6;" class="crowd-ago" data-ts="{{ r.ts }}">—</td>
                 </tr>
                 {% endfor %}
@@ -657,7 +672,7 @@
                         : (chg >= 0 ? 'short covering' : 'longs bailing');
                     oiHtml = '<span class="num ' + (oid >= 0 ? 'up' : 'down') + '" title="' + read + '">' +
                              (oid >= 0 ? '+' : '') + oid.toFixed(1) + '%' +
-                             '<br><span class="muted" style="font-size:.58rem;">' + read + '</span></span>';
+                             '<br><span class="muted" style="font-size:0.68rem;">' + read + '</span></span>';
                 }
                 return '<tr>' +
                     '<td><div class="asset"><div class="coin">' + esc(r.base.slice(0, 3)) + '</div><span class="nm">' + esc(r.base) + '</span></div></td>' +
@@ -807,7 +822,7 @@
                         const m = l.match(/https?:\S+/);
                         if (m) {
                             const pre = esc(l.slice(0, m.index));
-                            return pre + '<a href="' + m[0].replace(/"/g, '') + '" target="_blank" rel="noopener" style="color:var(--wolf-blue,#7fb3ff);">link</a>';
+                            return pre + '<a href="' + m[0].replace(/"/g, '') + '" target="_blank" rel="noopener" class="news-link">link</a>';
                         }
                         return esc(l);
                     }).filter(Boolean).join('<br>');

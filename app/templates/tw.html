@@ -10,8 +10,6 @@
     <meta name="format-detection" content="telephone=no">
     <title>台股．好進場點</title>
     <meta name="theme-color" content="#0a0b0f">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
     {% include '_public_style.html' %}
 </head>
 <body>
@@ -113,81 +111,104 @@
     </div>
     {% endif %}
 
-    {% if open_setups %}
-        {% for s in open_setups %}
-        <div class="card {{ 'buy' if s.buy_zone }}">
-            <div class="crow">
-                <div class="name">{{ s.name }}<span class="code">{{ s.code }}</span>
-                    <span class="stag {{ s.strategy }}">{{ s.strategy_tag }}</span></div>
-                {% if s.status == 'new' %}<span class="pill new">今日新訊號</span>
-                {% else %}<span class="pill track">追蹤中</span>{% endif %}
-            </div>
+{# ONE definition of the card. It is rendered in two places below —
+   ready-to-buy up top, still-waiting inside a collapsed list — and a second
+   copy of eighty lines of markup would drift from this one within a week. #}
+{% macro setup_card(s) %}
+    <div class="card {{ 'buy' if s.buy_zone }}">
+        <div class="crow">
+            <div class="name">{{ s.name }}<span class="code">{{ s.code }}</span>
+                <span class="stag {{ s.strategy }}">{{ s.strategy_tag }}</span></div>
+            {% if s.status == 'new' %}<span class="pill new">今日新訊號</span>
+            {% else %}<span class="pill track">追蹤中</span>{% endif %}
+        </div>
 
-            {% if s.price %}
-            <div class="live">
-                現價 <span class="px num">{{ s.price_s }}</span>
-                {% if s.change_pct is not none %}
-                    <span class="{{ 'up' if s.change_pct >= 0 else 'dn' }} num">
-                        {{ '%+.1f' % s.change_pct }}%</span>
-                {% endif %}
-                {% if s.dist_pct is not none %}· 距進場 <span class="num">{{ '%+.1f' % s.dist_pct }}%</span>{% endif %}
-                {% if s.buy_zone %}<span class="buytag">接近進場價</span>{% endif %}
-            </div>
+        {% if s.price %}
+        <div class="live">
+            現價 <span class="px num">{{ s.price_s }}</span>
+            {% if s.change_pct is not none %}
+                <span class="{{ 'up' if s.change_pct >= 0 else 'dn' }} num">
+                    {{ '%+.1f' % s.change_pct }}%</span>
             {% endif %}
+            {% if s.dist_pct is not none %}· 距進場 <span class="num">{{ '%+.1f' % s.dist_pct }}%</span>{% endif %}
+            {% if s.buy_zone %}<span class="buytag">接近進場價</span>{% endif %}
+        </div>
+        {% endif %}
 
-            <div class="levels">
-                <div class="lv entry">
-                    <div class="k">進場參考</div>
-                    <div class="v num">{{ s.ref_s }}</div>
-                    <div class="d">{{ '明日開盤附近' if s.status == 'new' else '訊號日參考價' }}</div>
-                </div>
-                <div class="lv stop">
-                    <div class="k">停損</div>
-                    <div class="v num">{{ s.sl_s }}</div>
-                    <div class="d num">−{{ s.risk_pct }}%</div>
-                </div>
-                <div class="lv goal">
-                    <div class="k">目標</div>
-                    <div class="v num">{{ s.tp_s }}</div>
-                    <div class="d num">+{{ s.gain_pct }}%</div>
-                </div>
+        <div class="levels">
+            <div class="lv entry">
+                <div class="k">進場參考</div>
+                <div class="v num">{{ s.ref_s }}</div>
+                <div class="d">{{ '明日開盤附近' if s.status == 'new' else '訊號日參考價' }}</div>
             </div>
-
-            {% if s.size %}
-            {# Sizing off a fixed LOSS, not a fixed spend. Stops here range from
-               about −4% to −24%, so "buy the same amount of each" would risk six
-               times as much on the widest one. #}
-            <div class="size">
-                💰 想讓「賠的時候只賠 {{ '{:,}'.format(tw.risk_budget) }} 元」 →
-                買 <b class="num">{{ '{:,}'.format(s.size.shares) }}</b> 股
-                （約 {{ s.size.lots }} 張，成本約 <span class="num">{{ '{:,}'.format(s.size.cost) }}</span> 元）
+            <div class="lv stop">
+                <div class="k">停損</div>
+                <div class="v num">{{ s.sl_s }}</div>
+                <div class="d num">−{{ s.risk_pct }}%</div>
             </div>
-            {% endif %}
-
-            {% if s.trail %}
-            <div class="trail {{ 'locked' if s.trail_locked }}">
-                🏃 移動停損已升至 <b class="num">{{ s.trail_s }}</b>
-                {% if s.trail_locked %}— 已鎖住獲利，抱著讓它跑{% else %}（跟著新高往上移）{% endif %}
-            </div>
-            {% endif %}
-
-            {% if s.fin and (s.fin.rev_yoy is not none or s.fin.eps_yoy is not none) %}
-            <div class="fin">
-                📊
-                {%- if s.fin.rev_yoy is not none %} {{ s.fin.rev_month }} 營收年增
-                    <span class="num {{ 'up' if s.fin.rev_yoy >= 0 else 'dn' }}">{{ '%+.1f' % s.fin.rev_yoy }}%</span>{% endif -%}
-                {%- if s.fin.eps_yoy is not none %}{{ ' ·' if s.fin.rev_yoy is not none }} {{ s.fin.eps_season }} EPS 年增
-                    <span class="num {{ 'up' if s.fin.eps_yoy >= 0 else 'dn' }}">{{ '%+.1f' % s.fin.eps_yoy }}%</span>{% endif -%}
-                {% if s.fin.next_deadline %}<span class="next">下次公告財報期限約 {{ s.fin.next_deadline }}（法定截止日，公司常提前公告）</span>{% endif %}
-            </div>
-            {% endif %}
-
-            <div class="meta">
-                <span>設定於 {{ s.date }} · 第 {{ s.days }} 天</span>
-                {% if s.rr %}<span>風報比 1：{{ s.rr }}</span>{% endif %}
+            <div class="lv goal">
+                <div class="k">目標</div>
+                <div class="v num">{{ s.tp_s }}</div>
+                <div class="d num">+{{ s.gain_pct }}%</div>
             </div>
         </div>
-        {% endfor %}
+
+        {% if s.size %}
+        {# Sizing off a fixed LOSS, not a fixed spend. Stops here range from
+           about −4% to −24%, so "buy the same amount of each" would risk six
+           times as much on the widest one. #}
+        <div class="size">
+            💰 想讓「賠的時候只賠 {{ '{:,}'.format(tw.risk_budget) }} 元」 →
+            買 <b class="num">{{ '{:,}'.format(s.size.shares) }}</b> 股
+            （約 {{ s.size.lots }} 張，成本約 <span class="num">{{ '{:,}'.format(s.size.cost) }}</span> 元）
+        </div>
+        {% endif %}
+
+        {% if s.trail %}
+        <div class="trail {{ 'locked' if s.trail_locked }}">
+            🏃 移動停損已升至 <b class="num">{{ s.trail_s }}</b>
+            {% if s.trail_locked %}— 已鎖住獲利，抱著讓它跑{% else %}（跟著新高往上移）{% endif %}
+        </div>
+        {% endif %}
+
+        {% if s.fin and (s.fin.rev_yoy is not none or s.fin.eps_yoy is not none) %}
+        <div class="fin">
+            📊
+            {%- if s.fin.rev_yoy is not none %} {{ s.fin.rev_month }} 營收年增
+                <span class="num {{ 'up' if s.fin.rev_yoy >= 0 else 'dn' }}">{{ '%+.1f' % s.fin.rev_yoy }}%</span>{% endif -%}
+            {%- if s.fin.eps_yoy is not none %}{{ ' ·' if s.fin.rev_yoy is not none }} {{ s.fin.eps_season }} EPS 年增
+                <span class="num {{ 'up' if s.fin.eps_yoy >= 0 else 'dn' }}">{{ '%+.1f' % s.fin.eps_yoy }}%</span>{% endif -%}
+            {% if s.fin.next_deadline %}<span class="next">下次公告財報期限約 {{ s.fin.next_deadline }}（法定截止日，公司常提前公告）</span>{% endif %}
+        </div>
+        {% endif %}
+
+        <div class="meta">
+            <span>設定於 {{ s.date }} · 第 {{ s.days }} 天</span>
+            {% if s.rr %}<span>風報比 1：{{ s.rr }}</span>{% endif %}
+        </div>
+    </div>
+{% endmacro %}
+
+    {% if open_setups %}
+        {# WHY THIS IS FOLDED. Every open setup used to render as a full card,
+           so the page ran to 22,005px — twenty-six phone screens of near
+           identical boxes — and the handful that are actually AT their entry
+           price today were buried among the ones that are still 8% away.
+           Dad opens this from a LINE link on a phone. What he can act on
+           today goes on top; the rest stays one tap away, not deleted. #}
+        {% for s in ready %}{{ setup_card(s) }}{% endfor %}
+        {% set waiting = open_setups | rejectattr('buy_zone') | list %}
+        {% if waiting %}
+        <details class="fold"{% if not ready %} open{% endif %}>
+            <summary>
+                <span class="fold-t">⏳ 還在等回踩的 {{ waiting | length }} 檔</span>
+                <span class="fold-h">尚未到進場價 · 點開看</span>
+            </summary>
+            <div class="fold-body">
+                {% for s in waiting %}{{ setup_card(s) }}{% endfor %}
+            </div>
+        </details>
+        {% endif %}
     {% else %}
         <div class="empty">
             目前沒有追蹤中的進場點。<br>

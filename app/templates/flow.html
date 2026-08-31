@@ -11,7 +11,7 @@
     <meta name="theme-color" content="#0a0b0f">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/app.css?v={{ asset_ver }}">
 <style>
 * { box-sizing: border-box; }
@@ -19,7 +19,7 @@ body {
     background: var(--wolf-slate); background-image: var(--page-bg-glow);
     background-attachment: fixed;
     color: var(--wolf-text); margin: 0; min-height: 100vh;
-    font-family: 'Inter', 'Noto Sans TC', -apple-system, sans-serif;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang TC', 'Hiragino Sans TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif;
 }
 .page-wrap { max-width: var(--page-max); margin: 0 auto; padding: 12px 16px 40px; }
 
@@ -36,7 +36,9 @@ body {
                   margin-left: 7px; letter-spacing: .06em; }
 .fl-seg { display: flex; gap: 3px; padding: 3px; border-radius: 999px;
           background: rgba(255,255,255,.05); border: 1px solid var(--wolf-border); }
+/* 32px touch floor — these were 26px. */
 .fl-seg button {
+    min-height: 32px;
     border: 0; background: transparent; color: var(--wolf-muted); cursor: pointer;
     font: 700 .76rem/1 'Inter','Noto Sans TC',sans-serif; padding: 7px 14px;
     border-radius: 999px; transition: background .15s, color .15s;
@@ -107,7 +109,7 @@ body {
 .dial-num span { display: block; font-size: .74rem; font-weight: 800;
                  margin-top: 3px; }
 .dial-ends { display: flex; justify-content: space-between; margin-top: -2px;
-             font-size: .62rem; color: var(--wolf-muted); font-weight: 700; }
+             font-size: 0.68rem; color: var(--wolf-muted); font-weight: 700; }
 .dial-cap { font-size: .7rem; color: var(--wolf-muted); font-weight: 800;
             letter-spacing: .07em; text-transform: uppercase;
             margin-bottom: 2px; text-align: center; }
@@ -123,8 +125,11 @@ body {
 .hl > b { flex: 0 0 auto; color: var(--wolf-muted); font-weight: 700;
           font-size: .75rem; min-width: 74px; }
 .hl-v { flex: 1 1 240px; min-width: 0; }
+/* Sector tags are LINKS. At 2px padding they were 27px tall — under the
+   touch floor while looking like buttons, which is the worst combination. */
 .tag {
-    display: inline-flex; align-items: baseline; gap: 5px; padding: 2px 8px;
+    display: inline-flex; align-items: baseline; gap: 5px; padding: 6px 10px;
+    min-height: 32px;
     margin: 2px 5px 2px 0; border-radius: 7px; font-size: .78rem; font-weight: 700;
     background: rgba(255,255,255,.05); border: 1px solid var(--wolf-border);
     border-bottom-width: 2px; text-decoration: none; color: var(--wolf-text);
@@ -137,7 +142,9 @@ body {
 
 .summary-wrap { margin-top: 14px; padding-top: 12px;
                 border-top: 1px dashed rgba(255,255,255,.12); }
+/* 32px touch floor — the disclosure row was 15px. */
 .summary-wrap summary {
+    min-height: 32px; align-items: center;
     cursor: pointer; font-size: .78rem; font-weight: 800; color: var(--wolf-gold);
     list-style: none; display: flex; align-items: center; gap: 6px;
 }
@@ -174,14 +181,16 @@ body {
 .quad .qn { font-size: .8rem; font-weight: 900; color: var(--q); }
 .quad .qv { font-size: 1.85rem; font-weight: 900; line-height: 1.15;
             font-variant-numeric: tabular-nums; }
-.quad .qd { font-size: .67rem; color: var(--wolf-muted); line-height: 1.45; }
+.quad .qd { font-size: 0.68rem; color: var(--wolf-muted); line-height: 1.45; }
 
 /* ── bubble chart ──────────────────────────────────────────────────────── */
 .chart-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
               margin-bottom: 10px; }
 .chart-head h2 { margin: 0; }
 .chart-tools { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+/* 32px touch floor — these were 26px. */
 .btn-s {
+    min-height: 32px;
     border: 1px solid var(--wolf-border); background: rgba(255,255,255,.05);
     color: var(--wolf-muted); border-radius: 999px; cursor: pointer;
     font: 700 .72rem/1 'Inter','Noto Sans TC',sans-serif; padding: 6px 12px;
@@ -201,7 +210,10 @@ body {
 .tip b { color: var(--wolf-gold); }
 .replay { display: flex; align-items: center; gap: 11px; margin-top: 12px;
           padding-top: 12px; border-top: 1px solid rgba(255,255,255,.07); }
-.replay input[type=range] { flex: 1; accent-color: var(--wolf-gold); min-width: 0; }
+/* A 16px-tall range slider is very hard to grab on a phone; the thumb needs
+   a track tall enough to hit without magnifying the page. */
+.replay input[type=range] { flex: 1; accent-color: var(--wolf-gold); min-width: 0;
+    height: 32px; }
 .replay .rd { font-size: .74rem; font-weight: 800; color: var(--wolf-gold);
               font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 78px; }
 
@@ -243,7 +255,7 @@ body {
 .sec-name { font-weight: 800; display: flex; align-items: center; gap: 7px;
             min-width: 0; }
 .sec-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sec-name i { font-style: normal; font-size: .64rem; font-weight: 700;
+.sec-name i { font-style: normal; font-size: 0.68rem; font-weight: 700;
               color: var(--q); border: 1px solid var(--q); border-radius: 5px;
               padding: 1px 5px; flex: 0 0 auto; opacity: .85; }
 .sec-flow { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -266,7 +278,7 @@ body {
     text-decoration: none; color: var(--wolf-text);
 }
 .mem a:hover { border-color: var(--wolf-border-hi); }
-.mem a em { font-style: normal; font-size: .67rem; font-variant-numeric: tabular-nums; }
+.mem a em { font-style: normal; font-size: 0.68rem; font-variant-numeric: tabular-nums; }
 
 /* ── review table ──────────────────────────────────────────────────────── */
 .rev-top { display: flex; gap: 12px 26px; flex-wrap: wrap; align-items: baseline;
@@ -274,7 +286,7 @@ body {
 .rev-stat .k { font-size: .68rem; color: var(--wolf-muted); font-weight: 700; }
 .rev-stat .v { font-size: 1.3rem; font-weight: 900; font-variant-numeric: tabular-nums; }
 table.rev { width: 100%; border-collapse: collapse; font-size: .76rem; }
-table.rev th { text-align: left; font-size: .66rem; color: var(--wolf-muted);
+table.rev th { text-align: left; font-size: 0.68rem; color: var(--wolf-muted);
                font-weight: 700; padding: 5px 8px; border-bottom: 1px solid var(--wolf-border); }
 table.rev td { padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,.05);
                font-variant-numeric: tabular-nums; }

@@ -265,18 +265,74 @@ _cache = {
 }
 
 
-def _cached(key, ttl, fetcher):
-    """Serve from cache within ttl; on fetch failure keep the stale snapshot
-    and record the error instead of raising."""
+# Background refresh can be switched off wholesale — the test suite does this,
+# so a unit test never leaves a daemon thread reaching for the network after it
+# finishes.
+BACKGROUND_REFRESH = True
+_refreshing: set = set()
+
+
+def _refresh(key, fetcher):
+    """Fetch OUTSIDE the lock, then publish. One thread per key at a time."""
+    try:
+        data, error = fetcher(), None
+    except Exception as exc:  # noqa: BLE001 — a failed refresh keeps the stale copy
+        data, error = None, f"{type(exc).__name__}: {exc}"[:200]
     with _lock:
         slot = _cache[key]
-        if slot["data"] is not None and time.time() - slot["ts"] < ttl:
+        if data is not None:
+            slot["data"], slot["error"] = data, None
+        else:
+            slot["error"] = error
+        slot["ts"] = time.time()
+        _refreshing.discard(key)
+
+
+def _cached(key, ttl, fetcher):
+    """Serve from cache within ttl; on fetch failure keep the stale snapshot
+    and record the error instead of raising.
+
+    STALE-WHILE-REVALIDATE, and the fetch is never done under the lock. Two
+    things were wrong with doing it inline:
+
+      • the TTL is 30s while the TW market is open, and the fetch takes ~2.4s,
+        so roughly one visitor in twelve waited two and a half seconds for a
+        12KB page — and dad, arriving from a LINE link, is exactly the kind of
+        visitor who arrives alone into a cold slot;
+
+      • `_lock` was held ACROSS that network call, and it is one lock for all
+        three keys. Three people opening /tw, /us and /stocks at the same
+        moment did not wait 2.4s each, they queued: the third waited seven.
+
+    Now a stale-but-present snapshot is returned at once and refreshed behind
+    the request. Only a genuinely empty slot (first call after boot) blocks.
+    """
+    with _lock:
+        slot = _cache[key]
+        fresh = slot["data"] is not None and time.time() - slot["ts"] < ttl
+        if fresh:
             return slot["data"], slot["error"]
-        try:
-            slot["data"] = fetcher()
-            slot["error"] = None
-        except Exception as exc:  # noqa: BLE001 — page must never 500
-            slot["error"] = f"{type(exc).__name__}: {exc}"[:200]
+        if slot["data"] is not None:
+            # stale: serve it now, refresh behind the request
+            if BACKGROUND_REFRESH and key not in _refreshing:
+                _refreshing.add(key)
+                threading.Thread(target=_refresh, args=(key, fetcher),
+                                 name=f"refresh-{key}", daemon=True).start()
+                return slot["data"], slot["error"]
+            if BACKGROUND_REFRESH:
+                return slot["data"], slot["error"]
+    # cold slot (or background refresh disabled): fetch inline, still not
+    # holding the lock while the network call is in flight
+    try:
+        data, error = fetcher(), None
+    except Exception as exc:  # noqa: BLE001 — page must never 500
+        data, error = None, f"{type(exc).__name__}: {exc}"[:200]
+    with _lock:
+        slot = _cache[key]
+        if data is not None:
+            slot["data"], slot["error"] = data, None
+        elif error:
+            slot["error"] = error
         slot["ts"] = time.time()
         return slot["data"], slot["error"]
 

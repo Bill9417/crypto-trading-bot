@@ -12,8 +12,6 @@
     <meta name="theme-color" content="#0a0b0f">
     <meta property="og:title" content="股市總覽 · 台股 + 美股">
     <meta property="og:description" content="一頁看完台股買點與美股收盤 — 兩邊互相影響，放一起才看得懂。">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
     {% include '_public_style.html' %}
     <style>
         /* _public_style caps .wrap at 620px, which is right for /tw and /us —
@@ -38,13 +36,17 @@
         }
         .mk-h h2 { font-size: 1.02rem; font-weight: 900; margin: 0; }
         .mk-h .mk-when { font-size: .72rem; color: var(--muted, #8a99ad); }
-        .mk-h a { margin-left: auto; font-size: .72rem; font-weight: 700; color: #00d2ff; text-decoration: none; white-space: nowrap; }
+        .mk-empty a { display: inline-block; padding: 9px 12px; margin: -6px 0; }
+        .mk-h a { margin-left: auto; font-size: .72rem; font-weight: 700; color: #00d2ff;
+            text-decoration: none; white-space: nowrap;
+            display: inline-flex; align-items: center; min-height: 34px; padding: 0 10px;
+            margin-right: -10px; }
 
         .mk-idx { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
         .mk-idx .ix-v { overflow-wrap: anywhere; }
         .mk-idx .ix { background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.08);
                       border-radius: 10px; padding: 8px 10px; }
-        .mk-idx .ix-k { font-size: .66rem; color: var(--muted, #8a99ad); }
+        .mk-idx .ix-k { font-size: 0.68rem; color: var(--muted, #8a99ad); }
         .mk-idx .ix-v { font-size: .98rem; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
         .mk-idx .ix-c { font-size: .72rem; font-weight: 700; font-variant-numeric: tabular-nums; }
         .up { color: #ef4444; }      /* 台股習慣：紅漲綠跌 */
@@ -65,11 +67,11 @@
         .mk-item.buy { border-color: rgba(239,68,68,.45); background: rgba(239,68,68,.07); }
         .mk-code { font-weight: 900; font-size: .84rem; font-variant-numeric: tabular-nums; }
         .mk-name { font-size: .78rem; color: #e6ecf5; }
-        .mk-tag { font-size: .6rem; font-weight: 800; padding: 2px 7px; border-radius: 999px;
+        .mk-tag { font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 999px;
                   background: rgba(255,255,255,.07); color: var(--muted, #8a99ad); white-space: nowrap; }
         .mk-tag.hot { background: rgba(239,68,68,.16); color: #fca5a5; }
         .mk-px { font-size: .8rem; font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; }
-        .mk-px small { display: block; font-size: .62rem; color: var(--muted, #8a99ad); font-weight: 600; }
+        .mk-px small { display: block; font-size: 0.68rem; color: var(--muted, #8a99ad); font-weight: 600; }
 
         .mk-read { font-size: .82rem; line-height: 1.7; }
         .mk-empty { font-size: .8rem; color: var(--muted, #8a99ad); padding: 6px 2px; }
@@ -89,18 +91,18 @@
         .sess.holiday::before { background:#f59e0b; opacity:1; }
         .sess-flag { font-size: 1.5rem; line-height: 1; }
         .sess-n { font-size: .82rem; font-weight: 800; }
-        .sess-h { font-size: .64rem; color: var(--muted,#8a99ad); margin-top: 1px; }
+        .sess-h { font-size: 0.68rem; color: var(--muted,#8a99ad); margin-top: 1px; }
         .sess-r { margin-left: auto; text-align: right; }
         .sess-s { font-size: .78rem; font-weight: 900; }
         .sess.open .sess-s { color:#22c55e; }
         .sess.closed .sess-s { color: var(--muted,#8a99ad); }
         .sess.holiday .sess-s { color:#f59e0b; }
-        .sess-c { font-size: .64rem; color: var(--muted,#8a99ad); margin-top: 2px; font-variant-numeric: tabular-nums; }
+        .sess-c { font-size: 0.68rem; color: var(--muted,#8a99ad); margin-top: 2px; font-variant-numeric: tabular-nums; }
 
         /* 漲跌排行 */
         .mv { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
         @media (max-width: 480px) { .mv { grid-template-columns: 1fr; } }
-        .mv-h { font-size: .64rem; font-weight: 800; letter-spacing: .04em; color: var(--muted,#8a99ad); margin-bottom: 5px; }
+        .mv-h { font-size: 0.68rem; font-weight: 800; letter-spacing: .04em; color: var(--muted,#8a99ad); margin-bottom: 5px; }
         .mv-r { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; font-size: .76rem; }
         .mv-r + .mv-r { border-top: 1px solid rgba(255,255,255,.05); }
         .mv-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

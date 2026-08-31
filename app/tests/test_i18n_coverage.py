@@ -25,20 +25,22 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-# Measured 2026-08-30. Drive these DOWN.
+# Measured 2026-08-31, after the coverage pass. Drive these DOWN.
+# Previous run for comparison: / 113, /stocks 56, /market 43, /strategies 32,
+# /copy 26, /coin 14, /reality 8, /trades 5, total 301.
 BUDGET = {
-    "/": 113,
-    "/stocks": 56,
-    "/market": 43,
-    "/strategies": 32,
-    "/copy": 26,
-    "/coin": 14,
+    "/": 60,
+    "/copy": 15,
+    "/market": 11,
     "/reality": 8,
-    "/trades": 5,
+    "/coin": 4,
+    "/trades": 2,
     "/health": 2,
     "/performance": 1,
+    "/stocks": 1,
     "/bybit": 1,
     # Already clean — these must STAY at zero.
+    "/strategies": 0,
     "/flow": 0,
     "/universe": 0,
     "/funnel": 0,
@@ -102,5 +104,5 @@ def test_untranslated_stays_within_budget(measured, page):
 
 def test_the_pages_that_are_clean_stay_clean(measured):
     """Zero is the only budget that cannot silently rot upward by one."""
-    for page in ("/flow", "/universe", "/funnel", "/account"):
+    for page in ("/flow", "/universe", "/funnel", "/account", "/strategies"):
         assert not measured[page], f"{page} regressed: {measured[page][:6]}"

@@ -10,8 +10,6 @@
     <meta name="format-detection" content="telephone=no">
     <title>美股．開盤前看盤</title>
     <meta name="theme-color" content="#0a0b0f">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
     {% include '_public_style.html' %}
     <style>
     /* 🎯 entry setups — page-local, the shared sheet has no card-in-card rows */
@@ -38,6 +36,10 @@
     .us-none { text-align: center; color: var(--muted); padding: 18px 6px;
                font-size: 14px; line-height: 1.8; }
     .us-edge { margin: 8px 2px 4px; font-size: 12px; color: var(--muted); line-height: 1.75; }
+    
+        /* <small> here carries real sentences (VIX / 殖利率 explainers), and
+           the UA default 0.8em put some of them at 10px. */
+        small { font-size: 0.68rem; }
     </style>
 </head>
 <body>

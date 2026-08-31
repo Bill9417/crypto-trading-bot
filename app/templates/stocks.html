@@ -104,14 +104,14 @@
         .tbl-wrap { overflow-x: auto; margin: 0 -16px; padding: 0 16px; }
         table { width: 100%; border-collapse: collapse; font-size: .8rem; min-width: 560px; }
         thead th {
-            text-align: right; font-size: .64rem; font-weight: 800; letter-spacing: .6px; text-transform: uppercase;
+            text-align: right; font-size: 0.68rem; font-weight: 800; letter-spacing: .6px; text-transform: uppercase;
             color: var(--muted); padding: 7px 8px; border-bottom: 1px solid var(--border); white-space: nowrap;
             position: sticky; top: 0;
         }
         thead th.l { text-align: left; }
         thead th[data-k] { cursor: pointer; user-select: none; }
         thead th[data-k]:hover { color: var(--text); }
-        thead th .arr { font-size: .6rem; }
+        thead th .arr { font-size: 0.68rem; }
         tbody td { padding: 6px 8px; text-align: right; border-bottom: 1px solid rgba(255,255,255,.04); white-space: nowrap; }
         tbody td.l { text-align: left; }
         tbody tr:hover { background: rgba(255,255,255,.03); }
@@ -130,11 +130,13 @@
         .gaps { display: flex; gap: 8px; flex-wrap: wrap; margin: 2px 0 10px; }
         .gapchip { background: rgba(255,255,255,.04); border: 1px solid var(--border); border-radius: 10px;
                    padding: 6px 10px; font-size: .72rem; font-weight: 700; }
-        .gapchip small { color: var(--muted); font-weight: 600; margin-left: 4px; }
+        /* <small> inherits the UA 0.8em, which landed this at 9.6px. */
+        .gapchip small { color: var(--muted); font-weight: 600; margin-left: 4px;
+            font-size: 0.68rem; }
 
         .note { font-size: .68rem; color: var(--muted); line-height: 1.55; margin: 8px 2px 6px; }
         .note b { color: var(--text); }
-        .foot { text-align: center; font-size: .66rem; color: var(--muted); margin-top: 6px; }
+        .foot { text-align: center; font-size: 0.68rem; color: var(--muted); margin-top: 6px; }
     </style>
 </head>
 <body>
@@ -340,12 +342,28 @@ function render() {
         '<td class="num">' + (r.perp_price != null ? fmtPx(r.perp_price) : '—') + '</td>' +
         '<td class="num">' + gapCell(r.perp_diff_pct) + '</td></tr>').join('');
 
+    // A TW company name is a proper noun, but the payload carries BOTH forms
+    // and this cell printed them together ("台積電 TSMC") in either mode. In
+    // English that left fifty Chinese strings on the page for no gain — the
+    // English name was already sitting right beside each one. Each mode now
+    // leads with its own language and keeps the other as the quiet second
+    // form, so a ticker is still recognisable to a reader of either.
+    const twName = r => {
+        const zh = esc(r.name || ''), en = esc(r.name_en || '');
+        if (!zh) return en;
+        if (!en) return zh;
+        // One language per mode. The 代號 column carries 2330 either way, so
+        // nothing is lost by dropping the other form — and keeping it was what
+        // left fifty Chinese company names on the English page.
+        return (window.wolfLang && window.wolfLang() === 'en') ? en : zh;
+    };
+
     // TW table
     const twRows = (d.tw && d.tw.rows) || [];
     document.querySelector('#tbl-tw tbody').innerHTML = sortedRows(twRows, SORT.tw).map((r, i) =>
         '<tr><td class="l rk num">' + (i + 1) + '</td>' +
         '<td class="l tick">' + esc(r.code) + '</td>' +
-        '<td class="l nm">' + esc(r.name) + ' <span style="opacity:.6">' + esc(r.name_en) + '</span></td>' +
+        '<td class="l nm">' + twName(r) + '</td>' +
         '<td class="num">' + fmtPx(r.price) + '</td>' +
         '<td class="num ' + pctCls(r.change_pct) + '">' + fmtPct(r.change_pct) + '</td>' +
         '<td class="num">' + fmtPx(r.high) + '</td>' +

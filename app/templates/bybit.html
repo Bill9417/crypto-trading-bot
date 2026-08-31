@@ -33,7 +33,7 @@
         .panel-title{font-size:.78rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--wolf-muted);margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;}
         .live-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 0 rgba(52,211,153,.6);animation:pulse 1.8s infinite;margin-right:6px;vertical-align:1px;}
         @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(52,211,153,.5);}70%{box-shadow:0 0 0 7px rgba(52,211,153,0);}100%{box-shadow:0 0 0 0 rgba(52,211,153,0);}}
-        .net-badge{font-size:.62rem;font-weight:800;padding:3px 10px;border-radius:999px;text-transform:uppercase;letter-spacing:.04em;}
+        .net-badge{font-size:0.68rem;font-weight:800;padding:3px 10px;border-radius:999px;text-transform:uppercase;letter-spacing:.04em;}
         .net-live{background:rgba(247,166,0,.16);color:var(--bybit);}
         .net-alert{background:rgba(255,207,75,.14);color:#fbbf24;}
         .net-off{background:rgba(138,153,173,.18);color:var(--wolf-muted);}
@@ -42,21 +42,21 @@
         @media(max-width:560px){.stats{grid-template-columns:repeat(2,1fr);}}
         .stat{background:var(--wolf-card);border:1px solid var(--wolf-border);border-radius:12px;padding:14px 16px;position:relative;overflow:hidden;}
         .stat::after{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--bybit),transparent);}
-        .stat-label{font-size:.6rem;text-transform:uppercase;letter-spacing:.05em;color:var(--wolf-muted);}
+        .stat-label{font-size:0.68rem;text-transform:uppercase;letter-spacing:.05em;color:var(--wolf-muted);}
         .stat-value{font-size:1.4rem;font-weight:800;margin-top:5px;line-height:1;}
-        .stat-note{font-size:.64rem;color:var(--wolf-muted);margin-top:6px;}
+        .stat-note{font-size:0.68rem;color:var(--wolf-muted);margin-top:6px;}
         .win{color:var(--green);}.loss{color:#f87171;}.dim{color:var(--wolf-muted);}
         table{width:100%;border-collapse:collapse;font-size:.8rem;}
-        th{text-align:right;font-size:.62rem;text-transform:uppercase;letter-spacing:.04em;color:var(--wolf-muted);font-weight:700;padding:7px 8px;white-space:nowrap;}
+        th{text-align:right;font-size:0.68rem;text-transform:uppercase;letter-spacing:.04em;color:var(--wolf-muted);font-weight:700;padding:7px 8px;white-space:nowrap;}
         th:first-child,td:first-child{text-align:left;}
         td{text-align:right;padding:9px 8px;border-top:1px solid rgba(255,255,255,.045);white-space:nowrap;}
-        .pill{font-size:.6rem;font-weight:700;padding:2px 8px;border-radius:999px;}
+        .pill{font-size:0.68rem;font-weight:700;padding:2px 8px;border-radius:999px;}
         .pill.long{background:rgba(16,185,129,.18);color:var(--green);}
         .pill.short{background:rgba(239,68,68,.18);color:#f87171;}
         .pill.flat{background:rgba(138,153,173,.16);color:var(--wolf-muted);}
         .table-wrap{overflow-x:auto;}
         .empty{text-align:center;color:var(--wolf-muted);font-size:.82rem;padding:26px 10px;}
-        .btn-mini{font-size:.66rem;font-weight:700;padding:5px 10px;border-radius:7px;border:1px solid var(--wolf-border);cursor:pointer;background:rgba(255,255,255,.04);color:var(--wolf-text);}
+        .btn-mini{font-size:0.68rem;font-weight:700;padding:5px 10px;border-radius:7px;border:1px solid var(--wolf-border);cursor:pointer;background:rgba(255,255,255,.04);color:var(--wolf-text);}
         .btn-mini.close{border-color:rgba(239,68,68,.45);color:#f87171;}
         .btn-mini.close:hover{background:rgba(239,68,68,.16);}
         .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--wolf-card);border:1px solid var(--wolf-border);
@@ -107,8 +107,8 @@
 
         <div class="panel">
             <div class="panel-title">
-                <span><span class="live-dot"></span>Signal status <span class="dim" style="font-size:.66rem;font-weight:600;">why each symbol does/doesn't have a position — size and timeframe differ per symbol</span></span>
-                <span class="dim" id="updated" style="font-size:.66rem;font-weight:600;">—</span>
+                <span><span class="live-dot"></span>Signal status <span class="dim" style="font-size:0.68rem;font-weight:600;">why each symbol does/doesn't have a position — size and timeframe differ per symbol</span></span>
+                <span class="dim" id="updated" style="font-size:0.68rem;font-weight:600;">—</span>
             </div>
             <div class="sig-grid" id="sig-grid">
                 {% for s in cfg.symbols %}

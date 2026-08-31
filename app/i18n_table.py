@@ -224,6 +224,38 @@ STATES = {
 
 # ── common UI vocabulary ─────────────────────────────────────────────────────
 WORDS = {
+    # ── 2026-08-31 coverage pass ─────────────────────────────────────────
+    # Sector buckets and market-cap tiers, rendered as bare labels in a chip.
+    "小型": "small cap", "中型": "mid cap", "大型": "large cap",
+    # /strategies panel headings — whole nodes, so an exact key is safe.
+    "策略一 · 多重共振": "Strategy 1 · Confluence Lights",
+    "策略二 · 信心量表": "Strategy 2 · Confluence Meter",
+    "策略三 · 旗標翻轉": "Strategy 3 · Flag Flip",
+    "策略五 · 順勢回檔": "Strategy 5 · Trend Pullback",
+    "策略六 · 美股回檔": "Strategy 6 · US Pullback",
+    "策略七 · 大幣波段": "Strategy 7 · Large-cap Swing",
+    "策略八 · 三線動能": "Strategy 8 · Three-line Momentum",
+    "尚未結算": "not settled yet", "已結算": "settled",
+    "前": "top", "交易": "trades", "未平倉": "open interest",
+    "未平倉額": "OI notional", "罕見度": "rarity", "多空比": "long/short",
+    "跟單": "Copy trading", "準備模式": "dry-run mode", "目前為": "currently",
+    "合約交易": "derivatives trading", "IP 白名單": "IP allow-list",
+    "權限，": "permission,", "① 只開": "1. Enable only",
+    "② 建議綁定": "2. Bind an", "建立 API 金鑰前請務必：":
+        "Before you create an API key:",
+    "務必關閉「提現 / 轉帳」": "and DISABLE withdraw / transfer",
+    "⚪ 準備模式": "⚪ Dry-run mode",
+    "迷因": "Memes", "隱私": "Privacy", "L1 公鏈": "L1 Chains",
+    "L2 擴容": "L2 Scaling", "新幣 / 話題": "New / Narrative",
+    "空單回補": "short covering", "上方爆量": "volume above",
+    "基準": "baseline", "代號": "Code", "名稱": "Name",
+    "突發劇烈波動 — 留意新聞面／清算連鎖，槓桿部位先檢查。":
+        "A sudden violent move — check the news and liquidation cascades, and "
+        "review any leveraged position first.",
+    "09:00–13:30 台北 · Mon–Fri": "09:00-13:30 Taipei · Mon-Fri",
+    "台灣 50 · US 100 · Binance perp gap":
+        "Taiwan 50 · US 100 · Binance perp gap",
+
     "進場價": "Entry", "進場": "Entry", "停損": "Stop", "停利": "Target",
     "期望值": "Expectancy", "勝率": "Win rate", "樣本": "Sample",
     "信賴區間": "CI", "回測": "Backtest", "實測": "Measured",
@@ -316,6 +348,37 @@ SUB_OK = {
     # 持倉 sits inside 帳戶與持倉 ("account and positions") and 測試 inside
     # 前向測試 ("forward test"), so both would have corrupted a longer word on
     # a page neither of them belongs to. Left out rather than forced.
+    # ── 2026-08-31 coverage pass. Each is a fragment built in JS around a
+    #    live number, so no whole-node key can reach it. unsafe_substrings()
+    #    is the gate: anything that turns out to be a fragment of a longer
+    #    Chinese word gets dropped rather than forced.
+    # 前 and 漲 were tried here and REJECTED: 前 sits inside 分前 ("22分前",
+    # minutes ago) and 漲 inside 上漲 ("up 32 / down 16"). Both are handled at
+    # the JS source instead, where the surrounding text is known.
+    # 進 was tried here and REJECTED: it sits inside 其餘訊號進 ("the rest of
+    # the signals go into the 30-minute digest"). Handled at the JS source.
+    "量 ": "vol ",
+    "持倉 -": "held -",
+    "・掛單中": "· order resting", "筆・持倉": " trades · held", "／筆": "/trade",
+    "Vol 張": "Vol lots", "台北 · ": "Taipei · ",
+    # ── Longer forms that REPAIR six shipped SUB_OK keys. Each of the six is
+    #    a fragment of a longer Chinese word somewhere on the live site, and
+    #    the applier works longest-first, so spelling out the containing
+    #    phrase consumes the text before the short key can corrupt it. Found
+    #    by running unsafe_substrings() against the 1,109 Chinese strings the
+    #    pages actually render in ZH mode, rather than against the table.
+    "同時碰到停損和停利 ": "hitting stop and target on the same bar ",
+    "跳過上方有壓 ": "skip when a ceiling is near ",
+    " 次掛單": " orders placed",
+    " 檔剩": " coins leaves",
+    " 檔已分類": " classified", " 檔未分類": " unclassified",
+    "幣種分析同向": "coin analysis aligned",
+    "只擋掉幣種分析": "blocks only the ones coin analysis calls",
+    "幣種分析讀的是當下的資金費率、未平倉、多空比，沒辦法還原過去某根 K 當時會怎麼判。":
+        "Coin analysis reads the CURRENT funding, open interest and long/short "
+        "ratio, so there is no way to reconstruct what it would have said on a "
+        "past bar.",
+    "不要只看勝率 ": "do not read win rate alone ",
     "隧道翻多": "tunnel reclaim",
     # Longer than " 個引擎 " so the generator applies these FIRST — otherwise
     # the short key wins and leaves "4 engines 多" half-translated, which is

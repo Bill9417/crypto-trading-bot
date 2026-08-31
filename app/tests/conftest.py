@@ -158,6 +158,13 @@ def _no_live_side_effects(request, monkeypatch, tmp_path):
     import copy_engine
     import copy_store
     monkeypatch.setattr(copy_store, "STORE_FILE", str(tmp_path / "copy_followers.json"))
+
+    # stocks_data refreshes a stale quote cache on a background thread. In a
+    # test that thread would outlive the case that spawned it and reach for the
+    # real TWSE/Yahoo endpoints after the guard has been torn down, so the
+    # whole mechanism is switched off and the fetch stays inline.
+    import stocks_data
+    monkeypatch.setattr(stocks_data, "BACKGROUND_REFRESH", False)
     monkeypatch.setattr(copy_engine, "STATUS_FILE", str(tmp_path / "copy_status.json"))
     monkeypatch.setattr(_cfg0, "COPY_TRADING_LIVE", False)
     copy_engine._clients.clear()

@@ -62,7 +62,7 @@
         .ctl { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:12px; }
         .ctl.hide { display:none; }
         .cg { display:flex; flex-direction:column; gap:5px; min-width:0; }
-        .cg > span { font-size:.62rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--u-dim); }
+        .cg > span { font-size:0.68rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--u-dim); }
         select, input[type=number], .seg {
             background:rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.12);
             border-radius:10px; color:var(--u-text); padding:8px 10px; font:inherit;
@@ -73,7 +73,9 @@
         select:focus, input:focus { outline:none; border-color:rgba(0,210,255,.55); box-shadow:0 0 0 3px rgba(0,210,255,.12); }
         select option { background:#171a26; color:var(--u-text); }
         .seg { display:flex; padding:3px; gap:3px; }
+        /* 32px touch floor — these were 24px. */
         .seg button {
+            min-height: 32px;
             background:transparent; border:0; color:var(--u-muted); font:inherit; font-size:.74rem;
             font-weight:700; padding:5px 11px; border-radius:7px; cursor:pointer; transition:background .15s,color .15s;
         }
@@ -103,7 +105,7 @@
         .tip .ts { font-weight:900; font-size:.86rem; }
         .tip .tr { color:var(--u-muted); font-size:.7rem; }
         .tip .tr b { color:var(--u-text); font-weight:700; font-variant-numeric:tabular-nums; }
-        .tip .tgo { color:var(--u-blue); font-size:.66rem; margin-top:3px; }
+        .tip .tgo { color:var(--u-blue); font-size:0.68rem; margin-top:3px; }
 
         .legend {
             position:absolute; left:12px; bottom:12px; display:flex; flex-direction:column; gap:5px;
@@ -113,7 +115,7 @@
         .legend .lr { display:flex; align-items:center; gap:7px; }
         .legend .dot { width:9px; height:9px; border-radius:50%; flex:0 0 auto; }
         .hud {
-            position:absolute; right:12px; top:12px; text-align:right; font-size:.67rem;
+            position:absolute; right:12px; top:12px; text-align:right; font-size:0.68rem;
             color:var(--u-dim); background:rgba(10,13,22,.7); border:1px solid var(--u-border);
             border-radius:11px; padding:8px 11px; backdrop-filter:blur(8px); pointer-events:none;
         }

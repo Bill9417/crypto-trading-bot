@@ -84,7 +84,7 @@
         /* ── the board ── */
         .board { width: 100%; border-collapse: collapse; font-size: .8rem; }
         .board th {
-            text-align: right; font-size: .61rem; font-weight: 700; letter-spacing: .05em;
+            text-align: right; font-size: 0.68rem; font-weight: 700; letter-spacing: .05em;
             text-transform: uppercase; color: var(--t-dim); padding: 7px 9px;
             border-bottom: 1px solid var(--t-border); white-space: nowrap;
         }
@@ -105,13 +105,13 @@
         .ci i { position: absolute; top: 0; height: 5px; border-radius: 3px; background: var(--t-bad); }
         .ci i.pos { background: var(--t-good); }
         .ci u { position: absolute; top: -3px; width: 1px; height: 11px; background: rgba(255,255,255,.5); }
-        .ci-lab { font-size: .63rem; color: var(--t-dim); margin-top: 4px; white-space: nowrap; }
+        .ci-lab { font-size: 0.68rem; color: var(--t-dim); margin-top: 4px; white-space: nowrap; }
 
         /* Verdict badge. The long sentence is printed once under the table —
            eleven identical paragraphs buried the numbers and were clipped
            mid-word on a phone. */
         .tg {
-            display: inline-block; font-size: .66rem; font-weight: 800; letter-spacing: .02em;
+            display: inline-block; font-size: 0.68rem; font-weight: 800; letter-spacing: .02em;
             padding: 4px 9px; border-radius: 999px; white-space: nowrap;
         }
         .tg-neg  { background: rgba(248,113,113,.13); color: #fca5a5; border: 1px solid rgba(248,113,113,.28); }
@@ -129,7 +129,7 @@
         /* ── price alerts (kept from the old page) ── */
         .fields { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
         .f { display: flex; flex-direction: column; gap: 4px; }
-        .f span { font-size: .63rem; text-transform: uppercase; letter-spacing: .05em; color: var(--t-dim); font-weight: 700; }
+        .f span { font-size: 0.68rem; text-transform: uppercase; letter-spacing: .05em; color: var(--t-dim); font-weight: 700; }
         .f input {
             background: rgba(255,255,255,.05); border: 1px solid var(--t-border); color: var(--t-text);
             border-radius: 10px; padding: 9px 11px; font-size: .86rem; font-family: inherit; width: 100%;
@@ -156,10 +156,12 @@
         .chip .cx:hover { opacity: 1; color: var(--t-bad); }
         .chip .cs { font-weight: 800; font-size: .8rem; }
         .chip .cp { font-size: .98rem; font-weight: 800; margin-top: 1px; font-variant-numeric: tabular-nums; }
-        .chip .cd { font-size: .65rem; color: var(--t-dim); margin-top: 3px; }
+        .chip .cd { font-size: 0.68rem; color: var(--t-dim); margin-top: 3px; }
 
         .seg { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+        /* 32px touch floor — these were 28px. */
         .seg button {
+            min-height: 32px;
             background: rgba(255,255,255,.05); border: 1px solid var(--t-border); color: var(--t-muted);
             border-radius: 999px; padding: 6px 13px; font-size: .73rem; font-weight: 700;
             cursor: pointer; font-family: inherit;
@@ -176,8 +178,8 @@
             .verdict .vn { gap: 14px; }
             .board th, .board td { padding: 9px 6px; }
             .board .rk { font-size: .82rem; }
-            .board .said { font-size: .66rem; }
-            .tg { font-size: .6rem; padding: 3px 7px; }
+            .board .said { font-size: 0.68rem; }
+            .tg { font-size: 0.68rem; padding: 3px 7px; }
         }
     </style>
 </head>

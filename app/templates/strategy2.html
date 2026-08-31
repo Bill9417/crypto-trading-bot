@@ -73,7 +73,7 @@
             color: var(--wolf-gold); background: rgba(255,207,75,.10);
             border: 1px solid rgba(255,207,75,.35); border-radius: 8px; padding: 6px 10px;
         }
-        .note { font-size: .66rem; color: var(--wolf-muted); line-height: 1.5; margin-top: 12px; }
+        .note { font-size: 0.68rem; color: var(--wolf-muted); line-height: 1.5; margin-top: 12px; }
         .chart-panel { display: flex; flex-direction: column; }
         .chart-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
         .chart-head .panel-title { margin: 0; }
@@ -94,9 +94,9 @@
                         text-align: center; font-size: .78rem; color: var(--wolf-muted); }
         /* per-EMA colour legend (the stack is readable because each line owns a colour) */
         .ema-legend { display: flex; flex-wrap: wrap; gap: 7px 14px; margin-top: 12px; }
-        .ema-legend .lg { display: inline-flex; align-items: center; gap: 6px; font-size: .64rem; font-weight: 700; color: var(--wolf-muted); }
+        .ema-legend .lg { display: inline-flex; align-items: center; gap: 6px; font-size: 0.68rem; font-weight: 700; color: var(--wolf-muted); }
         .ema-legend .sw { width: 16px; height: 3px; border-radius: 2px; display: inline-block; flex: 0 0 auto; }
-        .chart-overlays { font-size: .64rem; color: var(--wolf-muted); line-height: 1.55; margin-top: 10px; }
+        .chart-overlays { font-size: 0.68rem; color: var(--wolf-muted); line-height: 1.55; margin-top: 10px; }
         .chart-overlays b { color: var(--wolf-text); font-weight: 700; }
         /* fullscreen chart — fills the whole viewport (chart resizes to fit via ResizeObserver) */
         body.s2-fs { overflow: hidden; }
@@ -106,8 +106,8 @@
         }
         .chart-panel.fs .tv-wrap { height: calc(100vh - 64px); border-radius: 0; }
         .chart-panel.fs .chart-overlays, .chart-panel.fs .ema-legend { display: none; }
-        .spark-label { font-size: .62rem; color: var(--wolf-muted); text-transform: uppercase; letter-spacing: .08em; margin: 14px 0 4px; }
-        .sig-meta { font-size: .66rem; color: var(--wolf-muted); }
+        .spark-label { font-size: 0.68rem; color: var(--wolf-muted); text-transform: uppercase; letter-spacing: .08em; margin: 14px 0 4px; }
+        .sig-meta { font-size: 0.68rem; color: var(--wolf-muted); }
         .sig-list { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
         .sig-empty { font-size: .76rem; color: var(--wolf-muted); padding: 10px 4px; }
         .sig-row { display: grid; grid-template-columns: 84px 1fr auto auto auto; align-items: center; gap: 10px;
@@ -116,13 +116,13 @@
         .sig-row:hover { background: rgba(255,255,255,.05); }
         .sig-row.long  { border-left-color: var(--long); }
         .sig-row.short { border-left-color: var(--short); }
-        .sig-dir { font-size: .66rem; font-weight: 800; letter-spacing: .04em; }
+        .sig-dir { font-size: 0.68rem; font-weight: 800; letter-spacing: .04em; }
         .sig-dir.long  { color: var(--long); }
         .sig-dir.short { color: var(--short); }
         .sig-sym { font-weight: 800; font-size: .9rem; }
         .sig-score { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--wolf-text); }
         .sig-age { font-size: .68rem; color: var(--wolf-muted); }
-        .sig-tv { font-size: .66rem; font-weight: 700; color: var(--wolf-blue); text-decoration: none; }
+        .sig-tv { font-size: 0.68rem; font-weight: 700; color: var(--wolf-blue); text-decoration: none; }
     </style>
 </head>
 <body>
@@ -459,7 +459,7 @@
                     'style="cursor:pointer;border-radius:8px;padding:7px 4px;text-align:center;background:' + heatColor(s.score) + ';' +
                     'border:1px solid ' + (hot ? (s.score >= 85 ? 'rgba(74,222,128,.8)' : 'rgba(248,113,113,.8)') : 'rgba(255,255,255,.07)') + ';' +
                     (hot ? 'box-shadow:0 0 10px ' + (s.score >= 85 ? 'rgba(16,185,129,.35)' : 'rgba(239,68,68,.35)') + ';' : '') + '">' +
-                    '<div style="font-size:.62rem;font-weight:800;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + s.base + '</div>' +
+                    '<div style="font-size:0.68rem;font-weight:800;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + s.base + '</div>' +
                     '<div style="font-size:.86rem;font-weight:900;font-variant-numeric:tabular-nums;">' + s.score + '</div>' +
                     '</div>';
             }).join('');

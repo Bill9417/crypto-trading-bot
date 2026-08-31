@@ -35,7 +35,7 @@
         .panel-title{font-size:.78rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--wolf-muted);margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;}
         .live-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 0 rgba(52,211,153,.6);animation:pulse 1.8s infinite;margin-right:6px;vertical-align:1px;}
         @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(52,211,153,.5);}70%{box-shadow:0 0 0 7px rgba(52,211,153,0);}100%{box-shadow:0 0 0 0 rgba(52,211,153,0);}}
-        .net-badge{font-size:.62rem;font-weight:800;padding:3px 10px;border-radius:999px;text-transform:uppercase;letter-spacing:.04em;}
+        .net-badge{font-size:0.68rem;font-weight:800;padding:3px 10px;border-radius:999px;text-transform:uppercase;letter-spacing:.04em;}
         .net-mainnet{background:rgba(239,68,68,.16);color:#f87171;}
         .net-testnet{background:rgba(0,210,255,.16);color:var(--wolf-blue);}
         .net-off{background:rgba(138,153,173,.18);color:var(--wolf-muted);}
@@ -44,15 +44,15 @@
         @media(max-width:560px){.stats{grid-template-columns:repeat(2,1fr);}}
         .stat{background:var(--wolf-card);border:1px solid var(--wolf-border);border-radius:12px;padding:14px 16px;position:relative;overflow:hidden;}
         .stat::after{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--wolf-gold),transparent);}
-        .stat-label{font-size:.6rem;text-transform:uppercase;letter-spacing:.05em;color:var(--wolf-muted);}
+        .stat-label{font-size:0.68rem;text-transform:uppercase;letter-spacing:.05em;color:var(--wolf-muted);}
         .stat-value{font-size:1.4rem;font-weight:800;margin-top:5px;line-height:1;}
-        .stat-note{font-size:.64rem;color:var(--wolf-muted);margin-top:6px;}
+        .stat-note{font-size:0.68rem;color:var(--wolf-muted);margin-top:6px;}
         .win{color:var(--green);}.loss{color:#f87171;}.dim{color:var(--wolf-muted);}
         table{width:100%;border-collapse:collapse;font-size:.8rem;}
-        th{text-align:right;font-size:.62rem;text-transform:uppercase;letter-spacing:.04em;color:var(--wolf-muted);font-weight:700;padding:7px 8px;white-space:nowrap;}
+        th{text-align:right;font-size:0.68rem;text-transform:uppercase;letter-spacing:.04em;color:var(--wolf-muted);font-weight:700;padding:7px 8px;white-space:nowrap;}
         th:first-child,td:first-child{text-align:left;}
         td{text-align:right;padding:9px 8px;border-top:1px solid rgba(255,255,255,.045);white-space:nowrap;}
-        .pill{font-size:.6rem;font-weight:700;padding:2px 8px;border-radius:999px;}
+        .pill{font-size:0.68rem;font-weight:700;padding:2px 8px;border-radius:999px;}
         .pill.long{background:rgba(16,185,129,.18);color:var(--green);}
         .pill.short{background:rgba(239,68,68,.18);color:#f87171;}
         .pill.entry{background:rgba(0,210,255,.16);color:var(--wolf-blue);}
@@ -67,7 +67,7 @@
         .mini{width:74px;background:rgba(255,255,255,.04);border:1px solid var(--wolf-border);color:var(--wolf-text);
           font-size:.72rem;padding:5px 7px;border-radius:7px;text-align:right;font-variant-numeric:tabular-nums;}
         .mini::placeholder{color:var(--wolf-muted);}
-        .btn-mini{font-size:.66rem;font-weight:700;padding:5px 10px;border-radius:7px;border:1px solid var(--wolf-border);cursor:pointer;background:rgba(255,255,255,.04);color:var(--wolf-text);}
+        .btn-mini{font-size:0.68rem;font-weight:700;padding:5px 10px;border-radius:7px;border:1px solid var(--wolf-border);cursor:pointer;background:rgba(255,255,255,.04);color:var(--wolf-text);}
         .btn-mini.set{border-color:rgba(0,210,255,.4);color:var(--wolf-blue);}
         .btn-mini.set:hover{background:rgba(0,210,255,.14);}
         .btn-mini.reset{border-color:rgba(251,191,36,.45);color:#fbbf24;}
@@ -118,7 +118,7 @@
 
         <div class="panel" style="border-left:4px solid var(--wolf-gold);">
             <div class="panel-title">
-                <span>⚙ Live strategy <span class="dim" style="font-size:.66rem;font-weight:600;">what the bot trades with REAL money — change it here</span></span>
+                <span>⚙ Live strategy <span class="dim" style="font-size:0.68rem;font-weight:600;">what the bot trades with REAL money — change it here</span></span>
             </div>
             {% if live_strategy.diverged %}
             <div class="errbar" style="background:rgba(255,207,75,.12);border:1px solid rgba(255,207,75,.35);color:var(--wolf-gold);font-size:.78rem;padding:10px 14px;border-radius:11px;margin-bottom:12px;">
@@ -144,7 +144,7 @@
         <div class="panel">
             <div class="panel-title">
                 <span><span class="live-dot"></span>Open positions</span>
-                <span class="dim" id="updated" style="font-size:.66rem;font-weight:600;">—</span>
+                <span class="dim" id="updated" style="font-size:0.68rem;font-weight:600;">—</span>
             </div>
             <div class="table-wrap">
                 <table>
@@ -165,7 +165,7 @@
         </div>
 
         <div class="panel">
-            <div class="panel-title">Realized P&L history <span class="dim" style="font-size:.66rem;font-weight:600;">bot + manual</span></div>
+            <div class="panel-title">Realized P&L history <span class="dim" style="font-size:0.68rem;font-weight:600;">bot + manual</span></div>
             <div class="table-wrap">
                 <table>
                     <thead><tr><th>Time</th><th>Symbol</th><th>Realized P&L</th></tr></thead>
@@ -310,7 +310,7 @@
                     const ageH = (Date.now()/1000 - p.opened_at) / 3600;
                     const label = ageH >= 48 ? (ageH/24).toFixed(1)+'d' : ageH >= 1 ? ageH.toFixed(1)+'h' : Math.max(1,Math.round(ageH*60))+'m';
                     const stale = ageH > 12;
-                    ageHtml = '<br><span class="dim" style="font-size:.58rem;'+(stale?'color:var(--wolf-gold);font-weight:700;':'')+'" '+
+                    ageHtml = '<br><span class="dim" style="font-size:0.68rem;'+(stale?'color:var(--wolf-gold);font-weight:700;':'')+'" '+
                         'title="'+(p.age_exact?'Opened by the bot':'Approximate — from the exchange position updateTime')+(stale?' · much longer than the ~6h average trade':'')+'">'+
                         (stale?'⏳ ':'')+'open '+label+(p.age_exact?'':' ~')+'</span>';
                 }
@@ -321,12 +321,12 @@
                 <td class="num dim">${fmt(p.notional)} </td>
                 <td class="num">${fmt(p.entry,6)}</td>
                 <td class="num">${fmt(p.mark,6)}</td>
-                <td class="num loss">${fmt(p.liq,6)}${ri.liqDist!=null?'<br><span class="dim" style="font-size:.58rem;">'+ri.liqDist.toFixed(1)+'% away</span>':''}</td>
+                <td class="num loss">${fmt(p.liq,6)}${ri.liqDist!=null?'<br><span class="dim" style="font-size:0.68rem;">'+ri.liqDist.toFixed(1)+'% away</span>':''}</td>
                 <td class="num dim">${fmt(p.leverage,0)}×</td>
                 <td class="num ${cls(p.unrealized_pnl)}">${sgn(p.unrealized_pnl)}</td>
                 <td class="num ${cls(p.pnl_pct)}">${sgn(p.pnl_pct)}%</td>
                 <td><div class="manage">
-                    <div style="font-size:.58rem;line-height:1.4;text-align:right;min-width:96px;" title="Stop-loss / take-profit on the exchange, distance from mark, $ at risk and reward:risk">
+                    <div style="font-size:0.68rem;line-height:1.4;text-align:right;min-width:96px;" title="Stop-loss / take-profit on the exchange, distance from mark, $ at risk and reward:risk">
                         <span class="dim">SL</span> ${pr.sl?'<b class="loss">'+fmt(pr.sl,6)+'</b>'+d(ri.slDist):'<span class="loss">none</span>'}<br>
                         <span class="dim">TP</span> ${pr.tp?'<b class="win">'+fmt(pr.tp,6)+'</b>'+d(ri.tpDist):'<span class="dim">none</span>'}<br>
                         <span class="dim">${ri.riskUsd!=null?'risk $'+ri.riskUsd.toFixed(2):''}${ri.rr!=null?' · R:R '+ri.rr.toFixed(1):''}</span>
@@ -411,7 +411,7 @@
                     <td class="num">${o.price?fmt(o.price,6):'—'}</td>
                     <td class="num">${o.trigger?fmt(o.trigger,6):'—'}</td>
                     <td class="num">${o.close_position?'(full)':fmt(o.amount,6)}</td>
-                    <td class="dim" style="font-size:.66rem;">${flags.join(' · ')||'—'}</td>
+                    <td class="dim" style="font-size:0.68rem;">${flags.join(' · ')||'—'}</td>
                 </tr>`;
             }).join('');
         }

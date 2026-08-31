@@ -75,7 +75,7 @@
         /* ── Chips row ── */
         .chips { display: grid; grid-template-columns: repeat(4,1fr); gap: 9px; margin-bottom: 16px; }
         .chip { background: var(--card); border: 1px solid var(--border); border-radius: 13px; padding: 11px 12px; text-align: center; }
-        .chip .k { font-size: .62rem; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); font-weight: 700; }
+        .chip .k { font-size: 0.68rem; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); font-weight: 700; }
         .chip .v { font-size: clamp(1.3rem,5vw,1.6rem); font-weight: 900; margin-top: 3px; }
         .chip .v.blue { color: var(--blue); }
         .chip .v.gold { color: var(--gold); }
@@ -97,19 +97,20 @@
         .ht-card.s3::before { background: var(--bybit); }
         .ht-card.is-ready::before, .ht-card.is-armed::before { background: var(--gold); box-shadow: 0 0 12px var(--gold); }
         .ht-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
-        .ht-eng { font-size: .66rem; font-weight: 900; letter-spacing: .6px; color: var(--muted); text-transform: uppercase; }
-        .ht-eng-sub { font-size: .66rem; color: var(--muted); }
-        .ht-badge { font-size: .62rem; font-weight: 900; letter-spacing: .4px; padding: 3px 9px; border-radius: 999px; text-transform: uppercase; }
+        .ht-eng { font-size: 0.68rem; font-weight: 900; letter-spacing: .6px; color: var(--muted); text-transform: uppercase; }
+        .ht-eng-sub { font-size: 0.68rem; color: var(--muted); }
+        .ht-badge { font-size: 0.68rem; font-weight: 900; letter-spacing: .4px; padding: 3px 9px; border-radius: 999px; text-transform: uppercase; }
         .ht-badge.ready, .ht-badge.armed { background: rgba(255,207,75,.18); color: var(--gold); }
         .ht-badge.watch, .ht-badge.bias { background: rgba(0,210,255,.14); color: var(--blue); }
         .ht-badge.holding { background: rgba(255,255,255,.08); color: var(--muted); }
         .ht-badge.none { background: rgba(255,255,255,.06); color: var(--muted); }
         .ht-sym-row { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; flex-wrap: wrap; }
-        .ht-sym { font-size: 1.35rem; font-weight: 900; text-decoration: none; color: var(--text); }
+        .ht-sym { font-size: 1.35rem; font-weight: 900; text-decoration: none; color: var(--text);
+            display: inline-flex; align-items: center; min-height: 32px; }
         .ht-sym:hover { color: var(--blue); }
         .ht-levels { display: grid; grid-template-columns: repeat(4,1fr); gap: 7px; margin-bottom: 10px; }
         .ht-lv { background: rgba(255,255,255,.03); border: 1px solid var(--border); border-radius: 9px; padding: 6px 8px; text-align: center; }
-        .ht-lv .k { font-size: .56rem; text-transform: uppercase; color: var(--muted); font-weight: 700; letter-spacing: .3px; }
+        .ht-lv .k { font-size: 0.68rem; text-transform: uppercase; color: var(--muted); font-weight: 700; letter-spacing: .3px; }
         .ht-lv .v { font-size: .84rem; font-weight: 800; margin-top: 2px; }
         .ht-meta-row { display: flex; flex-wrap: wrap; gap: 10px; font-size: .7rem; color: var(--muted); margin-bottom: 9px; }
         .ht-meta-row b { color: var(--text); }
@@ -119,7 +120,7 @@
             border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; margin-top: 4px; }
         .ht-empty { color: var(--muted); font-size: .82rem; padding: 10px 0; line-height: 1.6; }
         .ht-mini-board { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 11px; }
-        .ht-mini { font-size: .64rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+        .ht-mini { font-size: 0.68rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
         .ht-mini.long { color: var(--long); border-color: rgba(34,197,94,.5); background: rgba(34,197,94,.1); }
         .ht-mini.short { color: var(--short); border-color: rgba(239,68,68,.5); background: rgba(239,68,68,.1); }
 
@@ -128,7 +129,7 @@
         .card-h { display: flex; align-items: center; gap: 9px; margin-bottom: 3px; }
         .card-h .ic { font-size: 1.05rem; }
         .card-h h2 { font-size: .98rem; font-weight: 800; margin: 0; }
-        .card-h .scope { font-size: .62rem; font-weight: 800; color: var(--muted); background: rgba(255,255,255,.05);
+        .card-h .scope { font-size: 0.68rem; font-weight: 800; color: var(--muted); background: rgba(255,255,255,.05);
             border: 1px solid var(--border); padding: 2px 8px; border-radius: 999px; text-transform: uppercase; margin-left: auto; }
         .card .hint { font-size: .74rem; color: var(--muted); margin: 0 0 15px; line-height: 1.45; }
 
@@ -146,7 +147,7 @@
         .fill.queued { background: linear-gradient(90deg, var(--gold), #d9a900); }
         .fill.zero { background: rgba(239,68,68,.5); min-width: 4px; }
         .fill.bottleneck { box-shadow: inset 0 0 0 2px rgba(255,255,255,.35); }
-        .stage.is-bottleneck .stage-name::after { content:" ⚠ biggest drop"; color: var(--amber); font-size: .66rem; font-weight: 800; }
+        .stage.is-bottleneck .stage-name::after { content:" ⚠ biggest drop"; color: var(--amber); font-size: 0.68rem; font-weight: 800; }
 
         /* ── Blocker leaderboard ── */
         .blk { margin-bottom: 11px; }
@@ -163,14 +164,16 @@
         .setups { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
         .setup { background: rgba(255,255,255,.025); border: 1px solid var(--border); border-radius: 12px; padding: 12px 13px; }
         .setup-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
-        .setup-sym { font-size: .92rem; font-weight: 800; color: var(--blue); text-decoration: none; }
-        .dir { font-size: .66rem; font-weight: 900; padding: 3px 8px; border-radius: 999px; letter-spacing: .5px; }
+        .setup-sym { font-size: .92rem; font-weight: 800; color: var(--blue); text-decoration: none;
+            /* 32px touch floor — was an 18px block link */
+            display: inline-flex; align-items: center; min-height: 32px; }
+        .dir { font-size: 0.68rem; font-weight: 900; padding: 3px 8px; border-radius: 999px; letter-spacing: .5px; }
         .dir.LONG { background: rgba(34,197,94,.16); color: var(--long); }
         .dir.SHORT { background: rgba(239,68,68,.16); color: var(--short); }
         .setup-meta { font-size: .7rem; color: var(--muted); margin-bottom: 9px; display: flex; gap: 10px; }
         .setup-meta b { color: var(--text); }
         .rchips { display: flex; flex-wrap: wrap; gap: 5px; }
-        .rchip { font-size: .66rem; font-weight: 600; color: #e6c07a; background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.2); padding: 2px 7px; border-radius: 7px; }
+        .rchip { font-size: 0.68rem; font-weight: 600; color: #e6c07a; background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.2); padding: 2px 7px; border-radius: 7px; }
         .empty { color: var(--muted); font-size: .82rem; padding: 8px 0; }
 
         .thr { font-size: .72rem; color: var(--muted); margin-top: 13px; line-height: 1.7; }
@@ -205,7 +208,7 @@
     <div class="ht-wrap">
         <div class="ht-head">
             <span class="ht-title">🎯 Best Trade Right Now</span>
-            <span class="dim" style="font-size:.66rem;color:var(--muted);" id="ht-updated">—</span>
+            <span class="dim" style="font-size:0.68rem;color:var(--muted);" id="ht-updated">—</span>
         </div>
         <div class="ht-grid">
             <div class="ht-card s1" id="s1-card"></div>

@@ -86,7 +86,7 @@
         .hero-big.down { color: var(--bad); }
         .hero-sub { font-size: .74rem; color: var(--muted); }
         .hero-sub .venue {
-            font-size: .64rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+            font-size: 0.68rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
             border: 1px solid var(--border); border-radius: 6px; padding: 1px 5px; margin-left: 2px;
         }
         .issues { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
@@ -96,7 +96,7 @@
             background: rgba(255,255,255,.03); border: 1px solid var(--border);
             border-radius: 10px; padding: 9px 12px;
         }
-        .issue .sev { font-size: .62rem; font-weight: 900; letter-spacing: .6px; padding: 2px 8px; border-radius: 999px; flex-shrink: 0; }
+        .issue .sev { font-size: 0.68rem; font-weight: 900; letter-spacing: .6px; padding: 2px 8px; border-radius: 999px; flex-shrink: 0; }
         .issue.warn .sev { background: rgba(245,158,11,.16); color: var(--amber); }
         .issue.down .sev { background: rgba(239,68,68,.16); color: var(--bad); }
         .issue code { color: var(--gold); background: rgba(255,207,75,.09); padding: 1px 8px; border-radius: 6px; font-weight: 700; font-size: .78rem; white-space: nowrap; }
@@ -105,7 +105,7 @@
         /* ── Chips row ── */
         .chips { display: grid; grid-template-columns: repeat(4,1fr); gap: 9px; margin-bottom: 14px; }
         .chip { background: var(--card); border: 1px solid var(--border); border-radius: 13px; padding: 11px 12px; text-align: center; }
-        .chip .k { font-size: .62rem; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); font-weight: 700; }
+        .chip .k { font-size: 0.68rem; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); font-weight: 700; }
         .chip .v { font-size: clamp(1.05rem,4vw,1.3rem); font-weight: 900; margin-top: 4px; }
         .chip .v.blue { color: var(--blue); }
         .chip .v.ok { color: var(--ok); }
@@ -128,9 +128,11 @@
         .pmain { min-width: 0; flex: 1 1 220px; }
         .pname { font-size: .9rem; font-weight: 800; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
         .prole { font-size: .72rem; color: var(--muted); margin-top: 2px; line-height: 1.4; }
+        /* the log link inside a process row was a 14px inline target */
+        .prole a { display: inline-block; padding: 9px 8px; margin: -9px -2px; }
         .pstats { font-size: .74rem; color: var(--muted); text-align: right; flex-shrink: 0; line-height: 1.6; }
         .pstats b { color: var(--text); font-weight: 700; }
-        .pbadge { font-size: .62rem; font-weight: 900; letter-spacing: .5px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+        .pbadge { font-size: 0.68rem; font-weight: 900; letter-spacing: .5px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
         .pbadge.restart { background: rgba(245,158,11,.16); color: var(--amber); }
         .pbadge.stopped { background: rgba(239,68,68,.16); color: var(--bad); }
         .pbadge.dup { background: rgba(239,68,68,.16); color: var(--bad); }
@@ -155,7 +157,7 @@
         .log-top { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
         .log-name { font-weight: 800; font-size: .84rem; color: var(--blue); }
         .log-meta { font-size: .72rem; color: var(--muted); }
-        .log-err-pill { font-size: .64rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.05); color: var(--muted); }
+        .log-err-pill { font-size: 0.68rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.05); color: var(--muted); }
         .log-err-pill.has { background: rgba(245,158,11,.14); color: var(--amber); }
         .log-line { font-size: .7rem; color: #aab6c5; margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .log-line.err { color: #f0a8a8; }

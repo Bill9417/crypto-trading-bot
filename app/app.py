@@ -767,7 +767,7 @@ def sync_record_states_in_scan_data() -> None:
 # this ONE value whenever app.css / i18n.js change and every template busts its
 # cache — no more hunting down 10 hardcoded copies (which once shipped an
 # unstyled page to users). Templates reference it as ?v={{ asset_ver }}.
-ASSET_VER = "20260903"
+ASSET_VER = "20260904"
 
 
 @app.context_processor
@@ -4201,11 +4201,31 @@ def trades_page():
 @login_required
 def api_trade_log():
     """The log plus every variant replayed over it. Reads a file; no exchange
-    call, so polling is free."""
+    call, so polling is free.
+
+    ONLY THE SELECTED VARIANT CARRIES ITS TRADE ROWS. The board replays the
+    log under five rule-sets, and the page renders the rows of exactly one of
+    them (`d.variants[VARIANT]`) while the other four appear as summary cards
+    built from `stats`. Sending all five row arrays made this a 1.7MB response
+    — 1.3MB of it rows nothing could display — re-fetched on every 120s poll.
+    The cards keep their stats, so switching still repaints instantly from the
+    summary; picking a different variant refetches that variant's rows.
+    """
     import trade_log
     src = (request.args.get("source") or "").strip() or None
+    want = (request.args.get("variant") or "").strip() or None
     try:
-        return jsonify(_json_safe(trade_log.board(source=src)))
+        board = _json_safe(trade_log.board(source=src))
+        variants = board.get("variants") or {}
+        if want is None or want not in variants:
+            want = "all" if "all" in variants else next(iter(variants), None)
+        for key, var in variants.items():
+            if key != want and isinstance(var, dict) and "trades" in var:
+                # `n` so a card can still say how many rows it stands for
+                var["n_trades"] = len(var["trades"] or ())
+                var["trades"] = None
+        board["variant"] = want
+        return jsonify(board)
     except Exception as e:  # noqa: BLE001 — the page degrades, never 500s
         print(f"[tradelog] board failed: {e}")
         return jsonify({"variants": {}, "logged": 0, "error": str(e)[:150]}), 200

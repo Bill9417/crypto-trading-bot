@@ -924,12 +924,29 @@ def tick() -> bool:
                 continue
             hit["shown"] = True
         active.append(s)
+    # ONE OPEN SETUP PER SYMBOL. The scan re-fires while a stock is still in a
+    # valid pullback, and nothing here checked what was already being tracked,
+    # so a name accumulated one row per trigger: 富邦金 and 永豐金 each held
+    # THREE at once (07-13 / 08-18 / 08-28) and 17 of 34 symbols were doubled.
+    # One bug, three faces:
+    #   • dad reads the same stock several times in one list at several prices
+    #     — 台泥 took two of the five 立即可進場 slots;
+    #   • concurrent rows in one name are un-chosen concentration: three rows
+    #     is three times the position size the sizing assumes;
+    #   • the ledger scores overlapping trades in one symbol as INDEPENDENT
+    #     samples — the pseudo-replication _outcome stats are meant to avoid.
+    # The first entry is the one kept: it is the signal that was actually
+    # broadcast to the family, and re-entering the same move later at a worse
+    # price is not a second opportunity. A symbol becomes eligible again only
+    # once its setup resolves (hit.kind set) and leaves the board.
+    open_codes = {s["code"] for s in active
+                  if not (s.get("hit") or {}).get("kind")}
     active += [{"code": code, "name": name, "date": today,
                 "ref": s["ref"], "sl": s["sl"], "tp": s["tp"],
                 "strategy": s.get("kind", "pullback"),
                 # runner trail seeded at entry; ratchets up on later scans
                 "peak": s["ref"], "trail": s["ref"] - TRAIL_ATR * s["atr"]}
-               for code, name, s in setups]
+               for code, name, s in setups if code not in open_codes]
     state["active_setups"] = active
     state["last_run_date"] = today
     state["last_regime"] = reg             # structured verdict for the /tw page

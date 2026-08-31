@@ -177,14 +177,14 @@ body.has-sidebar { padding-left: var(--wsb-w); }
 .wsb-brand-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .wsb-brand-txt b { font-size: .8rem; font-weight: 800; letter-spacing: .04em; color: var(--wolf-text); }
 .wsb-brand-txt i {
-    font-style: normal; font-size: .52rem; font-weight: 700; letter-spacing: .16em;
+    font-style: normal; font-size: 0.68rem; font-weight: 700; letter-spacing: .16em;
     color: var(--wolf-muted); text-transform: uppercase;
 }
 
 /* items */
 .wsb-nav { flex: 1 1 auto; padding: 12px 10px 16px; display: flex; flex-direction: column; gap: 1px; }
 .wsb-group {
-    font-size: .53rem; font-weight: 800; letter-spacing: .2em; text-transform: uppercase;
+    font-size: 0.68rem; font-weight: 800; letter-spacing: .2em; text-transform: uppercase;
     color: rgba(147, 163, 184, .62); padding: 16px 10px 7px;
 }
 .wsb-group:first-child { padding-top: 4px; }
@@ -263,8 +263,10 @@ body.has-sidebar { padding-left: var(--wsb-w); }
 .wsb-act {
     flex: 1 1 0; text-align: center; text-decoration: none; cursor: pointer;
     appearance: none; -webkit-appearance: none; font-family: inherit;
-    font-size: .62rem; font-weight: 700; letter-spacing: .1em;
-    padding: 7px 8px; border-radius: 8px;
+    font-size: 0.68rem; font-weight: 700; letter-spacing: .1em;
+    /* 36px minimum: these sat at 30px, under every touch guideline. */
+    padding: 9px 8px; min-height: 36px; display: inline-flex;
+    align-items: center; justify-content: center; border-radius: 8px;
     border: 1px solid var(--wolf-border); background: rgba(255, 255, 255, .03);
     color: var(--wolf-muted); transition: color .16s, background .16s, border-color .16s;
 }
@@ -374,7 +376,7 @@ body.has-sidebar { padding-left: var(--wsb-w); }
    just another grey pill. Arrow (▲/▼/◆) carries the meaning too → colourblind-safe. */
 .nav-regime {
     margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
-    font-size: .6rem; font-weight: 700; letter-spacing: .1em;
+    font-size: 0.68rem; font-weight: 700; letter-spacing: .1em;
     padding: 5px 12px 5px 10px; border-radius: 999px; white-space: nowrap;
     border: 1px solid var(--wolf-border); color: var(--wolf-muted);
     background: rgba(255, 255, 255, 0.03);
@@ -439,7 +441,7 @@ body.has-sidebar { padding-left: var(--wsb-w); }
 @media (max-width: 720px) { .nav-regime { margin-left: 8px; } }
 
 /* ── Protection status badges (SL/TP) — used on Account + Dashboard ─────── */
-.prot-badge { display: inline-flex; align-items: center; gap: 4px; font-size: .6rem; font-weight: 800;
+.prot-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 0.68rem; font-weight: 800;
     letter-spacing: .03em; padding: 2px 8px; border-radius: 999px; border: 1px solid; white-space: nowrap; }
 .prot-yes { color: #34d399; background: rgba(16,185,129,0.14); border-color: rgba(16,185,129,0.45); }
 .prot-no  { color: #f87171; background: rgba(239,68,68,0.16); border-color: rgba(239,68,68,0.55); }
@@ -473,7 +475,7 @@ body.has-sidebar { padding-left: var(--wsb-w); }
 }
 .gauge-inner { position: relative; text-align: center; }
 .gauge-score { font-size: 2.1rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
-.gauge-cap { font-size: .56rem; font-weight: 700; letter-spacing: .12em; color: var(--wolf-muted); text-transform: uppercase; }
+.gauge-cap { font-size: 0.68rem; font-weight: 700; letter-spacing: .12em; color: var(--wolf-muted); text-transform: uppercase; }
 .scorecard-meta { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
 .bias-chip {
     display: inline-flex; align-items: center; gap: 6px; width: fit-content;
@@ -490,9 +492,9 @@ body.has-sidebar { padding-left: var(--wsb-w); }
     padding: 8px 11px; border-radius: 10px; background: rgba(255,255,255,.02);
 }
 .factor-row .fac-label { font-size: .78rem; color: var(--wolf-text); }
-.factor-row .fac-weight { font-size: .62rem; color: var(--wolf-muted); margin-left: 6px; }
+.factor-row .fac-weight { font-size: 0.68rem; color: var(--wolf-muted); margin-left: 6px; }
 .fac-state {
-    font-size: .64rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase;
+    font-size: 0.68rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase;
     padding: 3px 9px; border-radius: 999px; min-width: 56px; text-align: center;
 }
 .fac-state.bull    { color: var(--long);  background: var(--long-bg); }
@@ -519,6 +521,8 @@ body.has-sidebar { padding-left: var(--wsb-w); }
     box-shadow: 0 2px 10px rgba(0, 210, 255, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.35);
     transition: transform .15s, box-shadow .15s, filter .15s;
 }
+/* 32px touch floor for the shared primary button. */
+.btn-wolf { min-height: 32px; }
 .btn-wolf:hover { filter: brightness(1.06); color: #1a1405; transform: translateY(-1px); box-shadow: 0 5px 18px rgba(255,210,87,.32), inset 0 1px 0 rgba(255,255,255,.35); }
 .btn-wolf:active { transform: translateY(1px) scale(.99); }
 .btn-wolf:disabled { opacity: .65; transform: none; cursor: default; filter: none; }

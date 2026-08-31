@@ -63,7 +63,7 @@
                            color: var(--wolf-muted); margin-top: 4px; }
         .tl-reallist { margin-top: 9px; border-top: 1px solid var(--wolf-border);
                        padding-top: 7px; }
-        .tl-reallist > i { font-style: normal; display: block; font-size: .6rem;
+        .tl-reallist > i { font-style: normal; display: block; font-size: 0.68rem;
                            color: var(--wolf-muted); letter-spacing: .06em;
                            text-transform: uppercase; margin-bottom: 3px; }
         .tl-realrow { display: grid; grid-template-columns: 1fr auto auto;
@@ -71,7 +71,7 @@
                       padding: 2px 0; }
         .tl-realrow b { font-weight: 700; color: var(--wolf-text); }
         .tl-realrow i { font-style: normal; color: var(--wolf-muted);
-                        font-size: .64rem; }
+                        font-size: 0.68rem; }
         .tl-realrow u { text-decoration: none; font-weight: 700;
                         font-variant-numeric: tabular-nums; min-width: 58px;
                         text-align: right; }
@@ -100,15 +100,15 @@
                   grid-template-columns: repeat(auto-fit, minmax(78px, 1fr)); }
         .tl-btc-cell { background: rgba(255,255,255,.03); border-radius: 8px;
                        padding: 5px 7px; border: 1px solid var(--wolf-border); }
-        .tl-btc-cell i { display: block; font-style: normal; font-size: .58rem;
+        .tl-btc-cell i { display: block; font-style: normal; font-size: 0.68rem;
                          color: var(--wolf-muted); letter-spacing: .02em; }
         .tl-btc-cell b { font-size: .74rem; font-variant-numeric: tabular-nums; }
-        .tl-btc-wl { display: block; font-size: .58rem; font-weight: 600;
+        .tl-btc-wl { display: block; font-size: 0.68rem; font-weight: 600;
                      color: var(--wolf-muted); margin-top: 1px; }
         .tl-tie { color: #fcd34d !important;
                   background: rgba(251,191,36,.10) !important;
                   border-color: rgba(251,191,36,.30) !important; }
-        .tl-warn { font-size: .67rem; line-height: 1.6; margin-top: 6px;
+        .tl-warn { font-size: 0.68rem; line-height: 1.6; margin-top: 6px;
                    padding: 6px 9px; border-radius: 8px;
                    color: #fcd34d; background: rgba(251,191,36,.09);
                    border: 1px solid rgba(251,191,36,.22); }
@@ -116,9 +116,9 @@
         .tl-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px;
                    align-items: center; }
         .tl-tab-live { border-color: rgba(239,68,68,.45) !important; }
-        .tl-livedot { margin-left: 6px; font-size: .58rem; font-weight: 800;
+        .tl-livedot { margin-left: 6px; font-size: 0.68rem; font-weight: 800;
                       color: #fca5a5; letter-spacing: .04em; }
-        .tl-paperdot { margin-left: 6px; font-size: .58rem; font-weight: 700;
+        .tl-paperdot { margin-left: 6px; font-size: 0.68rem; font-weight: 700;
                        color: var(--wolf-muted); opacity: .55; }
         .tl-srcdesc-live { color: #fcd34d !important; }
         .tl-srcdesc { flex: 1 1 100%; font-size: .68rem; color: var(--wolf-muted);
@@ -135,7 +135,7 @@
                         border: 1px solid var(--wolf-border); border-radius: 14px; }
         table.tl { width: 100%; border-collapse: collapse; font-size: .72rem;
                    min-width: 900px; }
-        table.tl th { text-align: right; font-size: .62rem; font-weight: 800;
+        table.tl th { text-align: right; font-size: 0.68rem; font-weight: 800;
                       letter-spacing: .08em; text-transform: uppercase;
                       color: var(--wolf-champagne); opacity: .75;
                       padding: 10px 10px; white-space: nowrap;
@@ -147,9 +147,15 @@
         table.tl tr:last-child td { border-bottom: 0; }
         table.tl tr:hover td { background: rgba(255,255,255,.03); }
         .tl-sym { font-weight: 800; }
-        .tl-sym a { color: inherit; text-decoration: none; }
+        /* The link fills its cell. It used to be a bare inline <a>: a 14x32px
+           target inside a 34x195px cell, 353 of them on this page, all of them
+           below every touch-target minimum (Apple 44pt, Google 48dp). The cell
+           was always big enough — the anchor just was not claiming it. Negative
+           margins cancel the padding, so nothing moves visually. */
+        .tl-sym a { color: inherit; text-decoration: none;
+                    display: block; padding: 10px 4px; margin: -10px -4px; }
         .tl-sym a:hover { color: var(--wolf-gold); }
-        .tl-pill { display: inline-block; font-size: .6rem; font-weight: 800;
+        .tl-pill { display: inline-block; font-size: 0.68rem; font-weight: 800;
                    padding: 2px 7px; border-radius: 999px; margin-left: 6px; }
         .tl-blue { color: #86efac; background: rgba(74,222,128,.12); }
         .tl-ceil { color: #fbbf24; background: rgba(251,191,36,.12); }
@@ -174,10 +180,10 @@
             font-variant-numeric: tabular-nums; }
         .tl-fx .fx-e { text-align: right; font-variant-numeric: tabular-nums;
             font-weight: 700; }
-        .tl-fx .fx-hint { color: var(--wolf-muted); font-size: .62rem;
+        .tl-fx .fx-hint { color: var(--wolf-muted); font-size: 0.68rem;
             opacity: .75; }
         .tl-fx .fx-thin { opacity: .45; }
-        .tl-note { font-size: .66rem; color: var(--wolf-muted); opacity: .8;
+        .tl-note { font-size: 0.68rem; color: var(--wolf-muted); opacity: .8;
                    line-height: 1.7; margin-top: 10px; }
         @media (max-width: 767px) {
             .tl-wrap { padding: 0 10px 60px; }
@@ -754,7 +760,10 @@
     }
 
     function load(){
-        fetch('/api/trade_log?source='+encodeURIComponent(SOURCE))
+        // variant travels with the request: the server ships rows for this one
+        // and stats-only for the rest (see api_trade_log)
+        fetch('/api/trade_log?source='+encodeURIComponent(SOURCE)+
+              '&variant='+encodeURIComponent(VARIANT))
             .then(function(r){ if(!r.ok) return {http:r.status, error:'HTTP '+r.status};
                                return r.json(); })
             .then(function(d){ DATA=d; paint(); })
@@ -763,7 +772,13 @@
 
     document.addEventListener('click', function(ev){
         var card=ev.target.closest('.tl-card');
-        if(card){ VARIANT=card.getAttribute('data-v'); paint(); return; }
+        if(card){
+            VARIANT=card.getAttribute('data-v');
+            // repaint at once off the stats already held, then fetch the rows
+            // for the newly selected variant
+            paint();
+            load();
+            return; }
         var tab=ev.target.closest('.tl-tab');
         if (tab) PICKED = true;
         if(tab){ SOURCE=tab.getAttribute('data-src'); load(); }

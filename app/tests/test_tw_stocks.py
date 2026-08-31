@@ -825,3 +825,77 @@ def test_an_already_stamped_setup_is_not_re_settled():
 def test_a_junk_date_does_not_crash_the_scan():
     assert not tw_stocks.reconcile_setup(_rec(date="not-a-date"), []).get("hit")
     assert not tw_stocks.reconcile_setup({"code": "X"}, []).get("hit")
+
+
+# ---------------------------------------------------------------- dedup -----
+# A stock that is still in a valid pullback keeps re-triggering, and the scan
+# appended a row every time. 富邦金 and 永豐金 each ended up with THREE open
+# setups; 17 of 34 symbols were duplicated. That put the same stock in dad's
+# list several times over (台泥 took two of five 立即可進場 slots), multiplied
+# the real position size in one name, and fed the outcome ledger overlapping
+# trades as if they were independent samples.
+
+def _mk_active(rows):
+    """rows: (code, date, resolved) -> the shape stored in active_setups."""
+    out = []
+    for code, date, resolved in rows:
+        r = {"code": code, "name": code, "date": date, "ref": 10.0,
+             "sl": 9.0, "tp": 12.0, "peak": 10.0, "trail": 9.5}
+        if resolved:
+            r["hit"] = {"kind": "tp", "date": date}
+        out.append(r)
+    return out
+
+
+def _readd(active, fresh_codes):
+    """The exact guard from tw_stocks.build/scan, isolated for the test."""
+    open_codes = {s["code"] for s in active
+                  if not (s.get("hit") or {}).get("kind")}
+    return active + [{"code": c, "date": "2026-08-31"}
+                     for c in fresh_codes if c not in open_codes]
+
+
+def test_a_symbol_already_open_does_not_get_a_second_setup():
+    active = _mk_active([("2881", "2026-07-13", False)])
+    out = _readd(active, ["2881"])
+    assert len(out) == 1, "富邦金 got a second concurrent setup"
+
+
+def test_three_triggers_in_one_name_still_leave_one_row():
+    active = _mk_active([("2890", "2026-07-15", False)])
+    for _ in range(2):
+        active = _readd(active, ["2890"])
+    assert [r["code"] for r in active] == ["2890"]
+
+
+def test_the_first_signal_is_the_one_kept():
+    """The broadcast signal wins; re-entering later at a worse price is not a
+    second opportunity."""
+    active = _mk_active([("1101", "2026-07-13", False)])
+    out = _readd(active, ["1101"])
+    assert out[0]["date"] == "2026-07-13"
+
+
+def test_a_resolved_setup_frees_the_symbol_again():
+    """Blocking forever would be the opposite bug — once the trade is over the
+    stock must be tradeable again."""
+    active = _mk_active([("2330", "2026-06-01", True)])
+    out = _readd(active, ["2330"])
+    assert len(out) == 2, "a settled setup must not block the next signal"
+
+
+def test_other_symbols_are_unaffected():
+    active = _mk_active([("2881", "2026-07-13", False)])
+    out = _readd(active, ["2881", "2330", "3231"])
+    assert sorted(r["code"] for r in out) == ["2330", "2881", "3231"]
+
+
+def test_the_shipped_scan_uses_this_guard():
+    """The helper above must not drift from the module it stands in for."""
+    import inspect
+
+    import tw_stocks
+    src = inspect.getsource(tw_stocks)
+    assert 'open_codes = {s["code"] for s in active' in src
+    assert "if code not in open_codes]" in src, \
+        "the fresh-setup append no longer filters against open_codes"
