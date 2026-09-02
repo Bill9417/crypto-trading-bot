@@ -567,7 +567,11 @@ def scan_once(client, recent: list, last_alert: dict, pending: list) -> list:
                 print(f"[zone] {sym} {_zs['side']} at {_zs['kind']} "
                       f"{_zs['zone_bottom']:.6g}-{_zs['zone_top']:.6g} "
                       f"x{_zs['touches']}"
-                      + (" · 順勢" if _zs['with_trend'] else " · 逆勢")
+                      # None = the slope could not be fitted. Saying 逆勢
+                      # there claims the setup fights a trend nobody measured,
+                      # so an unreadable trend says nothing at all.
+                      + ("" if _zs['with_trend'] is None
+                         else (" · 順勢" if _zs['with_trend'] else " · 逆勢"))
                       + f" · 5m {_zs.get('tf5', 'unknown')}")
         except Exception as exc:  # noqa: BLE001 — detection never kills the sweep
             print(f"[zone] {sym} error: {exc}")

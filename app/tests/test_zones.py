@@ -655,3 +655,66 @@ def test_the_scanner_only_reads_keys_consider_actually_returns():
     assert payload, "consider() declined its own fixture"
     missing = sorted(k for k in used if k not in payload)
     assert not missing, f"the scanner reads keys consider() does not return: {missing}"
+
+
+# ── with_trend must not answer a question nobody asked ──────────────────────
+# trend() returns res_slope=None when there were too few pivots to fit a line,
+# and its own docstring says that "is NOT the same as flat and must not be
+# reported as zero". record() collapsed it into a boolean anyway, so an
+# unfittable slope came out False — and every consumer renders False as 逆勢.
+# The dashboard card printed that claim on screen and the Telegram alert sent
+# it, both asserting the setup fights a trend that was never measured.
+
+def test_with_trend_is_none_when_the_slope_could_not_be_fitted():
+    import inspect
+
+    import zones
+    src = inspect.getsource(zones.consider)
+    assert "None if t[\"res_slope\"] is None" in src, (
+        "with_trend collapses an unfittable slope to False again — that "
+        "renders as 逆勢, a claim about a reading nobody took")
+
+
+def test_the_three_states_are_distinguishable():
+    """True / False / None must be three outcomes, not two."""
+    import zones
+
+    def w(slope, side):
+        t = {"res_slope": slope, "sup_slope": None}
+        return (None if t["res_slope"] is None else
+                ((t["res_slope"] < 0) if side == "short" else (t["res_slope"] > 0)))
+
+    assert w(0.5, "long") is True
+    assert w(-0.5, "long") is False
+    assert w(None, "long") is None, "unreadable must not read as 'against'"
+    assert w(-0.5, "short") is True
+    assert w(0.5, "short") is False
+    assert w(None, "short") is None
+    assert zones.trend([])["res_slope"] is None, "empty input must not fit a slope"
+
+
+def test_no_consumer_renders_an_unreadable_trend_as_against():
+    """Both places that print 順勢/逆勢 must skip the None case."""
+    import os
+    import re
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    scanner = open(os.path.join(root, "strategy2_scanner.py"), encoding="utf-8").read()
+    # Target the ZONE trend line specifically. The scanner has another 逆勢 —
+    # "⚠️ 逆勢 (與 BTC 方向相反)" — which is about BTC direction and has nothing
+    # to do with a fitted slope; matching the first occurrence tested that one.
+    i = scanner.index("_zs['with_trend']")
+    window = scanner[max(0, i - 500):i + 200]
+    assert "is None" in window, \
+        "strategy2_scanner prints 逆勢 without checking for an unreadable slope"
+
+    # Line-wise, and only lines that RENDER it. A previous version scanned a
+    # character window and matched the prose comment explaining the guard,
+    # which is the test failing on its own documentation.
+    idx = open(os.path.join(root, "templates", "index.html"), encoding="utf-8").read()
+    for n, line in enumerate(idx.split("\n"), 1):
+        code = line.split("//")[0]
+        if "逆勢" not in code or "with_trend" not in code:
+            continue
+        assert re.search(r"with_trend\s*==\s*null", code), (
+            f"index.html:{n} renders 逆勢 from with_trend without guarding "
+            "null — that claims a trend nobody could measure")

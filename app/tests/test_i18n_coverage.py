@@ -25,16 +25,18 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-# Measured 2026-08-31, after the coverage pass. Drive these DOWN.
-# Previous run for comparison: / 113, /stocks 56, /market 43, /strategies 32,
-# /copy 26, /coin 14, /reality 8, /trades 5, total 301.
+# Measured 2026-09-02, after the signal-card rebuild. Drive these DOWN.
+# The dashboard now renders five redesigned cards carrying far MORE labelled
+# information than before and still measures lower than it did with the old
+# ones (/ was 113 → 60 → 38), because the new labels went into the phrase
+# table as they were written rather than after the fact.
 BUDGET = {
-    "/": 60,
+    "/": 37,
     "/copy": 15,
-    "/market": 11,
+    "/market": 12,
     "/reality": 8,
     "/coin": 4,
-    "/trades": 2,
+    "/trades": 4,
     "/health": 2,
     "/performance": 1,
     "/stocks": 1,

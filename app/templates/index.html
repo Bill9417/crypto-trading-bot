@@ -342,90 +342,128 @@
            :empty, which whitespace and a comment node defeat, or on [hidden],
            which an inline display:none never sets. */
         .status-row:not(:has(> .prot-banner.ok, > .prot-banner.warn)) { display: none; }
-        /* ── 🐋 OI 異常 signal cards ─────────────────────────────────────
+        /* ── Signal cards — ONE component for five boards ────────────────
+           📦 供需區 · 🚀 壓力翻支撐 · ⚡ 隧道上方爆量 · 🌊 隧道翻多 · 🐋 OI 異常
+           all answer the same question in the same shape, and this repo
+           has already paid twice for per-board copies of one idea drifting
+           apart. The SHELL is shared; each board supplies its own body
+           rows, because a trade idea with a stop and an observe-only shape
+           that measured negative must not be drawn as if they were alike.
            The card answers one question — am I early, or has this already
            gone — so the layout is built around that answer: the two prices
            sit on one baseline, and the bar underneath shows how far price has
            travelled since the alert AGAINST the move that raised it. A number
            you have to compare to another number is slower than a bar. */
-        .oi-card {
-            flex: 0 0 auto; width: 252px; display: block; position: relative;
+        .sig-card {
+            flex: 0 0 auto; width: 318px; display: block; position: relative;
             text-decoration: none; color: inherit; overflow: hidden;
             padding: 12px 13px 11px; border-radius: 16px;
             border: 1px solid rgba(255,255,255,.10);
             background:
-                radial-gradient(120% 90% at 0% 0%, var(--oi-glow, transparent) 0%, transparent 58%),
+                radial-gradient(120% 90% at 0% 0%, var(--sig-glow, transparent) 0%, transparent 58%),
                 linear-gradient(158deg, rgba(255,255,255,.055), rgba(255,255,255,.012));
             box-shadow: 0 3px 18px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.06);
             transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
         }
-        .oi-card::before {
+        .sig-card::before {
             content: ""; position: absolute; inset: 0 auto 0 0; width: 3px;
-            background: var(--oi-c, #4ade80); opacity: .9;
+            background: var(--sig-c, #4ade80); opacity: .9;
         }
-        .oi-card:hover {
-            transform: translateY(-2px); border-color: var(--oi-c, #4ade80);
-            box-shadow: 0 8px 26px rgba(0,0,0,.5), 0 0 0 1px var(--oi-c, #4ade80) inset;
+        .sig-card:hover {
+            transform: translateY(-2px); border-color: var(--sig-c, #4ade80);
+            box-shadow: 0 8px 26px rgba(0,0,0,.5), 0 0 0 1px var(--sig-c, #4ade80) inset;
         }
-        .oi-top { display: flex; align-items: center; gap: 7px; }
-        .oi-sym { font-weight: 900; font-size: 1rem; letter-spacing: -.01em; }
-        .oi-read {
-            font-size: .68rem; font-weight: 800; color: var(--oi-c, #4ade80);
-            background: color-mix(in srgb, var(--oi-c, #4ade80) 14%, transparent);
-            border: 1px solid color-mix(in srgb, var(--oi-c, #4ade80) 34%, transparent);
+        .sig-top { display: flex; align-items: center; gap: 7px; }
+        .sig-sym { font-weight: 900; font-size: 1rem; letter-spacing: -.01em; }
+        .sig-read {
+            font-size: .68rem; font-weight: 800; color: var(--sig-c, #4ade80);
+            background: color-mix(in srgb, var(--sig-c, #4ade80) 14%, transparent);
+            border: 1px solid color-mix(in srgb, var(--sig-c, #4ade80) 34%, transparent);
             border-radius: 7px; padding: 2px 7px; white-space: nowrap;
         }
-        .oi-age { margin-left: auto; font-size: .68rem; color: var(--wolf-muted, #8a99ad); white-space: nowrap; }
-        .oi-meta { display: flex; align-items: center; gap: 6px; margin-top: 7px; flex-wrap: wrap; }
-        .oi-hits {
+        .sig-age { margin-left: auto; font-size: .68rem; color: var(--wolf-muted, #8a99ad); white-space: nowrap; }
+        .sig-meta { display: flex; align-items: center; gap: 6px; margin-top: 7px; flex-wrap: wrap; }
+        .sig-hits {
             font-size: .68rem; font-weight: 800; color: var(--wolf-text, #f3f5f8);
             background: rgba(255,255,255,.07); border-radius: 6px; padding: 2px 7px;
         }
-        .oi-dim { font-size: .68rem; color: var(--wolf-muted, #8a99ad); }
-        .oi-px { display: flex; align-items: flex-end; gap: 10px; margin-top: 10px; }
-        .oi-px > div { flex: 1 1 0; min-width: 0; }
-        .oi-k { font-size: .68rem; color: var(--wolf-muted, #8a99ad); margin-bottom: 1px; }
-        .oi-v { font-weight: 800; font-size: .9rem; font-variant-numeric: tabular-nums; }
-        .oi-v.none { font-weight: 600; font-size: .72rem; opacity: .5; }
-        .oi-live-wrap { text-align: right; }
+        .sig-dim { font-size: .68rem; color: var(--wolf-muted, #8a99ad); }
+        .sig-px { display: flex; align-items: flex-end; gap: 10px; margin-top: 10px; }
+        .sig-px > div { flex: 1 1 0; min-width: 0; }
+        .sig-k { font-size: .68rem; color: var(--wolf-muted, #8a99ad); margin-bottom: 1px; }
+        .sig-v { font-weight: 800; font-size: .9rem; font-variant-numeric: tabular-nums; }
+        .sig-v.none { font-weight: 600; font-size: .72rem; opacity: .5; }
+        .sig-live-wrap { text-align: right; }
         /* the live dot is the only thing on the card that says "this number is
            still moving" — a static price and a live one look identical */
-        .oi-dot {
+        .sig-dot {
             display: inline-block; width: 6px; height: 6px; border-radius: 50%;
             background: #4ade80; margin-right: 5px; vertical-align: middle;
-            animation: oi-pulse 2.4s ease-in-out infinite;
+            animation: sig-pulse 2.4s ease-in-out infinite;
         }
-        @keyframes oi-pulse { 0%,100% { opacity: .35; } 50% { opacity: 1; } }
-        .oi-v.flash { animation: oi-flash .9s ease-out; }
-        @keyframes oi-flash {
-            0% { color: var(--oi-c, #4ade80); text-shadow: 0 0 12px var(--oi-c, #4ade80); }
+        @keyframes sig-pulse { 0%,100% { opacity: .35; } 50% { opacity: 1; } }
+        .sig-v.flash { animation: sig-flash .9s ease-out; }
+        @keyframes sig-flash {
+            0% { color: var(--sig-c, #4ade80); text-shadow: 0 0 12px var(--sig-c, #4ade80); }
             100% { color: inherit; text-shadow: none; }
         }
-        .oi-since {
+        .sig-since {
             display: flex; align-items: center; gap: 7px; margin-top: 10px;
             border-top: 1px solid rgba(255,255,255,.08); padding-top: 9px;
         }
-        .oi-mv { font-weight: 900; font-size: 1rem; font-variant-numeric: tabular-nums; }
-        .oi-ch {
+        .sig-mv { font-weight: 900; font-size: 1rem; font-variant-numeric: tabular-nums; }
+        .sig-ch {
             margin-left: auto; font-size: .68rem; font-weight: 800;
             border-radius: 7px; padding: 2px 8px; white-space: nowrap;
         }
         /* Travelled-vs-trigger. Full bar = price has already moved as far
            since the alert as the move that raised the alert. */
-        .oi-bar {
+        .sig-bar {
             position: relative; height: 4px; border-radius: 3px; margin-top: 8px;
             background: rgba(255,255,255,.07); overflow: hidden;
         }
-        .oi-bar > i {
+        .sig-bar > i {
             position: absolute; inset: 0 auto 0 0; border-radius: 3px;
             background: linear-gradient(90deg, #4ade80, #ffb300 68%, #fb923c);
             transition: width .5s cubic-bezier(.22,.61,.36,1);
         }
         @media (prefers-reduced-motion: reduce) {
-            .oi-dot { animation: none; opacity: .8; }
-            .oi-v.flash { animation: none; }
-            .oi-bar > i { transition: none; }
+            .sig-dot { animation: none; opacity: .8; }
+            .sig-v.flash { animation: none; }
+            .sig-bar > i { transition: none; }
         }
+        /* Body rows: each board fills these with its own facts. Two columns
+           of label→value, because a bigger card is only useful if the extra
+           room goes to aligned facts rather than more prose. */
+        .sig-rows { margin-top: 9px; border-top: 1px solid rgba(255,255,255,.08); padding-top: 8px;
+                    display: grid; grid-template-columns: 1fr 1fr; gap: 7px 12px; }
+        /* STACKED, not label-left/value-right. Side by side, a value like
+           "$0.0014448 (−5.01%)" is wider than half a 318px card, and
+           margin-left:auto pushed it straight over the neighbouring column —
+           the stop price printed on top of the word 目標. Stacking gives the
+           number the full column width and lines the four values up on two
+           baselines, which is easier to scan than four ragged rows anyway. */
+        .sig-r { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+        .sig-r > span { font-size: .68rem; color: var(--wolf-muted, #8a99ad);
+                        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .sig-r > b { font-weight: 800; font-size: .78rem; font-variant-numeric: tabular-nums;
+                     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .sig-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+        .sig-tag { font-size: .68rem; font-weight: 700; border-radius: 6px; padding: 2px 7px;
+                   background: rgba(255,255,255,.06); color: var(--wolf-muted, #8a99ad); }
+        .sig-tag.on { color: var(--wolf-text, #f3f5f8); background: rgba(255,255,255,.11); }
+        /* An observe-only board must never look like a trade idea. */
+        .sig-warn { margin-top: 8px; font-size: .68rem; font-weight: 700; line-height: 1.5;
+                    color: #fca5a5; background: rgba(239,68,68,.10);
+                    border: 1px solid rgba(239,68,68,.28); border-radius: 8px; padding: 5px 8px; }
+        /* Target progress: how much of the way to TP price has come. */
+        .sig-prog { position: relative; height: 4px; border-radius: 3px; margin-top: 7px;
+                    background: rgba(255,255,255,.07); overflow: hidden; }
+        .sig-prog > i { position: absolute; inset: 0 auto 0 0; border-radius: 3px;
+                        background: linear-gradient(90deg, #29ddff, #4ade80);
+                        transition: width .5s cubic-bezier(.22,.61,.36,1); }
+        .sig-prog > u { position: absolute; top: -2px; bottom: -2px; width: 1px;
+                        background: rgba(255,255,255,.45); }
         .prot-banner { display:flex; align-items:center; gap:10px; text-decoration:none; border-radius:12px;
             padding:8px 14px; font-size:.78rem; border:1px solid; }
         .prot-banner .pb-go { margin-left:auto; font-weight:800; opacity:.85; font-size:.72rem; }
@@ -2096,6 +2134,101 @@
     // stamp ("更新 2026-08-31 20:28:31") while cards printed the browser's
     // locale default ("updated 8:30:42 PM"): two lines a few hundred pixels
     // apart, both labelled "updated", disagreeing in value AND in format.
+    // ── ONE signal card for five boards ─────────────────────────────────
+    // 供需區 / 壓力翻支撐 / 隧道上方爆量 / 隧道翻多 / OI 異常 all answer the
+    // same question — what fired, when, at what price, and where is price now
+    // — so the SHELL is written once. Each board maps its own payload into
+    // this shape and supplies its own body rows: a trade idea that ships a
+    // stop and an observe-only shape that measured negative must not be drawn
+    // as though they were the same kind of thing.
+    window.wolfPx = function (v) {
+        v = Number(v);
+        if (!isFinite(v) || v === 0) return '—';
+        var d = v >= 1000 ? 1 : v >= 1 ? 3 : v >= 0.01 ? 5 : 7;
+        return '$' + v.toFixed(d);
+    };
+    window.wolfAgo = function (ts) {
+        if (!ts) return '';
+        var s = Math.max(0, Date.now() / 1000 - ts);
+        if (s < 90) return Math.round(s) + '秒前';
+        if (s < 5400) return Math.round(s / 60) + '分前';
+        if (s < 172800) return Math.round(s / 3600) + '小時前';
+        return Math.round(s / 86400) + '天前';
+    };
+    window.wolfUsd = function (v) {
+        v = Number(v) || 0;
+        if (v >= 1e9) return '$' + (v / 1e9).toFixed(1) + 'B';
+        if (v >= 1e6) return '$' + (v / 1e6).toFixed(1) + 'M';
+        if (v >= 1e3) return '$' + (v / 1e3).toFixed(0) + 'K';
+        return '$' + v.toFixed(0);
+    };
+    // A card that renders 14 of 28 rows and says nothing reads as "these are
+    // all of them". Both zone and flip strips cap their list, and the dropped
+    // rows are the OLDEST — which is usually right and must still be visible.
+    window.wolfMoreTile = function (n, href) {
+        if (!n || n < 1) return '';
+        return '<a href="' + (href || '#') + '" class="sig-card" style="' +
+            'width:118px; display:flex; flex-direction:column; align-items:center;' +
+            'justify-content:center; --sig-c:rgba(255,255,255,.18);">' +
+            '<div style="font-size:1.35rem; font-weight:900;">+' + n + '</div>' +
+            // One phrase, not "還有 " + n + " 檔未顯示": the leading fragment
+            // sits inside 順勢那半邊還有 elsewhere on this page and the
+            // substring translator would have corrupted it.
+            '<div class="sig-dim" style="text-align:center;">+' + n + '<br>' +
+            (window.wolfLang && window.wolfLang() === 'zh' ? '未顯示' : 'not shown') +
+            '</div></a>';
+    };
+    window.wolfSigCard = function (c) {
+        function esc(t) {
+            return String(t == null ? '' : t).replace(/[&<>"]/g, function (x) {
+                return ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[x]); });
+        }
+        var mCol = c.since == null ? 'var(--wolf-muted,#8a99ad)'
+                 : c.since >= 0 ? '#4ade80' : '#f87171';
+        var rows = (c.rows || []).map(function (r) {
+            return '<div class="sig-r"><span>' + esc(r[0]) + '</span><b' +
+                (r[2] ? ' style="color:' + r[2] + '"' : '') + '>' + esc(r[1]) + '</b></div>';
+        }).join('');
+        var tags = (c.tags || []).map(function (t) {
+            return '<span class="sig-tag' + (t[1] ? ' on' : '') + '">' + esc(t[0]) + '</span>';
+        }).join('');
+        return '<a href="' + esc(c.href) + '" class="sig-card" data-sym="' +
+            encodeURIComponent(c.id || c.base || '') + '"' +
+            ' style="--sig-c:' + c.colour + '; --sig-glow:' + (c.glow || 'transparent') + ';">' +
+            '<div class="sig-top">' +
+              '<span class="sig-sym">' + esc(c.base) + '</span>' +
+              '<span class="sig-read">' + esc(c.read) + '</span>' +
+              '<span class="sig-age">' + esc(c.age) + '</span>' +
+            '</div>' +
+            (c.meta ? '<div class="sig-meta">' + c.meta + '</div>' : '') +
+            '<div class="sig-px">' +
+              '<div><div class="sig-k">' + esc(c.anchorLabel || '警報價') + '</div>' +
+                '<div class="sig-first sig-v' + (c.anchorPx ? '' : ' none') + '">' +
+                  (c.anchorPx ? window.wolfPx(c.anchorPx) : esc(c.anchorNone || '尚未記錄')) +
+                '</div></div>' +
+              '<div class="sig-live-wrap"><div class="sig-k">即時價格</div>' +
+                '<div class="sig-v"><span class="sig-dot"></span>' +
+                  '<span class="sig-live">' + window.wolfPx(c.livePx) + '</span></div></div>' +
+            '</div>' +
+            '<div class="sig-since">' +
+              '<span class="sig-k" style="margin:0;">警報後</span>' +
+              '<span class="sig-mv" style="color:' + mCol + ';">' +
+                (c.since == null ? '—' : (c.since >= 0 ? '▲ +' : '▼ ') + c.since.toFixed(2) + '%') +
+              '</span>' +
+              (c.verdict ? '<span class="sig-ch" style="color:' + c.verdict.col +
+                '; background:color-mix(in srgb, ' + c.verdict.col + ' 15%, transparent);">' +
+                (c.verdict.warn ? '⚠ ' : '') + esc(c.verdict.txt) + '</span>' : '') +
+            '</div>' +
+            (c.travel == null ? '' : '<div class="sig-bar"><i style="width:' +
+              Math.min(100, c.travel * 100).toFixed(0) + '%"></i></div>') +
+            (c.progress == null ? '' : '<div class="sig-prog"><i style="width:' +
+              Math.max(0, Math.min(100, c.progress * 100)).toFixed(0) + '%"></i></div>') +
+            (rows ? '<div class="sig-rows">' + rows + '</div>' : '') +
+            (tags ? '<div class="sig-tags">' + tags + '</div>' : '') +
+            (c.warn ? '<div class="sig-warn">' + esc(c.warn) + '</div>' : '') +
+            (c.foot ? '<div class="sig-dim" style="margin-top:7px;">' + c.foot + '</div>' : '') +
+            '</a>';
+    };
     window.wolfClock = function (d) {
         d = d || new Date();
         var p = function (n) { return (n < 10 ? '0' : '') + n; };
@@ -2915,24 +3048,32 @@
 
             function tile(r){
                 var loud=!!r.loud;
-                var col=loud?'var(--wolf-gold,#e5b567)':'var(--long,#4ade80)';
+                var col=loud?'#e5b567':'#4ade80';
                 // null = no baseline to compare against. "0.0x" would assert
                 // the hour was quiet, which is the opposite of what fired it.
                 var vm=num(r.vol_mult,1), bs=num(r.buy_share!=null?r.buy_share*100:null,0);
-                return '<a href="/coin/'+encodeURIComponent(r.base||'')+'"'+
-                  ' style="flex:0 0 auto;min-width:150px;text-decoration:none;color:inherit;'+
-                  'background:rgba(255,255,255,.03);border:1px solid '+col+';border-radius:12px;'+
-                  'padding:8px 11px;display:block;">'+
-                  '<div style="font-weight:800;font-size:.82rem;">'+esc(r.base||'')+(loud?' 🔥':' ⚡')+
-                    (r.tracked?' <span title="紀錄有跟這筆">🔖</span>':'')+'</div>'+
-                  '<div style="font-size:.7rem;color:'+col+';font-weight:700;">'+
-                    (vm===null?'量能不明':('這小時 '+vm+'x'))+'</div>'+
-                  '<div style="font-size:0.68rem;color:var(--wolf-muted,#8a99ad);margin-top:2px;">'+
-                    (bs===null?'':('買方 '+bs+'%'))+
-                    (r.above_pct!=null?(' · 隧道上方 '+num(r.above_pct,1)+'%'):'')+'</div>'+
-                  '<div style="font-size:0.68rem;color:var(--wolf-muted,#8a99ad);">'+
-                    ago(r.fired_ts)+
-                    (r.age_s!=null?(' · 延遲 '+r.age_s+'s'):'')+'</div></a>';
+                // Observe-only, same as 隧道翻多: measured negative BOTH ways,
+                // so no stop, no target, no "still has room" verdict. `age_s`
+                // is the honest one to surface here — this board's whole claim
+                // is that the alert is not late, so the lateness is on the card.
+                return wolfSigCard({
+                    id: r.symbol || r.base, base: esc(r.base||''),
+                    href: '/coin/'+encodeURIComponent(r.base||''),
+                    colour: col, glow: loud?'rgba(229,181,103,.12)':'rgba(74,222,128,.11)',
+                    read: (loud?'🔥 爆量':'⚡ 隧道上方') + (r.tracked?' 🔖':''),
+                    age: ago(r.fired_ts),
+                    meta: '<span class="sig-dim">15m 位置 · 5m 確認' +
+                          (r.age_s!=null?(' · 延遲 '+r.age_s+'s'):'') + '</span>',
+                    anchorLabel: '確認價', anchorPx: r.price, livePx: r.live_px,
+                    since: r.since_pct == null ? null : r.since_pct,
+                    rows: [
+                        ['這小時量', vm===null?'不明':(vm+'x'), vm===null?null:col],
+                        ['買方佔比', bs===null?'—':(bs+'%')],
+                        ['隧道上方', r.above_pct!=null?(num(r.above_pct,1)+'%'):'—'],
+                        ['ATR (15m)', (num(r.atr_pct,2)||'—')+'%']
+                    ],
+                    warn: '只做觀察 —— 這個型態兩種算法都是負的，不給進場價、停損或目標。'
+                });
             }
 
             function verdict(d){
@@ -3097,23 +3238,33 @@
 
             function tile(r){
                 var loud = !!r.loud;
-                var col = loud ? 'var(--wolf-gold,#e5b567)' : 'var(--long,#4ade80)';
+                var col = loud ? '#e5b567' : '#4ade80';
                 // vol_mult is null when there was no volume history to compare
                 // against. Printing "0.0x" for a reading nobody could take
-                // would assert the bar was quiet — which is the opposite of
-                // what fired it.
+                // would assert the bar was quiet — the opposite of what fired it.
                 var vm = num(r.vol_mult,1);
-                return '<a href="/coin/'+encodeURIComponent(r.base||'')+'"'+
-                  ' style="flex:0 0 auto;min-width:142px;text-decoration:none;color:inherit;'+
-                  'background:rgba(255,255,255,.03);border:1px solid '+col+';border-radius:12px;'+
-                  'padding:8px 11px;display:block;">'+
-                  '<div style="font-weight:800;font-size:.82rem;">'+esc(r.base||'')+(loud?' 🔥':' 🌊')+'</div>'+
-                  '<div style="font-size:.7rem;color:'+col+';font-weight:700;">'+
-                    (vm===null?'量能不明':('量 '+vm+'x'))+'</div>'+
-                  '<div style="font-size:0.68rem;color:var(--wolf-muted,#8a99ad);margin-top:2px;">'+
-                    'ATR '+(num(r.atr_pct,2)||'—')+'% · 1h</div>'+
-                  '<div style="font-size:0.68rem;color:var(--wolf-muted,#8a99ad);">'+
-                    ago(r.fired_ts)+'</div></a>';
+                // NO stop, NO target, NO travel verdict on this board. The shape
+                // measured NEGATIVE (see verdict() below), so the card carries
+                // the same fields a trade idea would and deliberately withholds
+                // the ones that would make it look like one. The live price is
+                // here to show DECAY — how stale the read is — not opportunity.
+                return wolfSigCard({
+                    id: r.symbol || r.base, base: esc(r.base||''),
+                    href: '/coin/'+encodeURIComponent(r.base||''),
+                    colour: col, glow: loud ? 'rgba(229,181,103,.12)' : 'rgba(74,222,128,.11)',
+                    read: (loud?'🔥 爆量':'🌊 隧道翻多'),
+                    age: ago(r.fired_ts),
+                    meta: '<span class="sig-dim">1 小時線 · EMA200 翻正</span>',
+                    anchorLabel: '訊號收盤', anchorPx: r.close, livePx: r.live_px,
+                    since: r.since_pct == null ? null : r.since_pct,
+                    rows: [
+                        ['量能', vm===null?'不明':(vm+'x'), vm===null?null:col],
+                        ['ATR (1h)', (num(r.atr_pct,2)||'—')+'%'],
+                        ['隧道上緣', wolfPx(r.tunnel_top)],
+                        ['EMA200', wolfPx(r.ema200)]
+                    ],
+                    warn: '只做觀察 —— 這個形態實測為負，所以不給進場價、停損或目標。'
+                });
             }
 
             function verdict(d){
@@ -3299,30 +3450,61 @@
                 });
                 row.innerHTML = live.length ? live.slice(0,14).map(function(z){
                     var sell = z.side==='short';
-                    var col = sell ? 'var(--short)' : 'var(--long)';
-                    return '<a href="/coin/'+encodeURIComponent(z.base||'')+'" class="coin-tile" '+
-                      'style="min-width:150px;border-color:'+col+'55;text-decoration:none">'+
-                      '<div style="display:flex;align-items:center;gap:6px">'+
-                        '<b>'+esc(z.base||'')+'</b>'+
-                        '<span style="font-size:0.68rem;font-weight:800;letter-spacing:.06em;color:'+col+'">'+
-                          (sell?'SELL':'LONG')+'</span></div>'+
-                      '<div class="analytics-subtitle" style="margin-top:3px">'+
-                        (z.touches?((window.wolfLang&&window.wolfLang()==='zh'
-                                      ?'測試 ':'tested ')+z.touches
-                                     +(window.wolfLang&&window.wolfLang()==='zh'?' 次':'x')):'') +
-                        (z.with_trend==null?'':(z.with_trend?' · 順勢':' · 逆勢'))+
-                        // null = never asked. Printing "5m✗" for a reading
-                        // nobody took would assert the timeframes disagreed.
-                        (z.tf5==null?'':(z.tf5==='agree'
-                            ? ' · <b style="color:var(--wolf-gold)">5m✓</b>'
-                            : ' · <span style="opacity:.6">5m✗</span>'))+'</div>'+
-                      '<div class="analytics-subtitle">'+
-                        (window.wolfLang&&window.wolfLang()==='zh'?'進 ':'entry ')+
-                        px(z.entry)+' · '+
-                        (window.wolfLang&&window.wolfLang()==='zh'?'損 ':'stop ')+
-                        px(z.sl)+'</div>'+
-                      '</a>';
-                }).join('') : '<div class="analytics-subtitle">目前沒有價格回到區間'
+                    var col = sell ? '#f87171' : '#4ade80';
+                    var stop = Number(z.stop_pct)||0;
+                    var live = Number(z.live_px), tp = Number(z.tp), e = Number(z.entry);
+                    var toTp = (isFinite(live)&&isFinite(tp)&&live)
+                        ? Math.abs(tp-live)/live*100 : null;
+                    // R already earned, in this card's own risk units. "+2%"
+                    // means nothing until you know the stop was 0.7% or 3% away
+                    // — and on this board it ranges across both.
+                    var rr = (z.since_pct!=null && stop) ? z.since_pct/stop : null;
+                    var prog = (isFinite(e)&&isFinite(tp)&&isFinite(live)&&tp!==e)
+                        ? (live-e)/(tp-e) : null;
+                    var vd = prog==null ? null
+                        : prog>=1   ? {txt:'已到目標', col:'#4ade80', warn:false}
+                        : prog>=0.6 ? {txt:'走一半',   col:'#ffb300', warn:true}
+                        : prog<=-1  ? {txt:'已破停損', col:'#f87171', warn:true}
+                        : prog<0    ? {txt:'逆行中',   col:'#f87171', warn:false}
+                        :             {txt:'仍有空間', col:'#4ade80', warn:false};
+                    return wolfSigCard({
+                        id: z.symbol || z.base, base: esc(z.base||''),
+                        href: '/coin/'+encodeURIComponent(z.base||''),
+                        colour: col, glow: sell?'rgba(248,113,113,.12)':'rgba(74,222,128,.12)',
+                        read: (sell?'📉 SELL':'📈 LONG'),
+                        age: wolfAgo(z.fired_ts),   // this IIFE has no local ago()
+                        meta: '<span class="sig-dim">' +
+                          (z.touches?((window.wolfLang && window.wolfLang() === 'zh'
+                                        ? '測試 '+z.touches+' 次'
+                                        : 'tested '+z.touches+'x')):'') +
+                          // null = never asked. Printing "5m✗" for a reading
+                          // nobody took would assert the timeframes disagreed.
+                          (z.tf5==null?'':(z.tf5==='agree'?' · 5m 同區':' · 5m 不同')) +
+                          // null = the resistance slope could not be fitted.
+                          // Printing 逆勢 for that asserts the setup fights a
+                          // trend nobody measured (zones.trend(): None "is NOT
+                          // the same as flat"). Unreadable says nothing.
+                          (z.with_trend==null?'':(z.with_trend?' · 順勢':' · 逆勢')) + '</span>',
+                        anchorLabel: '進場價', anchorPx: z.entry, livePx: z.live_px,
+                        since: z.since_pct==null?null:z.since_pct,
+                        verdict: vd, progress: prog,
+                        rows: [
+                            // wolfPx, not this IIFE's local px(): the shared one
+                            // prefixes $ and the anchor row above already does,
+                            // so mixing them printed "$0.19370" beside "0.19245".
+                            ['停損', wolfPx(z.sl)+' (−'+stop.toFixed(2)+'%)', '#f87171'],
+                            ['目標', wolfPx(z.tp), '#4ade80'],
+                            ['距目標', toTp==null?'—':toTp.toFixed(2)+'%'],
+                            ['已賺', rr==null?'—':((rr>=0?'+':'')+rr.toFixed(2)+'R'),
+                                rr==null?null:rr>=0?'#4ade80':'#f87171']
+                        ],
+                        tags: [
+                            ['區間 '+wolfPx(z.zone_bottom)+'–'+wolfPx(z.zone_top), false],
+                            [z.blue_sky?'上方無壓':'', !!z.blue_sky]
+                        ].filter(function(t){return t[0];})
+                    });
+                }).join('') + wolfMoreTile(live.length - 14)
+                    : '<div class="analytics-subtitle">目前沒有價格回到區間'
                        + (d && d.lifetime_n===0 ? '（掃描器剛重啟，等下一輪）' : '') + '</div>';
 
                 if(!rec) return;
@@ -3358,7 +3540,12 @@
             }
             function load(){ if(document.hidden) return;
                 fetch('/api/zones').then(function(r){return r.ok?r.json():null;})
-                    .then(paint).catch(function(){}); }
+                    .then(paint)
+                    // An empty catch made a ReferenceError inside paint() look
+                    // exactly like "the scanner has not run yet": the card sat
+                    // on its 等待掃描… placeholder with 28 rows in the payload
+                    // and nothing in the console. Failures are reported now.
+                    .catch(function(e){ console.error('[zones] paint failed', e); }); }
             load();
             if (window.wolfPoll) wolfLive('zones', load, 180000); else setInterval(load, 120000);
         })();
@@ -3390,27 +3577,77 @@
             function ago(ts){if(!ts)return'';var s=Math.max(0,Date.now()/1000-ts);
                 if(s<90)return Math.round(s)+'秒前';if(s<5400)return Math.round(s/60)+'分前';
                 if(s<172800)return Math.round(s/3600)+'小時前';return Math.round(s/86400)+'天前';}
+            // Shared helpers so a trade-idea card reads the same on every
+            // board: how far to the stop, how far to the target, and how much
+            // of the way there price has already come.
+            function tradeRows(f) {
+                var e = Number(f.entry), sl = Number(f.sl), tp = Number(f.tp),
+                    live = Number(f.live_px), long = f.side !== 'short';
+                var toTp = (isFinite(live) && isFinite(tp) && live)
+                    ? Math.abs(tp - live) / live * 100 : null;
+                // R ALREADY EARNED, in the card's own risk units: the move so
+                // far divided by the stop distance. "+9%" means nothing until
+                // you know the stop was 2% away or 20% away.
+                var r = (f.since_pct != null && f.stop_pct)
+                    ? f.since_pct / f.stop_pct : null;
+                return [
+                    ['停損', wolfPx(sl) + ' (−' + (f.stop_pct || 0).toFixed(2) + '%)', '#f87171'],
+                    ['目標', wolfPx(tp), '#4ade80'],
+                    ['距目標', toTp == null ? '—' : toTp.toFixed(2) + '%'],
+                    ['已賺', r == null ? '—' : (r >= 0 ? '+' : '') + r.toFixed(2) + 'R',
+                        r == null ? null : r >= 0 ? '#4ade80' : '#f87171']
+                ];
+            }
+            // Fraction of the entry→target distance price has covered. Uses the
+            // ANCHOR, not the zone edge, so it means the same thing on both
+            // boards. null when either leg is missing — a 0 here would draw an
+            // empty bar reading "no progress" on a row that cannot know.
+            function tpProgress(f) {
+                var e = Number(f.entry), tp = Number(f.tp), live = Number(f.live_px);
+                if (!isFinite(e) || !isFinite(tp) || !isFinite(live) || tp === e) return null;
+                return (live - e) / (tp - e);
+            }
+            function since(f) { return f.since_pct == null ? null : f.since_pct; }
+            function verdictFor(f) {
+                var pr = tpProgress(f);
+                if (pr == null) return null;
+                if (pr >= 1) return {txt: '已到目標', col: '#4ade80', warn: false};
+                if (pr >= 0.6) return {txt: '走一半', col: '#ffb300', warn: true};
+                if (pr <= -1) return {txt: '已破停損', col: '#f87171', warn: true};
+                if (pr < 0) return {txt: '逆行中', col: '#f87171', warn: false};
+                return {txt: '仍有空間', col: '#4ade80', warn: false};
+            }
             function chip(f) {
                 var blue = f.blue_sky;
-                var col = blue ? 'var(--long, #4ade80)' : '#fbbf24';
+                var col = blue ? '#4ade80' : '#fbbf24';
+                var cx = f.context || {}, oi = f.oi || {};
                 // /coin, not TradingView (2026-08-16). Tapping a card is "show
                 // me the chart" — but the chart worth showing is THIS one: the
                 // same EMA periods the score uses, the meter history under it,
-                // and the eight-factor read beside it. TradingView shows a
-                // chart that knows nothing about why the card fired, and it
-                // leaves the app to do it. The ↗ to TradingView is still on
-                // the coin page for anyone who wants it.
-                return '<a href="/coin/' + encodeURIComponent(f.base) + '"' +
-                    ' style="flex:0 0 auto; min-width:138px;' +
-                    'text-decoration:none; color:inherit; background:rgba(255,255,255,.03);' +
-                    'border:1px solid ' + col + '; border-radius:12px; padding:8px 11px; display:block;">' +
-                    '<div style="font-weight:800; font-size:.82rem;">' + f.base + (blue ? ' 🚀' : ' ⚠️') + '</div>' +
-                    '<div style="font-size:.7rem; color:' + col + '; font-weight:700;">' +
-                        (blue ? '上方無壓' : '上方壓力 ' + (f.room_pct||0).toFixed(1) + '%') + '</div>' +
-                    '<div style="font-size:0.68rem; color:var(--wolf-muted,#8a99ad); margin-top:2px;">' +
-                        '翻轉區 ' + Number(f.zone_top).toPrecision(5) + ' · ' + (f.touches||0) + ' 次測試</div>' +
-                    '<div style="font-size:0.68rem; color:var(--wolf-muted,#8a99ad);">' +
-                        '停損 −' + (f.stop_pct||0).toFixed(2) + '% · ' + ago(f.fired_ts) + '</div></a>';
+                // and the eight-factor read beside it.
+                return wolfSigCard({
+                    id: f.symbol || f.base, base: f.base,
+                    href: '/coin/' + encodeURIComponent(f.base),
+                    colour: col, glow: blue ? 'rgba(74,222,128,.13)' : 'rgba(251,191,36,.12)',
+                    read: (blue ? '🚀 上方無壓' : '⚠️ 上方有壓'),
+                    age: wolfAgo(f.fired_ts),
+                    meta: '<span class="sig-hits">' + (f.side === 'short' ? '做空' : '做多') + '</span>' +
+                          '<span class="sig-dim">翻轉區 ' + Number(f.zone_top).toPrecision(5) +
+                          ' · ' + (f.touches || 0) + ' 次測試</span>',
+                    anchorLabel: '進場價', anchorPx: f.entry, livePx: f.live_px,
+                    since: since(f), verdict: verdictFor(f), progress: tpProgress(f),
+                    rows: tradeRows(f),
+                    tags: [
+                        [f.full_setup ? '完整型態' : '部分型態', !!f.full_setup],
+                        [cx.vol_bar_mult ? '量 ' + Number(cx.vol_bar_mult).toFixed(1) + 'x' : '',
+                            Number(cx.vol_bar_mult) >= 3],
+                        [cx.macd_above ? 'MACD>0' : '', !!cx.macd_above],
+                        [cx.macd_rising ? 'MACD↑' : '', !!cx.macd_rising],
+                        [oi.oi_pct != null ? 'OI ' + (oi.oi_pct >= 0 ? '+' : '') +
+                            Number(oi.oi_pct).toFixed(1) + '%' : '',
+                            Number(oi.pctile) >= 98]
+                    ].filter(function (t) { return t[0]; })
+                });
             }
             function record(d) {
                 var st = (d.stats||{}).all, m = d.measured||{};
@@ -3468,11 +3705,14 @@
                         var seen = {}, uniq = [];
                         live.forEach(function(f){ if(!seen[f.key]){seen[f.key]=1;uniq.push(f);} });
                         row.innerHTML = uniq.length
-                            ? uniq.slice(0,12).map(chip).join('')
+                            ? uniq.slice(0,12).map(chip).join('') +
+                              wolfMoreTile(uniq.length - 12)
                             : '<div class="analytics-subtitle">目前沒有翻轉形態 —— ' +
                               '四個條件（壓力區／站上／回踩不破／上方無壓）要全部成立。空的是常態。</div>';
                         record(d);
-                    }).catch(function(){});
+                    // An empty catch turns a thrown renderer into "the scanner
+                    // has not run yet" — indistinguishable, and silent.
+                    }).catch(function(e){ console.error('[flips] paint failed', e); });
             }
             load();
             // Pushed the moment flip_outcomes.json is written; the interval is the
@@ -3581,42 +3821,33 @@
                 var base = (r.symbol || '').replace(/USDT$/, '');
                 var rare = Math.max(0.1, 100 - (r.pctile || 0));
                 var m = moved(r), ch = chase(r), tv = travelled(r);
-                var mCol = m == null ? 'var(--wolf-muted,#8a99ad)' : m >= 0 ? '#4ade80' : '#f87171';
-                var glow = meta.bull ? 'rgba(74,222,128,.13)' : 'rgba(248,113,113,.13)';
-                return '<a href="/coin/' + encodeURIComponent(base) + '" class="oi-card"' +
-                    ' data-sym="' + encodeURIComponent(r.symbol || '') + '"' +
-                    ' style="--oi-c:' + col + '; --oi-glow:' + glow + ';">' +
-                    '<div class="oi-top">' +
-                      '<span class="oi-sym">' + base + '</span>' +
-                      '<span class="oi-read">' + meta.ico + ' ' + meta.zh + '</span>' +
-                      '<span class="oi-age">' + ago(r.first_ts || r.ts) + '</span>' +
-                    '</div>' +
-                    '<div class="oi-meta">' +
-                      '<span class="oi-hits">觸發 ' + (r.hits || 1) + ' 則</span>' +
-                      '<span class="oi-dim">前 ' + rare.toFixed(1) + '% · OI ' +
-                        (r.oi_pct >= 0 ? '+' : '') + r.oi_pct.toFixed(1) + '%</span>' +
-                    '</div>' +
-                    '<div class="oi-px">' +
-                      '<div><div class="oi-k">首次警報</div>' +
-                        '<div class="oi-first oi-v' + (r.first_px ? '' : ' none') + '">' +
-                          (r.first_px ? px(r.first_px) : '尚未記錄') + '</div></div>' +
-                      '<div class="oi-live-wrap"><div class="oi-k">即時價格</div>' +
-                        '<div class="oi-v"><span class="oi-dot"></span>' +
-                          '<span class="oi-live">' + px(r.live_px) + '</span></div></div>' +
-                    '</div>' +
-                    '<div class="oi-since">' +
-                      '<span class="oi-k" style="margin:0;">警報後</span>' +
-                      '<span class="oi-mv" style="color:' + mCol + ';">' +
-                        (m == null ? '—' : (m >= 0 ? '▲ +' : '▼ ') + m.toFixed(2) + '%') + '</span>' +
-                      (ch ? '<span class="oi-ch" style="color:' + ch.col + '; background:' +
-                        'color-mix(in srgb, ' + ch.col + ' 15%, transparent);">' +
-                        (ch.warn ? '⚠ ' : '') + ch.txt + '</span>' : '') +
-                    '</div>' +
-                    '<div class="oi-bar"><i style="width:' +
-                      (tv == null ? 0 : Math.min(100, tv * 100)).toFixed(0) + '%"></i></div>' +
-                    '<div class="oi-dim" style="margin-top:7px;">' +
-                      (r.tier || '') + ' ' + usd(r.notional) + ' OI · 觸發時 ' +
-                      (r.px_pct >= 0 ? '+' : '') + r.px_pct.toFixed(1) + '%</div></a>';
+                // 多空比 is the crowd's ACCOUNT ratio, and its percentile says
+                // whether that lean is unusual for this coin — a 1.2 ratio is
+                // ordinary on one name and an extreme on another, so the raw
+                // number alone would be read as a level when it is not one.
+                var lsr = r.ratio == null ? null :
+                    r.ratio.toFixed(2) + (r.ratio_pctile == null ? '' :
+                        ' · p' + Math.round(r.ratio_pctile));
+                return wolfSigCard({
+                    id: r.symbol, base: base, href: '/coin/' + encodeURIComponent(base),
+                    colour: col, glow: meta.bull ? 'rgba(74,222,128,.13)' : 'rgba(248,113,113,.13)',
+                    read: meta.ico + ' ' + meta.zh,
+                    age: wolfAgo(r.first_ts || r.ts),
+                    meta: '<span class="sig-hits">觸發 ' + (r.hits || 1) + ' 則</span>' +
+                          '<span class="sig-dim">' +
+                            (window.wolfLang && window.wolfLang() === 'zh'
+                              ? '前 ' + rare.toFixed(1) + '% 罕見'
+                              : 'top ' + rare.toFixed(1) + '% rare') + '</span>',
+                    anchorLabel: '首次警報', anchorPx: r.first_px, livePx: r.live_px,
+                    since: m, verdict: ch, travel: tv,
+                    rows: [
+                        ['OI 變化', (r.oi_pct >= 0 ? '+' : '') + r.oi_pct.toFixed(1) + '%', col],
+                        ['觸發時價', (r.px_pct >= 0 ? '+' : '') + r.px_pct.toFixed(1) + '%'],
+                        ['未平倉額', wolfUsd(r.notional)],
+                        ['多空比', lsr || '—']
+                    ],
+                    tags: [[r.tier || '', true]].filter(function (t) { return t[0]; })
+                });
             }
             // Price-only repaint. Re-rendering the whole strip every ten
             // seconds would reset its horizontal scroll while you are reading
@@ -3625,10 +3856,10 @@
             function patch(rows) {
                 var by = {};
                 (rows || []).forEach(function (r) { by[r.symbol] = r; });
-                document.querySelectorAll('#oi-row .oi-card').forEach(function (el) {
+                document.querySelectorAll('#oi-row .sig-card').forEach(function (el) {
                     var r = by[decodeURIComponent(el.getAttribute('data-sym') || '')];
                     if (!r) return;
-                    var live = el.querySelector('.oi-live');
+                    var live = el.querySelector('.sig-live');
                     if (live) {
                         var now = px(r.live_px);
                         if (live.textContent !== now) {
@@ -3643,18 +3874,18 @@
                         }
                     }
                     var m = moved(r), ch = chase(r);
-                    var mv = el.querySelector('.oi-mv');
+                    var mv = el.querySelector('.sig-mv');
                     if (mv) {
                         mv.textContent = m == null ? '—' : (m >= 0 ? '▲ +' : '▼ ') + m.toFixed(2) + '%';
                         mv.style.color = m == null ? 'var(--wolf-muted,#8a99ad)' : m >= 0 ? '#4ade80' : '#f87171';
                     }
-                    var chEl = el.querySelector('.oi-ch');
+                    var chEl = el.querySelector('.sig-ch');
                     if (chEl && ch) {
                         chEl.textContent = (ch.warn ? '⚠ ' : '') + ch.txt;
                         chEl.style.color = ch.col;
                         chEl.style.background = 'color-mix(in srgb, ' + ch.col + ' 15%, transparent)';
                     }
-                    var bar = el.querySelector('.oi-bar > i'), tv = travelled(r);
+                    var bar = el.querySelector('.sig-bar > i'), tv = travelled(r);
                     if (bar) bar.style.width =
                         (tv == null ? 0 : Math.min(100, tv * 100)).toFixed(0) + '%';
                 });

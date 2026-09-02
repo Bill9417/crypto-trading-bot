@@ -226,6 +226,20 @@ STATES = {
 WORDS = {
     # ── 2026-08-31 coverage pass ─────────────────────────────────────────
     # Sector buckets and market-cap tiers, rendered as bare labels in a chip.
+    # ── Shared signal card (供需區 / 壓力翻支撐 / 爆量 / 隧道翻多 / OI) ──
+    # Whole-node labels: each sits in its own cell, so an exact key is safe.
+    "訊號收盤": "signal close", "確認價": "confirm px",
+    "目標": "target", "距目標": "to target", "已賺": "earned",
+    "OI 變化": "OI change", "觸發時價": "px at trigger", "隧道上緣": "tunnel top", "這小時量": "vol this hour",
+    "買方佔比": "buy share", "仍有空間": "room left", "逆行中": "going against", "已到目標": "at target",
+    "已破停損": "stop broken", "部分型態": "partial",
+    "1 小時線 · EMA200 翻正": "1h · EMA200 turned up",
+    "只做觀察 —— 這個型態兩種算法都是負的，不給進場價、停損或目標。":
+        "Observe only — this shape measured negative both ways, so no entry, "
+        "stop or target is given.",
+    "只做觀察 —— 這個形態實測為負，所以不給進場價、停損或目標。":
+        "Observe only — this shape measured negative, so no entry, stop or "
+        "target is given.",
     # 🐋 OI 異常 card — the alert-age / already-moved read
     "首次警報": "first alert", "即時價格": "live price", "警報後": "since alert",
     "尚未記錄": "not recorded", "已走完": "mostly done", "走一半": "half done",
@@ -319,7 +333,6 @@ SUB_OK = {
     " 次測試": " tests", "第 ": "#", " 個小時": " hours",
     "掃描 ": "scanned ", "掃描於 ": "scanned ",
     "延遲 ": "delay ", "買方 ": "buyers ", "這小時 ": "this hour ",
-    "翻轉區 ": "flip zone ",
     "同時最多 ": "at most ", "已扣成本：": "net of costs: ",
     "上一輪": "last sweep", "全市場平均一天約 ": "about ",
     "停損 ": "stop ", "停利 ": "target ",
@@ -363,6 +376,18 @@ SUB_OK = {
     # the signals go into the 30-minute digest"). Handled at the JS source.
     "量 ": "vol ",
     "持倉 -": "held -",
+    # Fragments assembled around live numbers on the signal cards.
+    "🔥 爆量": "🔥 volume", "🌊 隧道翻多": "🌊 tunnel reclaim",
+    "⚡ 隧道上方": "⚡ above tunnel", "📉 SELL": "📉 SELL", "📈 LONG": "📈 LONG",
+    "🚀 上方無壓": "🚀 clear overhead", "⚠️ 上方有壓": "⚠️ ceiling above",
+    # "還有 " was tried here and REJECTED: it sits inside 順勢那半邊還有 on the
+    # zone record footer. The card's own phrase is spelled out in full instead,
+    # which is unambiguous and needs no fragment.
+    "還有 %d 檔未顯示": "%d more not shown",
+    " 檔未顯示": " not shown", "翻轉區 ": "flip zone ",
+    "區間 ": "range ", "15m 位置": "15m location", "5m 同區": "5m agrees",
+    "5m 不同": "5m differs", " 罕見": " rare", "ATR (1h)": "ATR (1h)",
+    "ATR (15m)": "ATR (15m)",
     "觸發 ": "fired ", " 則": "x", "觸發時 ": "at trigger ",
     "・掛單中": "· order resting", "筆・持倉": " trades · held", "／筆": "/trade",
     "Vol 張": "Vol lots", "台北 · ": "Taipei · ",

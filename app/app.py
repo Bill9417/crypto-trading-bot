@@ -575,6 +575,57 @@ _ticker_snapshot = TickerSnapshot(rest_client,
                                   max_stale=float(os.getenv("LIVE_PRICE_MAX_STALE", "60")))
 
 
+def attach_live(view, keys, anchor="entry", sym="symbol"):
+    """Hang a live price and a signed since-alert move on every signal row.
+
+    ONE implementation for all five boards. Each of them fires at a price and
+    then goes quiet, so without this a signal found two minutes ago and one
+    found six hours ago — with the whole move already spent — render
+    identically. That was the owner's actual complaint: "OI fires and price
+    already flew".
+
+    `since_pct` is SIGNED BY SIDE so positive always means "it went the way the
+    signal pointed". A short that pays is price falling, and printing that as
+    -8% next to a bearish read makes the reader do sign arithmetic per card.
+
+    A row missing either leg gets None, never 0.0 — a zero here would assert
+    "it has not moved" on precisely the rows that cannot know, which is the
+    fabricated-zero shape this codebase has shipped four times.
+    """
+    # LISTS OF ROWS ONLY, and the caller names them explicitly.
+    #
+    # The first cut of this accepted a dict too, walking its values as rows.
+    # That looked tolerant and was destructive: thrust's `live` key is not a
+    # map of rows, it is a nested sub-board whose values are `basis`,
+    # `measured`, `horizons` … so the overlay wrote live_px and since_pct INTO
+    # the basis block and the payload came back describing prices for objects
+    # that are not signals. A sibling key, `confirmed`, is the integer 40 —
+    # iterating that just raised and took the board's whole overlay down.
+    #
+    # Guessing the shape is what broke it, so nothing is guessed: a key that
+    # does not hold a list is skipped, and picking the right keys is the
+    # caller's job because only the caller knows which of them are signals.
+    rows = []
+    for k in keys:
+        v = view.get(k)
+        if isinstance(v, list):
+            rows.extend(r for r in v if isinstance(r, dict))
+    if not rows:
+        return view
+    px, age = live_prices_for([r.get(sym) for r in rows])
+    for r in rows:
+        live = px.get(r.get(sym))
+        a = r.get(anchor)
+        r["live_px"] = live
+        if live and a:
+            raw = (live - a) / a * 100.0
+            r["since_pct"] = round(raw if r.get("side") != "short" else -raw, 2)
+        else:
+            r["since_pct"] = None
+    view["px_age"] = round(age, 1) if age is not None else None
+    return view
+
+
 def live_prices_for(symbols):
     """{ccxt symbol: last price} from the shared snapshot, plus its age.
 
@@ -788,7 +839,7 @@ def sync_record_states_in_scan_data() -> None:
 # this ONE value whenever app.css / i18n.js change and every template busts its
 # cache — no more hunting down 10 hardcoded copies (which once shipped an
 # unstyled page to users). Templates reference it as ?v={{ asset_ver }}.
-ASSET_VER = "20260905"
+ASSET_VER = "20260906"
 
 
 @app.context_processor
@@ -4104,7 +4155,8 @@ def api_flips():
     scanner's state file, so polling costs no exchange call."""
     try:
         import flip_outcomes
-        return jsonify(_json_safe(flip_outcomes.web_view()))
+        return jsonify(attach_live(_json_safe(flip_outcomes.web_view()),
+                                   ("open", "recent")))
     except Exception as e:  # noqa: BLE001
         print(f"[flips] view failed: {e}")
         return jsonify({"recent": [], "open": [], "closed": [], "stats": {},
@@ -4122,25 +4174,8 @@ def api_zones():
     """
     try:
         import zone_outcomes
-        view = _json_safe(zone_outcomes.web_view())
-        # Live price beside the entry the signal fired at. The anchor was
-        # already here (`entry`) and the board still could not say whether
-        # price had walked away from it — so a zone that fired two hours ago
-        # and a zone that fired two minutes ago read identically.
-        rows = (view.get("open") or []) + (view.get("recent") or [])
-        px, age = live_prices_for([r.get("symbol") for r in rows])
-        for r in rows:
-            live = px.get(r.get("symbol"))
-            r["live_px"] = live
-            e = r.get("entry")
-            # Signed so positive always means "toward the target", short or
-            # long — otherwise the reader does the sign arithmetic per card.
-            if live and e:
-                raw = (live - e) / e * 100
-                r["since_pct"] = round(raw if r.get("side") == "long" else -raw, 2)
-            else:
-                r["since_pct"] = None
-        view["px_age"] = round(age, 1) if age is not None else None
+        view = attach_live(_json_safe(zone_outcomes.web_view()),
+                           ("open", "recent"))
         return jsonify(view)
     except Exception as e:  # noqa: BLE001
         print(f"[zones] view failed: {e}")
@@ -4161,7 +4196,12 @@ def api_vegas():
     """
     try:
         import vegas_scan
-        return jsonify(_json_safe(vegas_scan.web_view()))
+        # Anchored on `close` — the bar close the flip was read from. This board
+        # ships no entry/stop/target ON PURPOSE (it measured negative), so the
+        # live overlay is not a trade aid here: it says how stale the signal is,
+        # which for an observe-only shape is the only thing worth knowing.
+        return jsonify(attach_live(_json_safe(vegas_scan.web_view()),
+                                   ("open", "recent"), anchor="close"))
     except Exception as e:  # noqa: BLE001
         print(f"[vegas] view failed: {e}")
         return jsonify({"recent": [], "open": [], "live": {}, "measured": {},
@@ -4284,7 +4324,13 @@ def api_thrust():
     """
     try:
         import vol_thrust
-        return jsonify(_json_safe(vol_thrust.web_view()))
+        # `price` is the price at confirmation. Same reasoning as vegas: this
+        # shape measured negative both ways, so the overlay reports decay, not
+        # opportunity.
+        # `top` and `rest` are the signal lists. NOT `live` — that is a nested
+        # forward-record board, and NOT `confirmed`, which is a count.
+        return jsonify(attach_live(_json_safe(vol_thrust.web_view()),
+                                   ("top", "rest"), anchor="price"))
     except Exception as e:  # noqa: BLE001
         print(f"[thrust] view failed: {e}")
         return jsonify({"top": [], "measured": {}, "error": str(e)[:150]}), 200

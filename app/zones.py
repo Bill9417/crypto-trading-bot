@@ -575,8 +575,18 @@ def consider(sym: str, ohlcv: list, state: dict, now: float,
     if not pl:
         return {}
     t = sig["trend"]
-    with_trend = (t["res_slope"] is not None and
-                  ((t["res_slope"] < 0) if sig["side"] == "short" else (t["res_slope"] > 0)))
+    # TRI-STATE, and the None matters. trend() returns res_slope=None when
+    # there were too few pivots to fit a line, and its own docstring says that
+    # "is NOT the same as flat and must not be reported as zero". Collapsing it
+    # into a boolean did exactly that: a zone whose slope could not be fitted
+    # came out False, and every consumer renders False as 逆勢 — asserting the
+    # setup fights the trend on the strength of a reading nobody took. The
+    # dashboard card printed that claim, and so did the Telegram alert.
+    # res_slope is recorded on the signal but never carried into the stored
+    # row, so None here is the only place the ambiguity survives.
+    with_trend = (None if t["res_slope"] is None else
+                  ((t["res_slope"] < 0) if sig["side"] == "short"
+                   else (t["res_slope"] > 0)))
     # 5m confirmation, asked ONLY now — after a 15m entry has already passed
     # every free check. Fires a handful of times a sweep instead of 300, which
     # is the same cheapest-gate-first order S4 uses.
