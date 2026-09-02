@@ -839,7 +839,7 @@ def sync_record_states_in_scan_data() -> None:
 # this ONE value whenever app.css / i18n.js change and every template busts its
 # cache — no more hunting down 10 hardcoded copies (which once shipped an
 # unstyled page to users). Templates reference it as ?v={{ asset_ver }}.
-ASSET_VER = "20260906"
+ASSET_VER = "20260907"
 
 
 @app.context_processor
@@ -4346,7 +4346,47 @@ def api_daily_watch():
     """
     try:
         import daily_watch
-        return jsonify(_json_safe(daily_watch.top()))
+
+        # The watchlist speaks BASE names ("MAGMA"); the ticker snapshot is
+        # keyed by ccxt symbol. Resolve through the exchange's own market list
+        # — a base name is not an asset ID, and building "MAGMA/USDT:USDT" by
+        # hand is the shape that mis-mapped a Binance ticker to a different
+        # Bybit coin and sized 344x over.
+        try:
+            markets = rest_client.exchange.markets or {}
+            if not markets:
+                rest_client.exchange.load_markets()
+                markets = rest_client.exchange.markets or {}
+            by_base = {m.get("base"): sym for sym, m in markets.items()
+                       if m.get("swap") and m.get("quote") == "USDT"}
+        except Exception as exc:  # noqa: BLE001 — the list still renders
+            print(f"[watch] markets unavailable: {exc}")
+            by_base = {}
+
+        snap, _age = _ticker_snapshot.get(list(by_base.values())) if by_base else ({}, None)
+
+        def price_of(base):
+            t = snap.get(by_base.get(base))
+            return (t or {}).get("last")
+
+        view = _json_safe(daily_watch.top(price_of=price_of))
+        rows = view.get("top") or []
+        px, age = live_prices_for([by_base.get(r.get("base")) for r in rows])
+        for r in rows:
+            live = px.get(by_base.get(r.get("base")))
+            a = r.get("first_px")
+            r["live_px"] = live
+            # Signed by side so positive always means "went the way the coin
+            # was flagged". A row with no side (engines disagreed, or only OI
+            # fired, which expresses no direction) gets the RAW move — calling
+            # a rise "good" there would invent a direction nobody claimed.
+            if live and a:
+                raw = (live - a) / a * 100.0
+                r["since_pct"] = round(-raw if r.get("side") == "short" else raw, 2)
+            else:
+                r["since_pct"] = None
+        view["px_age"] = round(age, 1) if age is not None else None
+        return jsonify(view)
     except Exception as e:  # noqa: BLE001 — a watchlist must never 500 a page
         print(f"[watch] failed: {e}")
         return jsonify({"top": [], "error": str(e)[:150]}), 200
@@ -4437,6 +4477,50 @@ def api_flow():
             print(f"[flow] crowd radar strip: {e}")
             out["whales"] = []
     return jsonify(_json_safe(out))
+
+
+@app.route("/api/live_px")
+@login_required
+def api_live_px():
+    """Last price for a list of symbols. ONE request for every card on the page.
+
+    The signal boards each poll their own endpoint on the scanner's cadence —
+    up to three minutes — which is right for the SIGNAL LIST and far too slow
+    for the price beside it. Giving each board its own fast poll would mean
+    five requests every few seconds, each re-reading a state file and
+    re-serialising rows nobody asked to change.
+
+    So the price moves on its own channel: one small request, every symbol on
+    screen, no matter which board it came from. Reads the shared ticker
+    snapshot that is already refreshed in the background for the whole
+    process, so this makes no exchange call of its own.
+
+    ACCEPTS BOTH SYMBOL FORMS. Four boards speak ccxt ("ENA/USDT:USDT") and
+    the OI radar speaks raw Binance ("ENAUSDT"), because it talks to fapi
+    directly. A raw id is NOT a ccxt symbol and must not be built from one by
+    string surgery — the S1 mirror matched a Binance ticker to a different
+    Bybit coin that way and sized 344x over — so the mapping comes from the
+    exchange's own market list, where market['id'] is authoritative.
+    """
+    want = [x for x in (request.args.get("syms") or "").split(",") if x][:400]
+    if not want:
+        return jsonify({"px": {}, "age": None})
+    try:
+        markets = rest_client.exchange.markets or {}
+        if not markets:
+            rest_client.exchange.load_markets()
+            markets = rest_client.exchange.markets or {}
+        by_id = {m.get("id"): sym for sym, m in markets.items()
+                 if m.get("swap") and m.get("quote") == "USDT"}
+    except Exception as exc:  # noqa: BLE001 — ccxt-form symbols still resolve
+        print(f"[live_px] markets unavailable: {exc}")
+        by_id = {}
+    # asked -> the ccxt symbol the snapshot is keyed by
+    resolved = {w: (w if "/" in w else by_id.get(w)) for w in want}
+    px, age = live_prices_for([v for v in resolved.values() if v])
+    # keyed by what the CALLER asked for, so the browser does no mapping
+    out = {w: px.get(v) for w, v in resolved.items() if v and px.get(v) is not None}
+    return jsonify({"px": out, "age": age})
 
 
 @app.route("/api/crowd_radar")

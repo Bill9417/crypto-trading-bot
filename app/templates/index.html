@@ -168,7 +168,10 @@
         .picks-legend b { color:var(--wolf-champagne,#f0d49a); font-weight:700; }
         .picks-legend .hd { display:block; margin-bottom:3px; opacity:.85; }
         /* 👀 每日觀察清單 */
-        .watch-row { display:grid; grid-template-columns:24px 80px 78px 1fr;
+        /* Five columns since 點名後 joined: rank · base · engines · why · move.
+           The row is a GRID, so a fifth child added without widening the
+           template lands on an implicit second row instead of at the end. */
+        .watch-row { display:grid; grid-template-columns:24px 80px 78px 1fr auto;
                      align-items:center; gap:9px; padding:6px 2px;
                      border-bottom:1px solid rgba(255,255,255,.05);
                      text-decoration:none; color:inherit; }
@@ -201,8 +204,12 @@
                Each .watch-row is its own grid, so an `auto` column cannot align
                across rows either; a fixed width for the badge and a full-width
                second row is the only version that both fits and lines up. */
-            .watch-row { grid-template-columns:22px 1fr auto; gap:6px 8px; }
+            /* Phone: rank · base · engines · move on the first line, why
+               wrapped underneath. The move stays on line one — it is the
+               reason to look at the row at all. */
+            .watch-row { grid-template-columns:22px 1fr auto auto; gap:6px 8px; }
             .watch-eng { justify-self:end; }
+            .watch-mv { padding-left:8px; }
             .watch-why { grid-column:1 / -1; font-size:.7rem; line-height:1.5;
                          padding-left:30px; }
         }
@@ -464,6 +471,31 @@
                         transition: width .5s cubic-bezier(.22,.61,.36,1); }
         .sig-prog > u { position: absolute; top: -2px; bottom: -2px; width: 1px;
                         background: rgba(255,255,255,.45); }
+        /* 點名後 column on the watchlist. Right-aligned and tabular so ten
+           rows of percentages line up on one edge and can be scanned down
+           rather than read across. */
+        .watch-mv { display: flex; flex-direction: column; align-items: flex-end;
+                    gap: 1px; margin-left: auto; padding-left: 10px; white-space: nowrap; }
+        .watch-mv > b { font-size: .8rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+        .watch-mv > b.none { color: var(--wolf-muted, #8a99ad); font-weight: 600; }
+        .watch-mv > i { font-style: normal; font-size: .68rem; color: var(--wolf-muted, #8a99ad);
+                        font-variant-numeric: tabular-nums; }
+        @media (max-width: 700px) { .watch-mv > i { display: none; } }
+        /* 多時框 OI／價格 grid. The single 2h number says a pile-up happened;
+           it cannot say whether it is still building or already unwinding,
+           and those are opposite trades. Reading ACROSS a row shows the
+           direction of travel; reading DOWN a column shows whether price is
+           confirming the flow or diverging from it. */
+        .sig-tf { margin-top: 9px; border-top: 1px solid rgba(255,255,255,.08);
+                  padding-top: 8px; display: grid; gap: 2px 6px;
+                  grid-template-columns: 30px repeat(var(--tf-n, 4), 1fr); }
+        .sig-tf > * { font-size: .68rem; font-variant-numeric: tabular-nums;
+                      text-align: right; white-space: nowrap; }
+        .sig-tf > .h { color: var(--wolf-muted, #8a99ad); font-weight: 700; }
+        .sig-tf > .k { text-align: left; color: var(--wolf-muted, #8a99ad); font-weight: 700; }
+        .sig-tf > b { font-weight: 800; }
+        /* The widest window is the one the alert was actually raised on. */
+        .sig-tf > .lead { background: rgba(255,255,255,.06); border-radius: 4px; }
         .prot-banner { display:flex; align-items:center; gap:10px; text-decoration:none; border-radius:12px;
             padding:8px 14px; font-size:.78rem; border:1px solid; }
         .prot-banner .pb-go { margin-left:auto; font-weight:800; opacity:.85; font-size:.72rem; }
@@ -2165,6 +2197,149 @@
     // A card that renders 14 of 28 rows and says nothing reads as "these are
     // all of them". Both zone and flip strips cap their list, and the dropped
     // rows are the OLDEST — which is usually right and must still be visible.
+    // ── the price channel ───────────────────────────────────────────────
+    // Signal LISTS change when a scanner writes; PRICES change constantly.
+    // Those are different cadences and they now use different channels: the
+    // boards keep their push + slow poll, and every card's price is driven
+    // from here by ONE request carrying every symbol on screen. Five boards
+    // polling their own endpoints for this would re-read five state files and
+    // re-serialise rows nobody asked to change, several times a minute.
+    //
+    // Only the four nodes whose numbers move are touched — never innerHTML on
+    // the strip, which would reset its horizontal scroll under a thumb
+    // mid-read and drop the flash animation.
+    window.wolfPriceTick = function () {
+        if (document.hidden) return;                 // a background tab is free
+        var cards = [].slice.call(document.querySelectorAll('.sig-card[data-sym]'));
+        if (!cards.length) return;
+        var syms = {};
+        cards.forEach(function (el) {
+            var s = decodeURIComponent(el.getAttribute('data-sym') || '');
+            if (s) syms[s] = 1;
+        });
+        var list = Object.keys(syms);
+        if (!list.length) return;
+        fetch('/api/live_px?syms=' + encodeURIComponent(list.join(',')))
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (d) { if (d && d.px) wolfPaintPrices(cards, d.px); })
+            .catch(function (e) { console.error('[live_px]', e); });
+    };
+    window.wolfPaintPrices = function (cards, px) {
+        cards.forEach(function (el) {
+            var sym = decodeURIComponent(el.getAttribute('data-sym') || '');
+            var live = px[sym];
+            if (live == null) return;
+
+            var liveEl = el.querySelector('.sig-live');
+            if (liveEl) {
+                var txt = wolfPx(live);
+                if (liveEl.textContent !== txt) {
+                    liveEl.textContent = txt;
+                    // removing the class is not enough on its own — the element
+                    // has to reflow before the animation will play again
+                    var box = liveEl.parentElement;
+                    box.classList.remove('flash');
+                    void box.offsetWidth;
+                    box.classList.add('flash');
+                }
+            }
+
+            var anchor = parseFloat(el.getAttribute('data-anchor'));
+            if (!isFinite(anchor) || !anchor) return;   // no anchor -> nothing to derive
+            var short = el.getAttribute('data-side') === 'short';
+            var raw = (live - anchor) / anchor * 100;
+            var since = short ? -raw : raw;             // + always means "went the signal's way"
+
+            var mv = el.querySelector('.sig-mv');
+            if (mv) {
+                mv.textContent = (since >= 0 ? '▲ +' : '▼ ') + since.toFixed(2) + '%';
+                mv.style.color = since >= 0 ? '#4ade80' : '#f87171';
+            }
+
+            var trig = parseFloat(el.getAttribute('data-trig'));
+            var bar = el.querySelector('.sig-bar > i');
+            var travel = (isFinite(trig) && trig) ? Math.max(0, since) / trig : null;
+            if (bar && travel != null) bar.style.width = Math.min(100, travel * 100).toFixed(0) + '%';
+
+            var tp = parseFloat(el.getAttribute('data-tp'));
+            var prog = (isFinite(tp) && tp !== anchor) ? (live - anchor) / (tp - anchor) : null;
+            var pbar = el.querySelector('.sig-prog > i');
+            if (pbar && prog != null)
+                pbar.style.width = Math.max(0, Math.min(100, prog * 100)).toFixed(0) + '%';
+
+            var ch = el.querySelector('.sig-ch');
+            if (!ch) return;
+            var v = null;
+            if (el.getAttribute('data-vmode') === 'oi' && travel != null) {
+                v = since < 0        ? {t: '反向',     c: '#f87171', w: false}
+                  : travel >= 1      ? {t: '已走完',   c: '#fb923c', w: true}
+                  : travel >= 0.5    ? {t: '走一半',   c: '#ffb300', w: true}
+                  :                    {t: '仍在起點', c: '#4ade80', w: false};
+            } else if (prog != null) {
+                v = prog >= 1        ? {t: '已到目標', c: '#4ade80', w: false}
+                  : prog >= 0.6      ? {t: '走一半',   c: '#ffb300', w: true}
+                  : prog <= -1       ? {t: '已破停損', c: '#f87171', w: true}
+                  : prog < 0         ? {t: '逆行中',   c: '#f87171', w: false}
+                  :                    {t: '仍有空間', c: '#4ade80', w: false};
+            }
+            if (!v) return;
+            var zh = !(window.wolfLang && window.wolfLang() === 'en');
+            var EN = {'反向': 'went the other way', '已走完': 'mostly done',
+                      '走一半': 'half done', '仍在起點': 'still early',
+                      '已到目標': 'at target', '已破停損': 'stop broken',
+                      '逆行中': 'going against', '仍有空間': 'room left'};
+            ch.textContent = (v.w ? '⚠ ' : '') + (zh ? v.t : EN[v.t]);
+            ch.style.color = v.c;
+            ch.style.background = 'color-mix(in srgb, ' + v.c + ' 15%, transparent)';
+        });
+    };
+
+    // ── start the price channel, once ───────────────────────────────────
+    // 5s against the shared ticker snapshot's 8s TTL: a poll never waits more
+    // than one interval for a refresh that has already landed, and never
+    // triggers an exchange call of its own. wolfPoll skips ticks entirely
+    // while the tab is hidden and fires once on return, so a phone left on the
+    // sofa costs nothing and shows fresh numbers the moment it is picked up.
+    //
+    // Started HERE, at definition, not inside a board's callback. The first
+    // attempt started it inside `if (data.last_update !== lastScanTime)` — a
+    // branch that runs only when the scan clock moves, and would have started
+    // an additional interval every time it did.
+    //
+    // One request covers every card on the page. A WebSocket to Binance would
+    // be tick-level, and ~110 miniTicker streams at 1Hz is roughly 14MB an
+    // hour on mobile data — for a board whose public half was just cut from
+    // 1,195KB to 12KB, that trade is the wrong way round.
+    if (window.wolfPoll) wolfPoll(window.wolfPriceTick, 5000);
+    else setInterval(window.wolfPriceTick, 5000);
+
+    // Builds the 多時框 grid, or NOTHING when the engine did not record one.
+    // An empty grid drawn with dashes reads as "measured, and flat"; a scan
+    // that predates the multi-span read simply has no opinion to show.
+    window.wolfTfGrid = function (spans, order, leadKey) {
+        if (!spans) return '';
+        var keys = (order || ['15m', '30m', '1h', '2h']).filter(function (k) {
+            return spans[k] && spans[k].oi != null;
+        });
+        if (keys.length < 2) return '';        // one column is not a comparison
+        function cell(v, lead) {
+            var c = v > 0 ? '#4ade80' : v < 0 ? '#f87171' : 'var(--wolf-muted,#8a99ad)';
+            return '<b class="' + (lead ? 'lead' : '') + '" style="color:' + c + '">' +
+                (v > 0 ? '+' : '') + v.toFixed(1) + '%</b>';
+        }
+        var zh = !(window.wolfLang && window.wolfLang() === 'en');
+        return '<div class="sig-tf" style="--tf-n:' + keys.length + '">' +
+            '<span class="k"></span>' +
+            keys.map(function (k) {
+                return '<span class="h' + (k === leadKey ? ' lead' : '') + '">' + k + '</span>';
+            }).join('') +
+            '<span class="k">OI</span>' +
+            keys.map(function (k) { return cell(spans[k].oi, k === leadKey); }).join('') +
+            '<span class="k">' + (zh ? '價' : 'px') + '</span>' +
+            keys.map(function (k) { return cell(spans[k].px, k === leadKey); }).join('') +
+            '</div>';
+    };
+
     window.wolfMoreTile = function (n, href) {
         if (!n || n < 1) return '';
         return '<a href="' + (href || '#') + '" class="sig-card" style="' +
@@ -2192,8 +2367,18 @@
         var tags = (c.tags || []).map(function (t) {
             return '<span class="sig-tag' + (t[1] ? ' on' : '') + '">' + esc(t[0]) + '</span>';
         }).join('');
-        return '<a href="' + esc(c.href) + '" class="sig-card" data-sym="' +
-            encodeURIComponent(c.id || c.base || '') + '"' +
+        // The price poller re-derives since / verdict / bars from these, so it
+        // never has to re-fetch a board just to move a number. Written as data
+        // attributes rather than a JS registry because the strips are rebuilt
+        // wholesale on every board refresh — a registry would keep pointing at
+        // detached nodes.
+        var d = ' data-sym="' + encodeURIComponent(c.id || c.base || '') + '"';
+        if (c.anchorPx) d += ' data-anchor="' + c.anchorPx + '"';
+        if (c.side) d += ' data-side="' + c.side + '"';
+        if (c.trigger) d += ' data-trig="' + c.trigger + '"';
+        if (c.tp) d += ' data-tp="' + c.tp + '"';
+        if (c.vmode) d += ' data-vmode="' + c.vmode + '"';
+        return '<a href="' + esc(c.href) + '" class="sig-card"' + d +
             ' style="--sig-c:' + c.colour + '; --sig-glow:' + (c.glow || 'transparent') + ';">' +
             '<div class="sig-top">' +
               '<span class="sig-sym">' + esc(c.base) + '</span>' +
@@ -2225,6 +2410,7 @@
               Math.max(0, Math.min(100, c.progress * 100)).toFixed(0) + '%"></i></div>') +
             (rows ? '<div class="sig-rows">' + rows + '</div>' : '') +
             (tags ? '<div class="sig-tags">' + tags + '</div>' : '') +
+            (c.tf ? c.tf : '') +
             (c.warn ? '<div class="sig-warn">' + esc(c.warn) + '</div>' : '') +
             (c.foot ? '<div class="sig-dim" style="margin-top:7px;">' + c.foot + '</div>' : '') +
             '</a>';
@@ -2750,6 +2936,22 @@
                       '<span class="watch-why">'+r.why.map(function(w){
                           return esc(w.label)+(w.note?(' <i>'+esc(w.note)+'</i>'):'');
                       }).join(' · ')+'</span>'+
+                      // 點名後 — the move since this coin was first named
+                      // today. A watchlist read six hours after the fact can
+                      // say four engines flagged a coin and, without this,
+                      // cannot say whether what they described has already
+                      // happened. Signed by side, so positive always means it
+                      // went the way it was flagged; a row with no agreed side
+                      // shows the raw move rather than inventing a direction.
+                      '<span class="watch-mv" data-sym="' +
+                        encodeURIComponent(r.base) + '"' +
+                        (r.first_px ? ' data-anchor="'+r.first_px+'"' : '') +
+                        (r.side ? ' data-side="'+r.side+'"' : '') + '>' +
+                        (r.since_pct == null
+                          ? '<b class="none">—</b>'
+                          : '<b style="color:'+(r.since_pct>=0?'#4ade80':'#f87171')+'">'+
+                            (r.since_pct>=0?'▲ +':'▼ ')+r.since_pct.toFixed(2)+'%</b>') +
+                        '<i>'+(r.live_px==null?'':wolfPx(r.live_px))+'</i></span>'+
                       '</a>';
                 }).join('');
                 h+='<div class="analytics-subtitle" style="margin-top:8px;opacity:.7">'+
@@ -3066,6 +3268,7 @@
                           (r.age_s!=null?(' · 延遲 '+r.age_s+'s'):'') + '</span>',
                     anchorLabel: '確認價', anchorPx: r.price, livePx: r.live_px,
                     since: r.since_pct == null ? null : r.since_pct,
+                    side: r.side,
                     rows: [
                         ['這小時量', vm===null?'不明':(vm+'x'), vm===null?null:col],
                         ['買方佔比', bs===null?'—':(bs+'%')],
@@ -3257,6 +3460,7 @@
                     meta: '<span class="sig-dim">1 小時線 · EMA200 翻正</span>',
                     anchorLabel: '訊號收盤', anchorPx: r.close, livePx: r.live_px,
                     since: r.since_pct == null ? null : r.since_pct,
+                    side: r.side,
                     rows: [
                         ['量能', vm===null?'不明':(vm+'x'), vm===null?null:col],
                         ['ATR (1h)', (num(r.atr_pct,2)||'—')+'%'],
@@ -3488,6 +3692,7 @@
                         anchorLabel: '進場價', anchorPx: z.entry, livePx: z.live_px,
                         since: z.since_pct==null?null:z.since_pct,
                         verdict: vd, progress: prog,
+                        side: z.side, tp: z.tp,
                         rows: [
                             // wolfPx, not this IIFE's local px(): the shared one
                             // prefixes $ and the anchor row above already does,
@@ -3636,6 +3841,7 @@
                           ' · ' + (f.touches || 0) + ' 次測試</span>',
                     anchorLabel: '進場價', anchorPx: f.entry, livePx: f.live_px,
                     since: since(f), verdict: verdictFor(f), progress: tpProgress(f),
+                    side: f.side, tp: f.tp,
                     rows: tradeRows(f),
                     tags: [
                         [f.full_setup ? '完整型態' : '部分型態', !!f.full_setup],
@@ -3838,11 +4044,25 @@
                             (window.wolfLang && window.wolfLang() === 'zh'
                               ? '前 ' + rare.toFixed(1) + '% 罕見'
                               : 'top ' + rare.toFixed(1) + '% rare') + '</span>',
-                    anchorLabel: '首次警報', anchorPx: r.first_px, livePx: r.live_px,
+                    // If the anchor was captured LATER than the episode started
+                    // (detection prices only exist from 2026-09-02, so a long
+                    // run can begin before its first recorded price), say so —
+                    // otherwise 警報後 silently measures from a different moment
+                    // than the age printed above it.
+                    anchorLabel: (r.first_px_ts && r.first_ts &&
+                                  r.first_px_ts - r.first_ts > 600)
+                        ? '記錄價 · ' + wolfAgo(r.first_px_ts)
+                        : '首次警報',
+                    anchorPx: r.first_px, livePx: r.live_px,
+                    anchorNone: '這輪開始前無記錄',
                     since: m, verdict: ch, travel: tv,
+                    side: 'long',            // OI's move is already signed by `moved()`
+                    trigger: Math.abs(Number(r.px_pct) || 0), vmode: 'oi',
+                    // The 2h OI/price pair moved into the grid below, where it
+                    // sits beside the shorter windows it should be compared
+                    // against instead of alone in a two-cell row.
+                    tf: wolfTfGrid(r.spans, ['15m', '30m', '1h', '2h'], '2h'),
                     rows: [
-                        ['OI 變化', (r.oi_pct >= 0 ? '+' : '') + r.oi_pct.toFixed(1) + '%', col],
-                        ['觸發時價', (r.px_pct >= 0 ? '+' : '') + r.px_pct.toFixed(1) + '%'],
                         ['未平倉額', wolfUsd(r.notional)],
                         ['多空比', lsr || '—']
                     ],
@@ -3925,15 +4145,12 @@
             // and a dictionary lookup — no exchange call is made on our
             // account. Only the price nodes are patched, so the strip does not
             // scroll-jump under a thumb.
+            // Prices are driven page-wide by wolfPriceTick (one request for
+            // every card on screen), so this board only needs its LIST refresh.
+            // It used to run its own 12s /api/crowd_radar poll for the price
+            // alone, which re-read the state file and re-serialised 20 rows to
+            // move four numbers.
             wolfLive('oi', load, 180000);
-            function tick() {
-                if (document.hidden) return;   // a background tab polls nothing
-                fetch('/api/crowd_radar')
-                    .then(function (r) { return r.ok ? r.json() : null; })
-                    .then(function (d) { if (d) patch(d.recent || []); })
-                    .catch(function () {});
-            }
-            if (window.wolfPoll) wolfPoll(tick, 12000); else setInterval(tick, 12000);
         })();
         </script>
 

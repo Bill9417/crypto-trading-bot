@@ -268,8 +268,27 @@ def assess(oi_series: list, px_series: list, span: int = SPAN_BARS,
     # generates most: "OI fires and the price has already flown". A percent
     # change over the window (px_pct) cannot answer that; it needs an absolute
     # anchor to compare a live price against.
+    # MULTI-SPAN READ, from the series already in hand. The single 2h number
+    # says a pile-up happened; it cannot say whether it is still building or
+    # already unwinding, and those are opposite trades. Four windows off the
+    # same arrays cost nothing — oi_history() already returns the full series
+    # for ONE request, so this is arithmetic, not bandwidth.
+    #
+    # A window longer than the data is omitted, not zero-filled: a fresh
+    # listing genuinely has no 2h read and printing 0.0% would assert its open
+    # interest had not moved.
+    spans = {}
+    for label, n in (("15m", 1), ("30m", 2), ("1h", 4), ("2h", 8)):
+        if len(oi_series) <= n or len(px_series) <= n:
+            continue
+        o0, p0 = oi_series[-1 - n], px_series[-1 - n]
+        if not o0 or not p0:
+            continue
+        spans[label] = {"oi": round((oi_now - o0) / abs(o0) * 100.0, 2),
+                        "px": round((px_now - p0) / abs(p0) * 100.0, 2)}
+
     out = {"oi_pct": round(oi_pct, 2), "px_pct": round(px_pct, 2),
-           "px": px_now,
+           "px": px_now, "spans": spans,
            "pctile": round(pctile, 1), "state": state,
            "samples": len(dist), "massive": False, "reason": None}
     if abs(oi_pct) < min_oi_pct:
@@ -686,7 +705,21 @@ def episodes(rows: list, gap: float = EPISODE_GAP_SEC) -> list:
         row = dict(newest)
         row["hits"] = len(run)
         row["first_ts"] = first.get("ts")
-        row["first_px"] = first.get("px")
+        # THE ANCHOR IS THE EARLIEST RECORDED PRICE IN THE RUN, not necessarily
+        # the price of the earliest alert. Detection prices only started being
+        # written on 2026-09-02, so a coin that has been building since before
+        # that has alerts with no `px` at the old end of its run — and reading
+        # first_px off run[-1] returned None for the whole episode even though a
+        # perfectly good anchor sat one row newer. Live, that blanked 警報後 on
+        # most of the board while the data to fill it was already there.
+        #
+        # first_px_ts travels WITH it. An anchor price and the time it was taken
+        # describe one moment and must not be reported as two: without this the
+        # card would measure "警報後" from a price captured hours after the
+        # timestamp printed beside it.
+        px_row = next((r for r in reversed(run) if r.get("px") is not None), None)
+        row["first_px"] = px_row.get("px") if px_row else None
+        row["first_px_ts"] = px_row.get("ts") if px_row else None
         out.append(row)
     return sorted(out, key=lambda r: -(r.get("ts") or 0))
 

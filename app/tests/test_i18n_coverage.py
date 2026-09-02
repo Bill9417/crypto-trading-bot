@@ -31,7 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # ones (/ was 113 → 60 → 38), because the new labels went into the phrase
 # table as they were written rather than after the fact.
 BUDGET = {
-    "/": 37,
+    "/": 36,
     "/copy": 15,
     "/market": 12,
     "/reality": 8,

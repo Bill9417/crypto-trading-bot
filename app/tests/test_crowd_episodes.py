@@ -15,11 +15,19 @@ The two things that make it honest rather than merely present:
     first time the coin ever appeared and the card ages into days — telling
     you a move started yesterday when it started twenty minutes ago.
 
-  · a missing px stays missing. Rows written before detection prices existed
-    have no anchor, and back-filling one from the current price would print
-    "+0.00% since alert" — an assertion that it has not moved, on exactly the
-    rows that cannot know. That is the fabricated-zero shape this repo has
-    already shipped four times.
+  · the anchor is the earliest RECORDED price in the run, and it carries its
+    own timestamp. Reading it off the oldest ALERT returned None for any run
+    that began before detection prices existed, even when a real price sat one
+    row newer — live, that blanked 警報後 on most of the board with the data to
+    fill it already in the store. Using a price that was actually taken at a
+    moment that actually happened is not back-filling; stamping `now`, or the
+    newest price, as the start would be, and that is the fabricated-zero shape
+    this repo has already shipped four times. When NO row in the run has a
+    price, it still reports nothing.
+
+Also covered: the multi-span read (15m/30m/1h/2h off one series), because a
+single 2h number says a pile-up happened and cannot say whether it is still
+building or already unwinding — opposite trades.
 """
 import os
 import sys
@@ -83,12 +91,42 @@ def test_alerts_inside_the_gap_stay_one_episode():
     assert out[0]["hits"] == 3 and out[0]["first_px"] == 1.0
 
 
-def test_a_missing_price_is_not_back_filled():
-    """A row with no px must report None, never the newest price — that would
-    assert a 0% move on a row that cannot know."""
-    rows = [_row("AAA", 3 * HOUR, px=5.0), _row("AAA", 1 * HOUR)]
+def test_the_anchor_is_the_earliest_RECORDED_price_in_the_run():
+    """Not necessarily the price of the earliest alert.
+
+    Detection prices only started being written on 2026-09-02, so a run that
+    began before that has alerts with no px at its old end. Reading the anchor
+    off the oldest row returned None for the whole episode while a perfectly
+    good price sat one row newer — live, that blanked 警報後 on most of the
+    board with the data to fill it already in the store.
+
+    This is NOT the back-filling this file guards against. The anchor is a
+    price that was actually recorded at a moment that actually happened; what
+    would be fabrication is stamping `now`, or the newest price, as the start.
+    """
+    rows = [_row("AAA", 3 * HOUR, px=5.0), _row("AAA", 1 * HOUR)]   # oldest has none
     out = CR.episodes(rows, gap=6 * HOUR)
-    assert out[0]["first_px"] is None
+    assert out[0]["first_px"] == 5.0
+    assert out[0]["first_ts"] == 1 * HOUR, "the run still starts when it started"
+    assert out[0]["first_px_ts"] == 3 * HOUR, \
+        "the anchor's own timestamp must travel with it — a price and the time "\
+        "it was taken describe one moment and must not be reported as two"
+
+
+def test_the_anchor_is_never_invented_when_no_row_has_a_price():
+    """The genuine missing case still reports nothing."""
+    rows = [_row("AAA", 3 * HOUR), _row("AAA", 1 * HOUR)]
+    out = CR.episodes(rows, gap=6 * HOUR)
+    assert out[0]["first_px"] is None and out[0]["first_px_ts"] is None
+
+
+def test_the_anchor_is_never_taken_from_a_newer_row_than_needed():
+    """Earliest recorded, not most recent — otherwise every card would read
+    close to +0.00% since alert."""
+    rows = [_row("AAA", 1 * HOUR, px=1.0), _row("AAA", 2 * HOUR, px=2.0),
+            _row("AAA", 3 * HOUR, px=3.0)]
+    out = CR.episodes(rows, gap=6 * HOUR)
+    assert out[0]["first_px"] == 1.0
 
 
 def test_symbols_do_not_leak_into_each_other():
@@ -119,3 +157,34 @@ def test_web_view_rows_carry_the_episode_fields():
     row = CR.web_view(store)["recent"][0]
     for k in ("hits", "first_ts", "first_px"):
         assert k in row, f"web_view dropped {k}"
+
+
+# ── multi-span read ─────────────────────────────────────────────────────────
+
+def test_spans_are_computed_off_the_series_already_in_hand():
+    """Four windows, no extra request: oi_history() returns the whole series
+    for one call, so this is arithmetic rather than bandwidth."""
+    oi = [100.0 + i for i in range(30)]
+    px = [10.0 + i * 0.1 for i in range(30)]
+    sp = CR.assess(oi, px, span=8, min_oi_pct=1.0, pctile_gate=50.0)["spans"]
+    assert set(sp) == {"15m", "30m", "1h", "2h"}
+    # a rising series must read positive and GROW with the window
+    assert 0 < sp["15m"]["oi"] < sp["30m"]["oi"] < sp["1h"]["oi"] < sp["2h"]["oi"]
+
+
+def test_a_window_longer_than_the_data_is_omitted_not_zeroed():
+    """A fresh listing genuinely has no 2h read. Printing 0.0% would assert its
+    open interest had not moved."""
+    oi = [100.0, 101.0, 103.0, 106.0, 110.0]
+    px = [10.0, 10.1, 10.2, 10.3, 10.4]
+    sp = CR.assess(oi, px, span=2, min_oi_pct=0.5, pctile_gate=50.0)["spans"]
+    assert "15m" in sp and "30m" in sp
+    assert "2h" not in sp, "a window with no data must be absent, not zero"
+
+
+def test_a_zero_baseline_is_skipped_rather_than_divided_by():
+    oi = [0.0, 0.0, 5.0, 9.0, 14.0]
+    px = [0.0, 1.0, 1.1, 1.2, 1.3]
+    sp = CR.assess(oi, px, span=2, min_oi_pct=0.5, pctile_gate=50.0)["spans"]
+    for v in sp.values():
+        assert v["oi"] == v["oi"] and v["px"] == v["px"]   # no NaN

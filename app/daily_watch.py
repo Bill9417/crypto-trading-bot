@@ -165,7 +165,7 @@ def _sightings() -> dict:
 REFRESH_SEC = float(os.getenv("WATCH_REFRESH_SEC", "300"))
 
 
-def refresh(now=None, force: bool = False) -> dict:
+def refresh(now=None, force: bool = False, price_of=None) -> dict:
     """Fold this moment's sightings into today's tally.
 
     Rate-limited: a call inside the cadence window returns today's tally
@@ -180,6 +180,29 @@ def refresh(now=None, force: bool = False) -> dict:
         return today
     for base, srcs in _sightings().items():
         rec = today["coins"].setdefault(base, {"srcs": {}, "hits": 0, "first": wall})
+        # THE PRICE WHEN THIS COIN WAS FIRST NAMED TODAY. Without it the list
+        # can say four engines flagged a coin and cannot say whether the move
+        # they were describing has already happened — which is the only thing
+        # a reader wants from a watchlist they are seeing hours later.
+        #
+        # `price_of` is injected rather than imported: this module reads other
+        # engines' STATE FILES and makes no exchange call of its own, and that
+        # property is worth more than the convenience of reaching for a client
+        # here. The web layer passes one backed by the shared ticker snapshot.
+        #
+        # Stamped once. A rec that already has an anchor keeps it — restamping
+        # on a later refresh would silently move the reference to now and make
+        # every row read "+0.00% since". first_px_ts records WHEN the anchor
+        # was taken, because a coin already on the list when this shipped gets
+        # its anchor late and the card must not imply it was the first price.
+        if price_of is not None and rec.get("first_px") is None:
+            try:
+                px = price_of(base)
+            except Exception:  # noqa: BLE001 — a watchlist never breaks on a price
+                px = None
+            if px:
+                rec["first_px"] = float(px)
+                rec["first_px_ts"] = wall
         for src, info in srcs.items():
             text, side = info["note"], info.get("side")
             # One count per refresh per engine. That is guaranteed by the
@@ -203,11 +226,11 @@ def refresh(now=None, force: bool = False) -> dict:
     return today
 
 
-def top(n: int = None, now=None, do_refresh: bool = True) -> dict:
+def top(n: int = None, now=None, do_refresh: bool = True, price_of=None) -> dict:
     n = TOP_N if n is None else n
     now = now or datetime.now(TZ)
     day = today_str(now)
-    today = refresh(now) if do_refresh else ((_load().get(day)) or
+    today = refresh(now, price_of=price_of) if do_refresh else ((_load().get(day)) or
                                              {"coins": {}, "refreshes": 0})
     rows = []
     for base, rec in (today.get("coins") or {}).items():
@@ -225,6 +248,9 @@ def top(n: int = None, now=None, do_refresh: bool = True) -> dict:
             "engines": len(srcs),
             "hits": rec.get("hits", 0),
             "last": rec.get("last", 0),
+            "first": rec.get("first", 0),
+            "first_px": rec.get("first_px"),
+            "first_px_ts": rec.get("first_px_ts"),
             "why": [{"src": s, "label": SRC_ZH.get(s, s),
                      "note": v.get("note"), "n": v.get("n", 0)}
                     for s, v in sorted(srcs.items(), key=lambda kv: -kv[1]["n"])],

@@ -242,6 +242,11 @@ WORDS = {
         "target is given.",
     # 🐋 OI 異常 card — the alert-age / already-moved read
     "首次警報": "first alert", "即時價格": "live price", "警報後": "since alert",
+    # The verdict chip carries a ⚠ prefix when it is a warning, so the WHOLE
+    # node is "⚠ 走一半" and the bare key below never matches it.
+    "⚠ 走一半": "⚠ half done", "⚠ 已走完": "⚠ mostly done",
+    "⚠ 已破停損": "⚠ stop broken",
+    "這輪開始前無記錄": "no price before this run",
     "尚未記錄": "not recorded", "已走完": "mostly done", "走一半": "half done",
     "仍在起點": "still early", "反向": "went the other way",
     "小型": "small cap", "中型": "mid cap", "大型": "large cap",
