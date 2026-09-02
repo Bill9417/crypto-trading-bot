@@ -1808,7 +1808,7 @@ f_dirBg(color c) => color.new(c, 88)
 // a labeled divider, then 7 factor rows. Declared at 14 — table.cell() past
 // the declared row count is a runtime error, not a clipped table, so the
 // count must lead the layout.
-var table infoPanel = table.new(f_panelpos(panelPos), 2, 14, bgcolor=color.new(#0d0d12, 15), border_color=color.new(color.gray, 65), border_width=1, frame_color=color.new(color.gray, 45), frame_width=1, force_overlay=true)
+var table infoPanel = table.new(f_panelpos(panelPos), 2, 17, bgcolor=color.new(#0d0d12, 15), border_color=color.new(color.gray, 65), border_width=1, frame_color=color.new(color.gray, 45), frame_width=1, force_overlay=true)
 
 if barstate.islast and showPanel
     // score → accent color + bias text
@@ -1873,20 +1873,49 @@ if barstate.islast and showPanel
         table.cell(infoPanel, 0, 6, " FACTOR BREAKDOWN", text_color=color.new(color.silver, 25), text_size=size.tiny, text_halign=text.align_left, bgcolor=color.new(#16161f, 0))
         table.cell(infoPanel, 1, 6, "", bgcolor=color.new(#16161f, 0))
 
-        table.cell(infoPanel, 0, 7, " EMA Stack",   text_color=color.silver, text_size=panelSize, text_halign=text.align_left, bgcolor=f_dirBg(f_rowCol(stackSpeaks, fEMAstack)))
+        table.cell(infoPanel, 0, 7, " EMA Stack   w20 ·+0.146",   text_color=color.silver, text_size=panelSize, text_halign=text.align_left, bgcolor=f_dirBg(f_rowCol(stackSpeaks, fEMAstack)))
         table.cell(infoPanel, 1, 7, f_rowTxt(stackSpeaks, fEMAstack) + " ", text_color=f_rowCol(stackSpeaks, fEMAstack), text_size=panelSize, text_halign=text.align_right, bgcolor=f_dirBg(f_rowCol(stackSpeaks, fEMAstack)))
-        table.cell(infoPanel, 0, 8, " Px vs 200",    text_color=color.silver, text_size=panelSize, text_halign=text.align_left, bgcolor=f_dirBg(f_rowCol(ema200Speaks, fEMA200)))
+        table.cell(infoPanel, 0, 8, " Px vs 200   w15 ·+0.095",    text_color=color.silver, text_size=panelSize, text_halign=text.align_left, bgcolor=f_dirBg(f_rowCol(ema200Speaks, fEMA200)))
         table.cell(infoPanel, 1, 8, f_rowTxt(ema200Speaks, fEMA200) + " ", text_color=f_rowCol(ema200Speaks, fEMA200), text_size=panelSize, text_halign=text.align_right, bgcolor=f_dirBg(f_rowCol(ema200Speaks, fEMA200)))
-        table.cell(infoPanel, 0, 9, " SMC",          text_color=color.silver, text_size=panelSize, text_halign=text.align_left, bgcolor=f_dirBg(f_rowCol(smcSpeaks, fSMC)))
+        table.cell(infoPanel, 0, 9, " SMC ⚠       w25 ·+0.031",          text_color=color.silver, text_size=panelSize, text_halign=text.align_left, bgcolor=f_dirBg(f_rowCol(smcSpeaks, fSMC)))
         table.cell(infoPanel, 1, 9, f_rowTxt(smcSpeaks, fSMC) + " ", text_color=f_rowCol(smcSpeaks, fSMC), text_size=panelSize, text_halign=text.align_right, bgcolor=f_dirBg(f_rowCol(smcSpeaks, fSMC)))
-        table.cell(infoPanel, 0, 10, " Vegas",        text_color=color.silver, text_size=panelSize, text_halign=text.align_left, bgcolor=f_dirBg(f_rowCol(vegasSpeaks, fVegas)))
+        table.cell(infoPanel, 0, 10, " Vegas       w15 ·+0.094",        text_color=color.silver, text_size=panelSize, text_halign=text.align_left, bgcolor=f_dirBg(f_rowCol(vegasSpeaks, fVegas)))
         table.cell(infoPanel, 1, 10, f_rowTxt(vegasSpeaks, fVegas) + " ", text_color=f_rowCol(vegasSpeaks, fVegas), text_size=panelSize, text_halign=text.align_right, bgcolor=f_dirBg(f_rowCol(vegasSpeaks, fVegas)))
-        table.cell(infoPanel, 0, 11, " Tunnel",      text_color=color.silver, text_size=panelSize, text_halign=text.align_left, bgcolor=f_dirBg(f_rowCol(tunnelSpeaks, fTunnel)))
+        table.cell(infoPanel, 0, 11, " Tunnel      w10 ·+0.119",      text_color=color.silver, text_size=panelSize, text_halign=text.align_left, bgcolor=f_dirBg(f_rowCol(tunnelSpeaks, fTunnel)))
         table.cell(infoPanel, 1, 11, f_rowTxt(tunnelSpeaks, fTunnel) + " ", text_color=f_rowCol(tunnelSpeaks, fTunnel), text_size=panelSize, text_halign=text.align_right, bgcolor=f_dirBg(f_rowCol(tunnelSpeaks, fTunnel)))
-        table.cell(infoPanel, 0, 12, " TL Break",    text_color=color.silver, text_size=panelSize, text_halign=text.align_left, bgcolor=f_dirBg(f_rowCol(tlFresh, fTrendln)))
+        table.cell(infoPanel, 0, 12, " TL Break    w05 · not m.",    text_color=color.silver, text_size=panelSize, text_halign=text.align_left, bgcolor=f_dirBg(f_rowCol(tlFresh, fTrendln)))
         table.cell(infoPanel, 1, 12, f_rowTxt(tlFresh, fTrendln) + " ", text_color=f_rowCol(tlFresh, fTrendln), text_size=panelSize, text_halign=text.align_right, bgcolor=f_dirBg(f_rowCol(tlFresh, fTrendln)))
-        table.cell(infoPanel, 0, 13, " Volume",      text_color=color.silver, text_size=panelSize, text_halign=text.align_left, bgcolor=f_dirBg(f_rowCol(volSpeaks, fVolume)))
+        table.cell(infoPanel, 0, 13, " Volume      w10 ·+0.106",      text_color=color.silver, text_size=panelSize, text_halign=text.align_left, bgcolor=f_dirBg(f_rowCol(volSpeaks, fVolume)))
         table.cell(infoPanel, 1, 13, f_rowTxt(volSpeaks, fVolume) + " ", text_color=f_rowCol(volSpeaks, fVolume), text_size=panelSize, text_halign=text.align_right, bgcolor=f_dirBg(f_rowCol(volSpeaks, fVolume)))
+
+    // ── v4: WHAT THE SCORE IS WORTH ─────────────────────────────────────────
+    // The panel could tell you the score was 82 and could not tell you whether
+    // 82 was worth acting on. It is now measured: 25 Binance perps, 15m,
+    // 2025-12 → 2026-08, 582,204 readings over 264 days, MARKET-NEUTRAL (each
+    // coin's forward return minus what every other coin did the same minute).
+    // Neutralising is the test, not a refinement — raw, every factor looks
+    // strong, because all seven are variants of "price is above a moving
+    // average" and the sample is a bull run.
+    //
+    //   long >= 70   +0.164 ATR gross, interval clear of zero  ← real
+    //   15m cost      0.772 ATR per round trip                 ← 6x larger
+    //
+    // So the meter carries genuine information and cannot pay for a 15m round
+    // trip with it. Holding longer closes the gap and never crosses it: 12h
+    // -0.651 net, 96h -0.181, 192h -0.011 — break-even at eight days, with an
+    // interval too wide to claim. The per-factor edges on the rows above come
+    // from the same run; note SMC carries the LARGEST weight for the WEAKEST
+    // edge, and that refitting the weights changed nothing out of sample
+    // (+0.1148 vs the shipped +0.1153), which is why they are untouched.
+    //
+    // Rows follow whichever block is above them, so nothing renders a gap.
+    mRow = showFactors ? 14 : 6
+    table.cell(infoPanel, 0, mRow, " MEASURED · 582k reads", text_color=color.new(color.silver, 25), text_size=size.tiny, text_halign=text.align_left, bgcolor=color.new(#16161f, 0))
+    table.cell(infoPanel, 1, mRow, "", bgcolor=color.new(#16161f, 0))
+    table.cell(infoPanel, 0, mRow + 1, " Gross @ ≥70", text_color=color.silver, text_size=panelSize, text_halign=text.align_left)
+    table.cell(infoPanel, 1, mRow + 1, "+0.164 ATR ", text_color=#26a69a, text_size=panelSize, text_halign=text.align_right)
+    table.cell(infoPanel, 0, mRow + 2, " 15m round trip", text_color=color.silver, text_size=panelSize, text_halign=text.align_left)
+    table.cell(infoPanel, 1, mRow + 2, "−0.772 ATR ⚠ ", text_color=#ef5350, text_size=panelSize, text_halign=text.align_right)
 
 // ── inputs first: Pine resolves identifiers top-down, so a function
 // ── may only read what is already declared above it. f_tfLevels()
