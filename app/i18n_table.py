@@ -226,6 +226,10 @@ STATES = {
 WORDS = {
     # ── 2026-08-31 coverage pass ─────────────────────────────────────────
     # Sector buckets and market-cap tiers, rendered as bare labels in a chip.
+    # 🐋 OI 異常 card — the alert-age / already-moved read
+    "首次警報": "first alert", "即時價格": "live price", "警報後": "since alert",
+    "尚未記錄": "not recorded", "已走完": "mostly done", "走一半": "half done",
+    "仍在起點": "still early", "反向": "went the other way",
     "小型": "small cap", "中型": "mid cap", "大型": "large cap",
     # /strategies panel headings — whole nodes, so an exact key is safe.
     "策略一 · 多重共振": "Strategy 1 · Confluence Lights",
@@ -359,6 +363,7 @@ SUB_OK = {
     # the signals go into the 30-minute digest"). Handled at the JS source.
     "量 ": "vol ",
     "持倉 -": "held -",
+    "觸發 ": "fired ", " 則": "x", "觸發時 ": "at trigger ",
     "・掛單中": "· order resting", "筆・持倉": " trades · held", "／筆": "/trade",
     "Vol 張": "Vol lots", "台北 · ": "Taipei · ",
     # ── Longer forms that REPAIR six shipped SUB_OK keys. Each of the six is

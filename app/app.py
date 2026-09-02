@@ -575,6 +575,27 @@ _ticker_snapshot = TickerSnapshot(rest_client,
                                   max_stale=float(os.getenv("LIVE_PRICE_MAX_STALE", "60")))
 
 
+def live_prices_for(symbols):
+    """{ccxt symbol: last price} from the shared snapshot, plus its age.
+
+    Split out because two boards now need the same thing for the same reason:
+    a signal card that shows the price it FIRED at, with no price beside it,
+    cannot answer the only question the reader has — is this still there, or
+    has it already gone. Never raises; a board without live prices degrades to
+    the anchor alone rather than to an error.
+    """
+    want = [x for x in dict.fromkeys(symbols) if x]
+    if not want:
+        return {}, None
+    try:
+        tickers, age = _ticker_snapshot.get(want)
+        return ({k: (v or {}).get("last") for k, v in (tickers or {}).items()},
+                age)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[live] snapshot failed: {exc}")
+        return {}, None
+
+
 def fetch_live_tickers(symbols):
     """Prices for `symbols` from the shared snapshot. Never blocks on the
     exchange unless the snapshot is older than max_stale."""
@@ -767,7 +788,7 @@ def sync_record_states_in_scan_data() -> None:
 # this ONE value whenever app.css / i18n.js change and every template busts its
 # cache — no more hunting down 10 hardcoded copies (which once shipped an
 # unstyled page to users). Templates reference it as ?v={{ asset_ver }}.
-ASSET_VER = "20260904"
+ASSET_VER = "20260905"
 
 
 @app.context_processor
@@ -4101,7 +4122,26 @@ def api_zones():
     """
     try:
         import zone_outcomes
-        return jsonify(_json_safe(zone_outcomes.web_view()))
+        view = _json_safe(zone_outcomes.web_view())
+        # Live price beside the entry the signal fired at. The anchor was
+        # already here (`entry`) and the board still could not say whether
+        # price had walked away from it — so a zone that fired two hours ago
+        # and a zone that fired two minutes ago read identically.
+        rows = (view.get("open") or []) + (view.get("recent") or [])
+        px, age = live_prices_for([r.get("symbol") for r in rows])
+        for r in rows:
+            live = px.get(r.get("symbol"))
+            r["live_px"] = live
+            e = r.get("entry")
+            # Signed so positive always means "toward the target", short or
+            # long — otherwise the reader does the sign arithmetic per card.
+            if live and e:
+                raw = (live - e) / e * 100
+                r["since_pct"] = round(raw if r.get("side") == "long" else -raw, 2)
+            else:
+                r["since_pct"] = None
+        view["px_age"] = round(age, 1) if age is not None else None
+        return jsonify(view)
     except Exception as e:  # noqa: BLE001
         print(f"[zones] view failed: {e}")
         return jsonify({"recent": [], "open": [], "closed": [], "stats": {},
@@ -4356,13 +4396,56 @@ def api_flow():
 @app.route("/api/crowd_radar")
 @login_required
 def api_crowd_radar():
-    """Latest extreme open-interest builds. Reads the scanner's state file —
-    no exchange call — so polling this is free."""
+    """Latest extreme open-interest builds, each with a LIVE price beside the
+    price it fired at.
+
+    Reads the scanner's state file, then overlays the shared ticker snapshot —
+    still no exchange call of its own (the snapshot is refreshed in the
+    background and shared by every board), so polling stays free.
+
+    WHY THE LIVE PRICE IS HERE AND NOT ONLY IN THE BROWSER. The question this
+    card exists to answer is "am I early or is this already gone" — and that
+    needs the fill price at DETECTION next to the price now. The browser has
+    neither; only the store knows the first and only the snapshot knows the
+    second, so the join happens where both are.
+    """
     try:
         import crowd_radar
-        return jsonify(crowd_radar.web_view())
+        view = crowd_radar.web_view()
     except Exception as e:  # noqa: BLE001
         return jsonify({"recent": [], "ran_ts": 0, "error": str(e)[:150]}), 200
+
+    rows = view.get("recent") or []
+    try:
+        # A raw Binance id ("TUSDT") is NOT a ccxt symbol ("T/USDT:USDT"), and
+        # this project has already paid for building one from the other: the
+        # S1 mirror matched a Binance ticker to a different Bybit coin by base
+        # name and sized 344x over. So the map comes from the exchange's OWN
+        # market list, where market['id'] is the authoritative raw id.
+        markets = rest_client.exchange.markets or {}
+        if not markets:
+            rest_client.exchange.load_markets()
+            markets = rest_client.exchange.markets or {}
+        by_id = {m.get("id"): sym for sym, m in markets.items()
+                 if m.get("swap") and m.get("quote") == "USDT"}
+        want = [by_id.get(r.get("symbol")) for r in rows]
+        tickers, age = _ticker_snapshot.get([w for w in want if w])
+        for r, ccxt_sym in zip(rows, want, strict=True):
+            t = tickers.get(ccxt_sym) if ccxt_sym else None
+            live = (t or {}).get("last")
+            r["live_px"] = live
+            first = r.get("first_px")
+            # Both legs required. A card that prints a move computed against a
+            # price nobody recorded is the fabricated-zero shape: it would read
+            # as "it has not moved" on exactly the rows that predate the
+            # detection price.
+            r["since_pct"] = (round((live - first) / first * 100, 2)
+                              if live and first else None)
+        view["px_age"] = round(age, 1) if age is not None else None
+    except Exception as e:  # noqa: BLE001 — the board degrades to no live price
+        print(f"[crowd] live price overlay failed: {e}")
+        view["px_age"] = None
+    return jsonify(view)
 
 
 @app.route("/api/market_intel")

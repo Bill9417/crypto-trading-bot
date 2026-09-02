@@ -342,6 +342,90 @@
            :empty, which whitespace and a comment node defeat, or on [hidden],
            which an inline display:none never sets. */
         .status-row:not(:has(> .prot-banner.ok, > .prot-banner.warn)) { display: none; }
+        /* ── 🐋 OI 異常 signal cards ─────────────────────────────────────
+           The card answers one question — am I early, or has this already
+           gone — so the layout is built around that answer: the two prices
+           sit on one baseline, and the bar underneath shows how far price has
+           travelled since the alert AGAINST the move that raised it. A number
+           you have to compare to another number is slower than a bar. */
+        .oi-card {
+            flex: 0 0 auto; width: 252px; display: block; position: relative;
+            text-decoration: none; color: inherit; overflow: hidden;
+            padding: 12px 13px 11px; border-radius: 16px;
+            border: 1px solid rgba(255,255,255,.10);
+            background:
+                radial-gradient(120% 90% at 0% 0%, var(--oi-glow, transparent) 0%, transparent 58%),
+                linear-gradient(158deg, rgba(255,255,255,.055), rgba(255,255,255,.012));
+            box-shadow: 0 3px 18px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.06);
+            transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+        }
+        .oi-card::before {
+            content: ""; position: absolute; inset: 0 auto 0 0; width: 3px;
+            background: var(--oi-c, #4ade80); opacity: .9;
+        }
+        .oi-card:hover {
+            transform: translateY(-2px); border-color: var(--oi-c, #4ade80);
+            box-shadow: 0 8px 26px rgba(0,0,0,.5), 0 0 0 1px var(--oi-c, #4ade80) inset;
+        }
+        .oi-top { display: flex; align-items: center; gap: 7px; }
+        .oi-sym { font-weight: 900; font-size: 1rem; letter-spacing: -.01em; }
+        .oi-read {
+            font-size: .68rem; font-weight: 800; color: var(--oi-c, #4ade80);
+            background: color-mix(in srgb, var(--oi-c, #4ade80) 14%, transparent);
+            border: 1px solid color-mix(in srgb, var(--oi-c, #4ade80) 34%, transparent);
+            border-radius: 7px; padding: 2px 7px; white-space: nowrap;
+        }
+        .oi-age { margin-left: auto; font-size: .68rem; color: var(--wolf-muted, #8a99ad); white-space: nowrap; }
+        .oi-meta { display: flex; align-items: center; gap: 6px; margin-top: 7px; flex-wrap: wrap; }
+        .oi-hits {
+            font-size: .68rem; font-weight: 800; color: var(--wolf-text, #f3f5f8);
+            background: rgba(255,255,255,.07); border-radius: 6px; padding: 2px 7px;
+        }
+        .oi-dim { font-size: .68rem; color: var(--wolf-muted, #8a99ad); }
+        .oi-px { display: flex; align-items: flex-end; gap: 10px; margin-top: 10px; }
+        .oi-px > div { flex: 1 1 0; min-width: 0; }
+        .oi-k { font-size: .68rem; color: var(--wolf-muted, #8a99ad); margin-bottom: 1px; }
+        .oi-v { font-weight: 800; font-size: .9rem; font-variant-numeric: tabular-nums; }
+        .oi-v.none { font-weight: 600; font-size: .72rem; opacity: .5; }
+        .oi-live-wrap { text-align: right; }
+        /* the live dot is the only thing on the card that says "this number is
+           still moving" — a static price and a live one look identical */
+        .oi-dot {
+            display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+            background: #4ade80; margin-right: 5px; vertical-align: middle;
+            animation: oi-pulse 2.4s ease-in-out infinite;
+        }
+        @keyframes oi-pulse { 0%,100% { opacity: .35; } 50% { opacity: 1; } }
+        .oi-v.flash { animation: oi-flash .9s ease-out; }
+        @keyframes oi-flash {
+            0% { color: var(--oi-c, #4ade80); text-shadow: 0 0 12px var(--oi-c, #4ade80); }
+            100% { color: inherit; text-shadow: none; }
+        }
+        .oi-since {
+            display: flex; align-items: center; gap: 7px; margin-top: 10px;
+            border-top: 1px solid rgba(255,255,255,.08); padding-top: 9px;
+        }
+        .oi-mv { font-weight: 900; font-size: 1rem; font-variant-numeric: tabular-nums; }
+        .oi-ch {
+            margin-left: auto; font-size: .68rem; font-weight: 800;
+            border-radius: 7px; padding: 2px 8px; white-space: nowrap;
+        }
+        /* Travelled-vs-trigger. Full bar = price has already moved as far
+           since the alert as the move that raised the alert. */
+        .oi-bar {
+            position: relative; height: 4px; border-radius: 3px; margin-top: 8px;
+            background: rgba(255,255,255,.07); overflow: hidden;
+        }
+        .oi-bar > i {
+            position: absolute; inset: 0 auto 0 0; border-radius: 3px;
+            background: linear-gradient(90deg, #4ade80, #ffb300 68%, #fb923c);
+            transition: width .5s cubic-bezier(.22,.61,.36,1);
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .oi-dot { animation: none; opacity: .8; }
+            .oi-v.flash { animation: none; }
+            .oi-bar > i { transition: none; }
+        }
         .prot-banner { display:flex; align-items:center; gap:10px; text-decoration:none; border-radius:12px;
             padding:8px 14px; font-size:.78rem; border:1px solid; }
         .prot-banner .pb-go { margin-left:auto; font-weight:800; opacity:.85; font-size:.72rem; }
@@ -3447,30 +3531,133 @@
                 if (v >= 1e3) return '$' + (v / 1e3).toFixed(0) + 'K';
                 return '$' + v.toFixed(0);
             }
+            function px(v) {
+                v = Number(v);
+                if (!isFinite(v) || v === 0) return '—';
+                var d = v >= 1000 ? 1 : v >= 1 ? 3 : v >= 0.01 ? 5 : 7;
+                return '$' + v.toFixed(d);
+            }
+            // The move SINCE the alert, signed so that positive always means
+            // "it went the way the signal pointed". A short build that pays is
+            // price falling, and printing that as −12% next to a bearish read
+            // makes the reader do the sign arithmetic on every card.
+            function moved(r) {
+                if (r.since_pct == null) return null;
+                var meta = READ[r.state];
+                return meta && meta.bull ? r.since_pct : -r.since_pct;
+            }
+            // ARE YOU EARLY OR IS IT GONE? This is the whole point of the card
+            // and the one thing the old chip could not say.
+            //
+            // The bar is NOT a number I picked: it is the move that triggered
+            // the alert in the first place (px_pct over the detection window).
+            // Once price has travelled further SINCE the alert than the move
+            // that raised it, most of what the signal described has already
+            // happened — stated as a comparison the reader can check, not as a
+            // confidence score with a hidden threshold.
+            function chase(r) {
+                var m = moved(r);
+                if (m == null) return null;
+                var trigger = Math.abs(Number(r.px_pct) || 0);
+                if (m < 0) return {txt: '反向', col: '#f87171', warn: false};
+                if (trigger > 0 && m >= trigger) return {txt: '已走完', col: '#fb923c', warn: true};
+                if (trigger > 0 && m >= trigger * 0.5) return {txt: '走一半', col: '#ffb300', warn: true};
+                return {txt: '仍在起點', col: '#4ade80', warn: false};
+            }
+            // How far price has travelled since the alert, as a FRACTION of
+            // the move that raised the alert. 1.0 = it has already gone as far
+            // again as the move being reported. Returns null when either leg
+            // is missing rather than defaulting to 0, which would draw an
+            // empty bar meaning "nothing has happened" on a card that cannot
+            // know whether anything has.
+            function travelled(r) {
+                var m = moved(r), trig = Math.abs(Number(r.px_pct) || 0);
+                if (m == null || !trig) return null;
+                return Math.max(0, m) / trig;
+            }
             function chip(r) {
                 var meta = READ[r.state] || {zh: r.state, ico: '•', bull: true, build: true};
-                var col = meta.bull ? 'var(--long, #4ade80)' : 'var(--short, #f87171)';
+                var col = meta.bull ? '#4ade80' : '#f87171';
                 var base = (r.symbol || '').replace(/USDT$/, '');
                 var rare = Math.max(0.1, 100 - (r.pctile || 0));
-                // /coin — see the note on the flip strip above.
-                return '<a href="/coin/' + encodeURIComponent(base) + '" style="' +
-                    'flex:0 0 auto; min-width:132px; text-decoration:none; color:inherit;' +
-                    'background:rgba(255,255,255,.03); border:1px solid ' + col + ';' +
-                    'border-radius:12px; padding:8px 11px; display:block;">' +
-                    '<div style="font-weight:800; font-size:.82rem;">' + base + ' ' + meta.ico + '</div>' +
-                    '<div style="font-size:.95rem; font-weight:800; color:' + col + ';">' +
-                        (r.oi_pct >= 0 ? '+' : '') + r.oi_pct.toFixed(1) +
-                        '% <span style="font-size:0.68rem; opacity:.65;">OI</span></div>' +
-                    '<div style="font-size:0.68rem; color:' + col + '; opacity:.9;">' + meta.zh + '</div>' +
-                    '<div style="font-size:0.68rem; color:var(--wolf-muted, #8a99ad); margin-top:2px;">' +
-                        '價 ' + (r.px_pct >= 0 ? '+' : '') + r.px_pct.toFixed(1) + '% · 前' + rare.toFixed(1) + '%</div>' +
-                    // Size is the caveat made visible. Most of this universe is
-                    // 小型, where the same +20% can be one trader rather than a
-                    // crowd — so the money is on the chip instead of the symbol
-                    // being excluded and the event silently never reported.
-                    '<div style="font-size:0.68rem; color:var(--wolf-muted, #8a99ad);">' +
-                        (r.tier || '') + ' ' + usd(r.notional) + ' OI</div>' +
-                    '<div style="font-size:0.68rem; color:var(--wolf-muted, #8a99ad);">' + ago(r.ts) + '</div></a>';
+                var m = moved(r), ch = chase(r), tv = travelled(r);
+                var mCol = m == null ? 'var(--wolf-muted,#8a99ad)' : m >= 0 ? '#4ade80' : '#f87171';
+                var glow = meta.bull ? 'rgba(74,222,128,.13)' : 'rgba(248,113,113,.13)';
+                return '<a href="/coin/' + encodeURIComponent(base) + '" class="oi-card"' +
+                    ' data-sym="' + encodeURIComponent(r.symbol || '') + '"' +
+                    ' style="--oi-c:' + col + '; --oi-glow:' + glow + ';">' +
+                    '<div class="oi-top">' +
+                      '<span class="oi-sym">' + base + '</span>' +
+                      '<span class="oi-read">' + meta.ico + ' ' + meta.zh + '</span>' +
+                      '<span class="oi-age">' + ago(r.first_ts || r.ts) + '</span>' +
+                    '</div>' +
+                    '<div class="oi-meta">' +
+                      '<span class="oi-hits">觸發 ' + (r.hits || 1) + ' 則</span>' +
+                      '<span class="oi-dim">前 ' + rare.toFixed(1) + '% · OI ' +
+                        (r.oi_pct >= 0 ? '+' : '') + r.oi_pct.toFixed(1) + '%</span>' +
+                    '</div>' +
+                    '<div class="oi-px">' +
+                      '<div><div class="oi-k">首次警報</div>' +
+                        '<div class="oi-first oi-v' + (r.first_px ? '' : ' none') + '">' +
+                          (r.first_px ? px(r.first_px) : '尚未記錄') + '</div></div>' +
+                      '<div class="oi-live-wrap"><div class="oi-k">即時價格</div>' +
+                        '<div class="oi-v"><span class="oi-dot"></span>' +
+                          '<span class="oi-live">' + px(r.live_px) + '</span></div></div>' +
+                    '</div>' +
+                    '<div class="oi-since">' +
+                      '<span class="oi-k" style="margin:0;">警報後</span>' +
+                      '<span class="oi-mv" style="color:' + mCol + ';">' +
+                        (m == null ? '—' : (m >= 0 ? '▲ +' : '▼ ') + m.toFixed(2) + '%') + '</span>' +
+                      (ch ? '<span class="oi-ch" style="color:' + ch.col + '; background:' +
+                        'color-mix(in srgb, ' + ch.col + ' 15%, transparent);">' +
+                        (ch.warn ? '⚠ ' : '') + ch.txt + '</span>' : '') +
+                    '</div>' +
+                    '<div class="oi-bar"><i style="width:' +
+                      (tv == null ? 0 : Math.min(100, tv * 100)).toFixed(0) + '%"></i></div>' +
+                    '<div class="oi-dim" style="margin-top:7px;">' +
+                      (r.tier || '') + ' ' + usd(r.notional) + ' OI · 觸發時 ' +
+                      (r.px_pct >= 0 ? '+' : '') + r.px_pct.toFixed(1) + '%</div></a>';
+            }
+            // Price-only repaint. Re-rendering the whole strip every ten
+            // seconds would reset its horizontal scroll while you are reading
+            // it, and make the row flicker — so the fast path touches only the
+            // three nodes whose numbers actually move.
+            function patch(rows) {
+                var by = {};
+                (rows || []).forEach(function (r) { by[r.symbol] = r; });
+                document.querySelectorAll('#oi-row .oi-card').forEach(function (el) {
+                    var r = by[decodeURIComponent(el.getAttribute('data-sym') || '')];
+                    if (!r) return;
+                    var live = el.querySelector('.oi-live');
+                    if (live) {
+                        var now = px(r.live_px);
+                        if (live.textContent !== now) {
+                            live.textContent = now;
+                            // restart the flash: removing the class is not
+                            // enough on its own, the element has to reflow
+                            // before the animation will play a second time
+                            var box = live.parentElement;
+                            box.classList.remove('flash');
+                            void box.offsetWidth;
+                            box.classList.add('flash');
+                        }
+                    }
+                    var m = moved(r), ch = chase(r);
+                    var mv = el.querySelector('.oi-mv');
+                    if (mv) {
+                        mv.textContent = m == null ? '—' : (m >= 0 ? '▲ +' : '▼ ') + m.toFixed(2) + '%';
+                        mv.style.color = m == null ? 'var(--wolf-muted,#8a99ad)' : m >= 0 ? '#4ade80' : '#f87171';
+                    }
+                    var chEl = el.querySelector('.oi-ch');
+                    if (chEl && ch) {
+                        chEl.textContent = (ch.warn ? '⚠ ' : '') + ch.txt;
+                        chEl.style.color = ch.col;
+                        chEl.style.background = 'color-mix(in srgb, ' + ch.col + ' 15%, transparent)';
+                    }
+                    var bar = el.querySelector('.oi-bar > i'), tv = travelled(r);
+                    if (bar) bar.style.width =
+                        (tv == null ? 0 : Math.min(100, tv * 100)).toFixed(0) + '%';
+                });
             }
             function load() {
                 fetch('/api/crowd_radar')
@@ -3495,13 +3682,27 @@
                     .catch(function () {});
             }
             load();
-            // 30s: the scanner re-scans every sweep, and this endpoint only
-            // reads a file, so polling faster than the producer costs nothing
-            // and shows a new pile-up the moment it is written.
-            // Was 30s "because polling faster than the producer costs nothing".
-            // A push costs less again AND arrives sooner: the card now updates
-            // when crowd_radar_state.json is written rather than up to 30s after.
+            // TWO CADENCES, because two different things change at two speeds.
+            //
+            // The LIST changes when the scanner writes a new pile-up — pushed,
+            // with a slow poll behind it. That was already right.
+            //
+            // The PRICE changes constantly, and the price is what the card is
+            // now for: "警報後 +X%" is stale the moment it is painted. The
+            // shared ticker snapshot refreshes on its own every 8s and is used
+            // by every board, so asking for it every 12s costs one file read
+            // and a dictionary lookup — no exchange call is made on our
+            // account. Only the price nodes are patched, so the strip does not
+            // scroll-jump under a thumb.
             wolfLive('oi', load, 180000);
+            function tick() {
+                if (document.hidden) return;   // a background tab polls nothing
+                fetch('/api/crowd_radar')
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .then(function (d) { if (d) patch(d.recent || []); })
+                    .catch(function () {});
+            }
+            if (window.wolfPoll) wolfPoll(tick, 12000); else setInterval(tick, 12000);
         })();
         </script>
 

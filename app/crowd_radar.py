@@ -262,7 +262,14 @@ def assess(oi_series: list, px_series: list, span: int = SPAN_BARS,
     pctile = percentile_of(dist, oi_pct)
     state = oi_read(oi_pct, px_pct)
 
+    # `px` is the price AT DETECTION. Without it the board can say a coin
+    # piled on open interest and cannot say how much of the move had already
+    # happened by the time you read it — which is the complaint this radar
+    # generates most: "OI fires and the price has already flown". A percent
+    # change over the window (px_pct) cannot answer that; it needs an absolute
+    # anchor to compare a live price against.
     out = {"oi_pct": round(oi_pct, 2), "px_pct": round(px_pct, 2),
+           "px": px_now,
            "pctile": round(pctile, 1), "state": state,
            "samples": len(dist), "massive": False, "reason": None}
     if abs(oi_pct) < min_oi_pct:
@@ -633,10 +640,61 @@ def dedupe_recent(rows: list) -> list:
     return out
 
 
+# How long a symbol must stay quiet before its next alert counts as a NEW
+# episode rather than a continuation. The cooldown between alerts is 2h, so a
+# coin that keeps building re-fires every couple of hours; without a break
+# rule "first alert" would drift back to the first time the coin ever appeared
+# and the age on the card would grow into days, which is worse than useless —
+# it would say "6 hours ago" about a move that started twenty minutes ago.
+EPISODE_GAP_SEC = float(os.getenv("CROWD_EPISODE_GAP_SEC", str(6 * 3600)))
+
+
+def episodes(rows: list, gap: float = EPISODE_GAP_SEC) -> list:
+    """One row per symbol — the NEWEST, carrying its episode's history.
+
+    dedupe_recent() answers "what is the latest read on this coin" and throws
+    the rest away. The rest is the part that says whether you are early: when
+    the run STARTED, what it cost then, and how many times it has re-fired
+    since. Same one-row-per-symbol output, with three fields added:
+
+        first_ts / first_px   the start of this run of alerts
+        hits                  how many alerts in it
+
+    Rows without a `px` (written before detection prices were recorded) simply
+    carry first_px=None — a missing reading stays missing rather than being
+    back-filled with the current price, which would silently claim the move
+    started at whatever it costs now and print +0.00% on every old card.
+    """
+    by_sym: dict = {}
+    for r in sorted(rows or [], key=lambda x: -(x.get("ts") or 0)):
+        sym = r.get("symbol")
+        if not sym:
+            continue
+        by_sym.setdefault(sym, []).append(r)
+
+    out = []
+    for sym, rs in by_sym.items():
+        newest = rs[0]
+        run = [newest]
+        for prev in rs[1:]:
+            # rs is newest-first, so a gap between consecutive alerts ends the
+            # run — everything older belongs to a previous episode.
+            if (run[-1].get("ts") or 0) - (prev.get("ts") or 0) > gap:
+                break
+            run.append(prev)
+        first = run[-1]
+        row = dict(newest)
+        row["hits"] = len(run)
+        row["first_ts"] = first.get("ts")
+        row["first_px"] = first.get("px")
+        out.append(row)
+    return sorted(out, key=lambda r: -(r.get("ts") or 0))
+
+
 def web_view(store: dict = None, limit: int = 20) -> dict:
     store = load() if store is None else store
     return {
-        "recent": dedupe_recent(store.get("recent"))[:limit],
+        "recent": episodes(store.get("recent"))[:limit],
         "ran_ts": store.get("ran_ts") or 0,
         "span_h": SPAN_BARS * 15 / 60,
         "pctile_gate": PCTILE_GATE,
