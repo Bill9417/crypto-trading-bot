@@ -142,3 +142,79 @@ def test_no_text_below_the_type_floor(measured, page):
     assert not bad, (
         f"{page}: {len(bad)} elements render text under {MIN_FONT}px.\n  "
         + "\n  ".join(sorted(set(bad))[:10]))
+
+
+# ── panel headers ───────────────────────────────────────────────────────────
+# .analytics-head is `justify-content: space-between` and was written for TWO
+# children: a title block, and one thing on the right. live.js appends a THIRD
+# — the .wolf-age freshness chip — once a feed reports, and space-between then
+# lays three items out as left / CENTRE / right. The "Market →" link ended up
+# marooned in the middle of the OI panel's header with white space on both
+# sides, which is what it looked like: a link floating in the interesting part
+# of the bar for no reason.
+#
+# The fix is an auto margin on the link (auto margins eat free space before
+# justify-content distributes any), and this pins it so the next injected chip
+# cannot strand anything again.
+
+HEAD_JS = """() => {
+  // A middle child is STRANDED when it has a wide gap on BOTH sides. Measured
+  // against its NEIGHBOURS, not the container edge — edge distance legitimately
+  // includes the width of whatever follows it, and a check written that way
+  // reports a correctly right-pinned link as broken.
+  const bad = [];
+  document.querySelectorAll('.analytics-head').forEach(h => {
+    const kids = [...h.children];
+    if (kids.length < 3) return;
+    for (let i = 1; i < kids.length - 1; i++) {
+      const r = kids[i].getBoundingClientRect();
+      const before = r.left - kids[i - 1].getBoundingClientRect().right;
+      const after = kids[i + 1].getBoundingClientRect().left - r.right;
+      if (before > 40 && after > 40) {
+        const card = h.closest('[data-card]');
+        bad.push((card ? card.getAttribute('data-card') : '?') + ': "'
+                 + (kids[i].innerText || '').trim().slice(0, 20) + '" '
+                 + Math.round(before) + 'px before, ' + Math.round(after) + 'px after');
+      }
+    }
+  });
+  return bad; }"""
+
+
+@pytest.fixture(scope="module")
+def stranded():
+    import asyncio
+
+    pytest.importorskip("playwright")
+    from labs.i18n_coverage import _cookie
+    from playwright.async_api import async_playwright
+
+    async def run():
+        cookie = _cookie()
+        out = {}
+        async with async_playwright() as p:
+            b = await p.chromium.launch()
+            for w, h, tag in ((1300, 900, "desktop"), (390, 844, "phone")):
+                ctx = await b.new_context(viewport={"width": w, "height": h},
+                                          is_mobile=(w < 600))
+                await ctx.add_cookies([{"name": "session", "value": cookie,
+                                        "domain": "127.0.0.1", "path": "/"}])
+                pg = await ctx.new_page()
+                await pg.goto("http://127.0.0.1:4000/",
+                              wait_until="domcontentloaded", timeout=45000)
+                await pg.wait_for_timeout(8000)
+                out[tag] = await pg.evaluate(HEAD_JS)
+                await ctx.close()
+            await b.close()
+        return out
+
+    return asyncio.run(run())
+
+
+@pytest.mark.parametrize("width", ["desktop", "phone"])
+def test_no_panel_header_child_is_marooned_in_the_middle(stranded, width):
+    bad = stranded[width]
+    assert not bad, (
+        f"{width}: a panel header has a child with wide gaps on BOTH sides — "
+        "space-between is distributing three children as left/centre/right.\n  "
+        + "\n  ".join(bad))

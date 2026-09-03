@@ -667,6 +667,19 @@
         }
         /* 32px touch floor — this was a 17px inline link. */
         .analytics-link {
+            /* PINNED RIGHT BY AN AUTO MARGIN, not by justify-content.
+               .analytics-head is space-between and was written for TWO
+               children — a title block and one thing on the right. live.js
+               appends a third, the .wolf-age freshness chip, and
+               space-between then distributes three items as left / CENTRE /
+               right: the link ends up marooned in the middle of the header
+               with white space on both sides.
+               An auto margin consumes the free space BEFORE justify-content
+               gets to distribute any, so the title stays left and the link
+               sits against the age chip on the right — and it behaves the
+               same whether the chip is there or not, which matters because
+               the chip only appears once a feed reports. */
+            margin-left: auto;
             display: inline-flex; align-items: center; min-height: 32px;
             color: var(--wolf-blue);
             font-size: 0.72rem;
