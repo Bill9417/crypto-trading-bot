@@ -74,7 +74,13 @@
         .stat .v { font-size:1.4rem; font-weight:900; margin-top:2px; font-variant-numeric:tabular-nums; }
         .stat .s { font-size:.68rem; color:var(--u-dim); margin-top:1px; }
 
-        .board { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:14px; align-items:start; }
+                /* stretch: the map and the near-list end together rather than leaving
+           a ragged step between them */
+        .board { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:14px; align-items:stretch; }
+        .board > .panel { display:flex; flex-direction:column; }
+        /* the list is what varies, so it takes the slack and scrolls if it
+           outgrows the map beside it */
+        #near { flex:1 1 auto; max-height:520px; overflow-y:auto; overscroll-behavior:contain; }
         @media (max-width:900px){ .board { grid-template-columns:minmax(0,1fr); } }
 
         .panel { border:1px solid var(--u-border); border-radius:var(--u-radius);

@@ -218,3 +218,93 @@ def test_no_panel_header_child_is_marooned_in_the_middle(stranded, width):
         f"{width}: a panel header has a child with wide gaps on BOTH sides — "
         "space-between is distributing three children as left/centre/right.\n  "
         + "\n  ".join(bad))
+
+
+# ── column alignment ────────────────────────────────────────────────────────
+# "sometimes the right widget and left aren't same long" — a two-column layout
+# whose columns end hundreds of pixels apart reads as broken even when every
+# panel in it is fine. /market ran one column 4,115px past the other because a
+# feed inside it had no ceiling (Recent Big Events alone measured 3,780px).
+#
+# MEASURED AT THE COLUMN BOTTOM, not by comparing sibling heights. Siblings are
+# allowed to differ: /strategies deliberately spans one card across two rows so
+# the shorter pair stacks beside it, and 451 + 387 + gap = 852 against 851 is
+# correct even though the two cards differ by 400px. Where the columns END is
+# the thing the eye actually reads.
+
+ALIGN_JS = """(tol) => {
+  // WHERE THE CONTENT ENDS, not where the wrapper ends. `align-items: stretch`
+  // makes column wrappers equal height whatever is inside them, so measuring
+  // the wrapper made this check unable to fail — the mutation test (uncap the
+  // events feed and expect a failure) passed, which is how that was caught.
+  // The eye reads the last CARD in each column, so that is what is measured.
+  const CARD = '.analytics-panel, .panel, .card, .tl-card';
+  const bad = [];
+  document.querySelectorAll('body *').forEach(p => {
+    const cs = getComputedStyle(p);
+    if (cs.display !== 'grid') return;
+    if (cs.gridTemplateColumns.split(' ').filter(Boolean).length < 2) return;
+    const cards = [...p.querySelectorAll(CARD)].filter(c => {
+      const r = c.getBoundingClientRect();
+      return r.width > 80 && r.height > 60 && !c.querySelector(CARD);   // leaves only
+    });
+    if (cards.length < 2) return;
+    const byCol = {};
+    cards.forEach(c => {
+      const r = c.getBoundingClientRect();
+      (byCol[Math.round(r.left / 12)] ||= []).push(r.bottom);
+    });
+    const ends = Object.values(byCol).map(v => Math.max(...v));
+    if (ends.length < 2) return;
+    const d = Math.max(...ends) - Math.min(...ends);
+    // A grid whose last row is incomplete leaves one column exactly one card
+    // short — ordinary layout (/trades puts 5 cards in 3 columns). More than a
+    // whole card past its neighbour means something inside has no ceiling,
+    // which is how /market ended up 4,115px ragged.
+    const tallest = Math.max(...cards.map(c => c.getBoundingClientRect().height));
+    if (d > Math.max(tol, tallest + 16))
+      bad.push((p.className || p.tagName).toString().slice(0, 30) +
+               ': content ends ' + Math.round(d) + 'px apart, tallest card ' +
+               Math.round(tallest) + 'px');
+  });
+  return bad; }"""
+
+
+@pytest.fixture(scope="module")
+def misaligned():
+    import asyncio
+
+    pytest.importorskip("playwright")
+    from labs.i18n_coverage import _cookie
+    from playwright.async_api import async_playwright
+
+    async def run():
+        cookie = _cookie()
+        out = {}
+        async with async_playwright() as p:
+            b = await p.chromium.launch()
+            ctx = await b.new_context(viewport={"width": 1440, "height": 1000})
+            await ctx.add_cookies([{"name": "session", "value": cookie,
+                                    "domain": "127.0.0.1", "path": "/"}])
+            for path in PAGES:
+                pg = await ctx.new_page()
+                try:
+                    await pg.goto("http://127.0.0.1:4000" + path,
+                                  wait_until="domcontentloaded", timeout=45000)
+                    await pg.wait_for_timeout(4200)
+                    out[path] = await pg.evaluate(ALIGN_JS, 60)
+                except Exception as exc:  # noqa: BLE001
+                    out[path] = [f"FAILED TO LOAD: {str(exc)[:60]}"]
+                await pg.close()
+            await b.close()
+        return out
+
+    return asyncio.run(run())
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_multi_column_layouts_end_together(misaligned, page):
+    bad = misaligned[page]
+    assert not bad, (
+        f"{page}: a multi-column grid's columns end far apart — usually an "
+        "unbounded list inside one of them.\n  " + "\n  ".join(bad[:5]))

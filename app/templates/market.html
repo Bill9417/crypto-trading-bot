@@ -92,7 +92,19 @@
         .up { color: var(--long); } .down { color: var(--short); }
 
         /* ── Panels (matches dashboard .analytics-panel) ── */
-        .analytics-grid { display: grid; grid-template-columns: 1.55fr 1fr; gap: 12px; align-items: start; }
+        /* STRETCH, so the two columns end together. `start` let each column
+           take its natural height and the page ended with one column running
+           4,000px past the other — the ragged bottom the owner reported. */
+        .analytics-grid { display: grid; grid-template-columns: 1.55fr 1fr; gap: 12px;
+                          align-items: stretch; }
+        /* A feed with no ceiling is not a panel, it is a page. Recent Big
+           Events measured 3,780px on its own — nine screens inside a card,
+           which is what actually made the right column five times the left.
+           Capped and scrolled internally: the panel keeps its size, the list
+           keeps all its rows. */
+        #events-feed { max-height: 460px; overflow-y: auto; overscroll-behavior: contain; }
+        #events-feed::-webkit-scrollbar { width: 6px; }
+        #events-feed::-webkit-scrollbar-thumb { background: rgba(255,255,255,.16); border-radius: 3px; }
         /* grid items default to min-width:auto, so a wide table inside refuses
            to shrink and blows the track — 0 lets the table scroll in its box */
         .analytics-grid > div { min-width: 0; }
