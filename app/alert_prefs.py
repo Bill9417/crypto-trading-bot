@@ -44,7 +44,15 @@ KINDS = {
 #         mean-reversion family this project tested 48 configurations of, of
 #         which 46 lost money — the single biggest source of noise, suggesting
 #         the single most thoroughly disproven idea here.
-#   flip  -0.180R per trade, CI [-0.350, -0.010] — interval clear of zero.
+#   flip  NO MEASURABLE EDGE, and it was the volume: 176 messages in one day.
+#         When this was written the book read -0.180R with CI [-0.350, -0.010]
+#         and this comment called it proven-to-lose. A day later, with more
+#         trades settled, it read -0.163R with CI [-0.332, +0.007] — an
+#         interval that CONTAINS zero. The number moved; the reason to mute did
+#         not. A hundred-plus messages a day for a shape with no demonstrated
+#         edge is not worth the attention either way. daily_watch now reads
+#         this verdict off the LIVE book instead of freezing it, so the label
+#         cannot outlive the data again.
 #   s2    gross +0.164 ATR against a 0.772 ATR round trip; net negative.
 #
 # S4 掃描 was removed from this list on 2026-09-03: there is no strategy4

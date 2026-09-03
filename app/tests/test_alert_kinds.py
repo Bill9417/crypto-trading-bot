@@ -21,7 +21,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import alert_prefs as AP  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-KIND_RE = re.compile(r'kind\s*=\s*"([a-z0-9_]+)"')
+# A keyword ARGUMENT at a call site, not any assignment named `kind`.
+# daily_watch._edge_from_book computes a local `kind = "neg"`, which the
+# looser pattern read as a sender passing an unregistered kind.
+KIND_RE = re.compile(r'[(,]\s*kind\s*=\s*"([a-z0-9_]+)"')
 
 
 def _used():

@@ -41,22 +41,59 @@ SRC_ZH = {"s2": "S2 訊號", "flip": "壓力翻支撐", "zone": "供需區",
 
 # WHAT EACH ENGINE IS ACTUALLY WORTH, because this list's headline is
 # "N 個引擎" and a reader takes that as confluence — N independent things
-# agreeing. They are not independent evidence unless they have edge, and most
-# of these have been measured and do not.
+# agreeing. They are not independent evidence unless they have edge.
 #
-#   "neg"  measured negative with an interval that does NOT touch zero
+#   "neg"  measured negative AND the interval is clear of zero
 #   "flat" measured, but the interval straddles zero — no claim either way
 #   "desc" a description, not a rule: it expresses no direction to be right about
 #
-# Kept as data rather than prose so the card can mark each chip and the count
-# cannot be read as agreement. See tests/test_daily_watch_honesty.py.
-SRC_EDGE = {
-    "s2":   {"kind": "neg",  "note": "毛利 +0.164 ATR，成本 0.772 ATR"},
-    "flip": {"kind": "neg",  "note": "-0.180R，區間 [-0.350, -0.010]"},
-    "zone": {"kind": "neg",  "note": "-0.418R，區間 [-0.577, -0.258]"},
-    "s4":   {"kind": "flat", "note": "+0.052R ±0.165，區間含 0"},
-    "oi":   {"kind": "desc", "note": "只描述持倉異常，不指方向"},
+# READ FROM THE LIVE BOOKS, NOT FROZEN. The first version hard-coded flip as
+# "-0.180R, 區間 [-0.350, -0.010]" and called it "neg". Within a day the book
+# had settled more trades and moved to -0.163R with ci [-0.332, +0.007] — an
+# interval that CONTAINS zero — so the page was asserting a claim the evidence
+# no longer supported. A number copied out of a book is stale the moment the
+# book moves, and this project has been caught by exactly that before.
+#
+# s2 and s4 stay hard-coded because they come from one-off studies rather than
+# a live ledger, and they carry the date of the study that produced them.
+_STUDY = {
+    "s2": {"kind": "neg", "note": "毛利 +0.164 ATR，成本 0.772 ATR（2026-08-30 量測）"},
+    "s4": {"kind": "flat", "note": "+0.052R ±0.165，區間含 0（2026-08 量測）"},
+    "oi": {"kind": "desc", "note": "只描述持倉異常，不指方向"},
 }
+_BOOKS = {"flip": "flip_outcomes", "zone": "zone_outcomes"}
+
+
+def _edge_from_book(mod_name: str) -> dict:
+    """kind + note straight off the book, so the label cannot outlive the data."""
+    try:
+        import importlib
+        st = (importlib.import_module(mod_name).web_view().get("stats") or {})
+        st = st.get("all") or st
+        exp, ci, n = st.get("exp"), st.get("ci") or [], st.get("n")
+        if exp is None or len(ci) != 2:
+            return {"kind": "flat", "note": "尚未累積足夠樣本"}
+        lo, hi = ci
+        # "neg" is a claim about the INTERVAL, not about the point estimate.
+        kind = "neg" if hi < 0 else ("flat" if lo <= 0 <= hi else "flat")
+        return {"kind": kind,
+                "note": f"{exp:+.3f}R，區間 [{lo:+.3f}, {hi:+.3f}]"
+                        f"{'（不含 0）' if hi < 0 else '（含 0）'} · n={n}"}
+    except Exception:  # noqa: BLE001 — a dead book must not break the list
+        return {"kind": "flat", "note": "讀不到紀錄"}
+
+
+def src_edge() -> dict:
+    """Recomputed per call. Cheap: the books are files the page already reads."""
+    out = dict(_STUDY)
+    for key, mod in _BOOKS.items():
+        out[key] = _edge_from_book(mod)
+    return out
+
+
+# Kept as a module attribute for the tests and for anything that only needs the
+# KEYS; callers that render a verdict must use src_edge().
+SRC_EDGE = {**_STUDY, **{k: {"kind": "flat", "note": "（讀取中）"} for k in _BOOKS}}
 
 
 def today_str(now=None) -> str:
@@ -248,6 +285,7 @@ def top(n: int = None, now=None, do_refresh: bool = True, price_of=None) -> dict
     today = refresh(now, price_of=price_of) if do_refresh else ((_load().get(day)) or
                                              {"coins": {}, "refreshes": 0})
     rows = []
+    _edges = src_edge()          # one read of the books per render
     for base, rec in (today.get("coins") or {}).items():
         # FILTER ON READ, not only on write. Dropping an engine from
         # _sightings() stops it recording NEW votes, but today's state already
@@ -279,14 +317,14 @@ def top(n: int = None, now=None, do_refresh: bool = True, price_of=None) -> dict
                      "note": v.get("note"), "n": v.get("n", 0),
                      # travels with every chip so the card can never show an
                      # engine without showing what it measured
-                     "edge": SRC_EDGE.get(s, {}).get("kind"),
-                     "edge_note": SRC_EDGE.get(s, {}).get("note")}
+                     "edge": _edges.get(s, {}).get("kind"),
+                     "edge_note": _edges.get(s, {}).get("note")}
                     for s, v in sorted(srcs.items(), key=lambda kv: -kv[1]["n"])],
             # How many of this row's engines have a POSITIVE measured edge.
             # It is currently zero for every row, and that is the point: the
             # headline count is a count of detectors, not of evidence.
             "engines_with_edge": sum(
-                1 for s in srcs if SRC_EDGE.get(s, {}).get("kind") == "pos"),
+                1 for s in srcs if _edges.get(s, {}).get("kind") == "pos"),
         })
     # Breadth, then persistence, then RECENCY. Alphabetical was the original
     # last resort and it put 0G and A at the top of a five-way tie on the
