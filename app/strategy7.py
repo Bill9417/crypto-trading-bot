@@ -48,8 +48,36 @@ import os
 RSI_LEN = int(os.getenv("S7_RSI_LEN", "2"))
 RSI_MAX = float(os.getenv("S7_RSI_MAX", "5"))
 SMA_TREND = int(os.getenv("S7_SMA_TREND", "200"))
-SMA_EXIT = int(os.getenv("S7_SMA_EXIT", "5"))
-MAX_HOLD_DAYS = int(os.getenv("S7_MAX_HOLD_DAYS", "10"))
+# EXIT WIDENED 2026-09-03, and it is the biggest single improvement measured
+# in this project. S7 exited on the first close above the 5-day SMA — about
+# three days — which cut winners while they were still running.
+#
+# Measured on 36 Bybit large caps, ~654 usable days, same harness, same cost:
+#
+#                        mean     median   win   hold   OOS half
+#   SMA5  / 10d  (was)  +2.763%  +3.086%   75%   3.1d   +2.098%
+#   SMA20 / 20d  (now)  +4.910%  +5.474%   79%   8.6d   +4.685%
+#
+# It survives every control this project applies:
+#   · null (random entry, SAME holds)   +1.003% -> edge over null +3.908%
+#   · walk-forward                      1st +5.133%  2nd +4.685%, both up
+#   · drop the best 3 coins             +3.903%; 25 of 30 coins positive
+#   · 95% CI, day-clustered             [+2.480, +7.139]
+#
+# AND IT IS AN EXIT RULE, NOT JUST A LONGER HOLD — the control that matters,
+# because holding longer captures more drift on its own. At a MATCHED ~9-day
+# duration, a fixed hold with no exit logic scores +2.485% mean / +3.226%
+# median; the SMA20 exit scores +4.910% / +5.474%. A fixed 20-day hold has a
+# NEGATIVE median (-0.908%) on a positive mean — the carried-by-outliers shape
+# this project rejects, and precisely what the exit rule avoids.
+#
+# COST: capital sits ~2.6x longer (1,399 coin-days vs 536). Average concurrent
+# positions is about 2.1, so with the live cap of 3-4 slots this rarely binds.
+# Per coin-DAY the old exit is more efficient — that would matter if signals
+# were frequent enough to always refill a slot. They are not: roughly 44 fires
+# a year across the whole universe.
+SMA_EXIT = int(os.getenv("S7_SMA_EXIT", "20"))
+MAX_HOLD_DAYS = int(os.getenv("S7_MAX_HOLD_DAYS", "20"))
 TIMEFRAME = "1d"
 # Derived from the trend length, never a literal: a warm-up raised here and
 # left stale in the fetch is how S2 fired nothing for three days.

@@ -441,6 +441,7 @@
 
     {% if s7 %}
     {% set m = s7.measured %}
+    {% set m2 = s7.exit_ab %}
     <!-- ══════════════ STRATEGY 7 ══════════════ -->
     <section class="panel active" id="panel-s7">
         <div class="shead">
@@ -455,7 +456,7 @@
                 <ul class="rules">
                     <li data-i18n-html="s7r1"><b>只做多，只做體量大的幣。</b>日線收盤要在 <code class="k">{{ s7.sma }} 日均</code> 之上（順勢），
                         同時 <code class="k">RSI({{ s7.rsi }}) &lt; {{ s7.rsi_max }}</code>（深度回檔）。</li>
-                    <li data-i18n-html="s7r2">次日收盤進場，<b>收盤站上 {{ s7.exit_sma }} 日均就出場</b>（平均約 3 天），
+                    <li data-i18n-html="s7r2">次日收盤進場，<b>收盤站上 {{ s7.exit_sma }} 日均就出場</b>（實測平均 {{ m2.new.hold }} 天），
                         最多抱 <code class="k">{{ s7.max_hold }}</code> 天。掛單進出，不追價。</li>
                     <li data-i18n-html="s7r3">訊號和下單是<b>同一個交易所的同一個商品</b> —— 沒有跨交易所的價差問題。</li>
                     {% if s7.live %}<li data-i18n-html="s7r4">保命停損 <code class="k">−{{ s7.stop }}%</code>：實測最差的一筆是 −19.4%，
@@ -476,6 +477,24 @@
                     <li data-i18n-html="s7m3">每半年 <b>{{ m.halves_pos }}/{{ m.halves }}</b> 為正 · 最大回落 <code class="k">{{ m.dd }}%</code>。</li>
                     <li data-i18n-html="s7m4">把門檻放寬到 RSI2&lt;10，三個指標<b>同時</b>變差（中位數 {{ '%+.3f'|format(m.loose_median) }}%、
                         回落 {{ m.loose_dd }}%）—— 這是真門檻的樣子，不是挑出來的。</li>
+                </ul>
+                <ul class="rules" style="margin-top:10px;border-top:1px solid rgba(255,255,255,.08);padding-top:10px">
+                    <li data-i18n-html="s7ab"><b>2026-09-03 出場改寬了。</b>原本收盤站上 5 日均就出場（約 3 天），
+                        砍在行情還在走的時候。同一份資料、同一套成本，{{ m2.coins }} 檔大幣：
+                        舊出場 <code class="k">{{ '%+.3f'|format(m2.old.per) }}%</code>／中位數 {{ '%+.3f'|format(m2.old.median) }}%，
+                        新出場 <code class="k">{{ '%+.3f'|format(m2.new.per) }}%</code>／中位數 {{ '%+.3f'|format(m2.new.median) }}%。
+                        前後兩半都變好（{{ '%+.2f'|format(m2.old.wf1) }}→{{ '%+.2f'|format(m2.new.wf1) }} ·
+                        {{ '%+.2f'|format(m2.old.wf2) }}→{{ '%+.2f'|format(m2.new.wf2) }}）。</li>
+                    <li data-i18n-html="s7ab2"><b>而且是「出場規則」在做事，不是單純抱久。</b>
+                        抱久本來就會多吃到行情，所以要比的是<b>同樣天數、但沒有出場邏輯</b>的固定持有：
+                        約 9 天固定持有只有 {{ '%+.3f'|format(m2.flat9.per) }}%／中位數 {{ '%+.3f'|format(m2.flat9.median) }}%；
+                        固定抱 20 天更是<b>中位數為負</b>（{{ '%+.3f'|format(m2.flat20.median) }}%）——
+                        那就是這個專案最不信的形狀。隨機進場對照組 {{ '%+.3f'|format(m2.new.null) }}%，
+                        所以真正的優勢是 <code class="k">{{ '%+.3f'|format(m2.new.per - m2.new.null) }}%</code>。
+                        拿掉最賺的 3 檔還有 {{ '%+.3f'|format(m2.new.minus_top3) }}%，{{ m2.new.coins_pos }}/{{ m2.new.coins_n }} 檔為正。</li>
+                    <li data-i18n-html="s7ab3">⚠️ <b>代價是資金卡比較久</b>：平均持有 {{ m2.old.hold }} → {{ m2.new.hold }} 天。
+                        以「每一天的資金效率」算，舊出場其實比較高——但這條規則一年只出手約 44 次，
+                        位置本來就空著，所以卡久不是問題。上面那組 {{ m.n }} 筆的原始研究是<b>舊出場</b>跑的，數字沒有改寫。</li>
                 </ul>
                 <p class="muted" data-i18n-html="s7m5" style="font-size:.7rem;line-height:1.7;margin:8px 0 0">
                     ⚠️ <b>倖存者偏差。</b>幣是用今天的成交額排的，跌下去沒回來的不在名單裡。
@@ -755,10 +774,12 @@ var I18N = {
       '<code class="k">RSI(' + q.rsi + ') &lt; ' + q.rsi_max + '</code> at the ' +
       'same time (a deep pullback).'); },
   s7r2: function(){ var q = P.s7 || {}; return t(
-    '次日收盤進場，<b>收盤站上 ' + q.exit_sma + ' 日均就出場</b>（平均約 3 天），' +
+    '次日收盤進場，<b>收盤站上 ' + q.exit_sma + ' 日均就出場</b>（實測平均 ' +
+      ((q.exit_ab||{}).new||{}).hold + ' 天），' +
       '最多抱 <code class="k">' + q.max_hold + '</code> 天。掛單進出，不追價。',
     'Enter on the next close and <b>exit on the first close back above the ' +
-      q.exit_sma + '-day SMA</b> (about three days on average), holding at most ' +
+      q.exit_sma + '-day SMA</b> (' + (((q.exit_ab||{}).new||{}).hold) +
+      ' days on average, measured), holding at most ' +
       '<code class="k">' + q.max_hold + '</code> days. Limit orders both ways — ' +
       'never chase.'); },
   s7r3: function(){ return t(

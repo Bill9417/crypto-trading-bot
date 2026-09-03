@@ -65,17 +65,55 @@ def test_indicators_match_the_lab_that_measured_them():
 
 
 def test_the_shipped_rule_is_the_measured_one():
-    assert (S7.RSI_LEN, S7.RSI_MAX, S7.SMA_TREND, S7.SMA_EXIT) == (2, 5, 200, 5)
+    """The ENTRY is still the entry the original 290-trade study measured.
+
+    The EXIT is deliberately not: it was widened from SMA5/10d to SMA20/20d on
+    2026-09-03 after an A/B on one cache showed +2.763% -> +4.910% per trade
+    with BOTH walk-forward halves up, and a matched-duration control (a flat
+    ~9-day hold with no exit logic scores +2.485%) showing the exit rule
+    itself is doing the work rather than the extra holding time.
+
+    So this test pins the entry to the study and the exit to the A/B that
+    justifies it — both to the numbers app._s7_params() puts on the page,
+    which is the point: the page must never claim a measurement for a rule
+    that is not the rule running.
+    """
+    assert (S7.RSI_LEN, S7.RSI_MAX, S7.SMA_TREND) == (2, 5, 200)
     assert S7.TIMEFRAME == "1d"
+    assert (S7.SMA_EXIT, S7.MAX_HOLD_DAYS) == (20, 20)
+
+
+def test_the_page_never_quotes_a_measurement_for_a_different_rule():
+    """The original study ran on the OLD exit and its numbers are kept as-is.
+    They must therefore be LABELLED with the exit they were produced on, and
+    the A/B that justifies the current exit must match what is shipping."""
+    import os
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from app import _s7_params
+    p = _s7_params()
+    assert "error" not in p, p.get("error")
+    m, ab = p["measured"], p["exit_ab"]
+    # the old study says which exit it used, and it is NOT the live one
+    assert (m["exit_sma"], m["max_hold"]) == (5, 10)
+    assert (m["exit_sma"], m["max_hold"]) != (S7.SMA_EXIT, S7.MAX_HOLD_DAYS)
+    # the A/B's "new" arm IS the live rule
+    assert (ab["new"]["sma"], ab["new"]["hold_cap"]) == (S7.SMA_EXIT, S7.MAX_HOLD_DAYS)
+    assert (ab["old"]["sma"], ab["old"]["hold_cap"]) == (m["exit_sma"], m["max_hold"])
+    # and the change is only defensible against the matched-duration control
+    assert ab["new"]["per"] > ab["flat9"]["per"], \
+        "the exit must beat a flat hold of the same length, or it is just time"
+    assert ab["flat20"]["median"] < 0, \
+        "the flat-20d control's negative median is the reason the exit rule exists"
 
 
 # ── the exit ────────────────────────────────────────────────────────────────
-def test_it_exits_on_a_close_above_the_5_day():
+def test_it_exits_on_a_close_above_the_exit_sma():
     up = [100 + i * 0.4 for i in range(260)]
     assert S7.should_exit(bars(up), held_days=1)
 
 
-def test_it_holds_while_below_the_5_day():
+def test_it_holds_while_below_the_exit_sma():
     down = [100 - i * 0.5 for i in range(260)]
     assert S7.should_exit(bars(down), held_days=1) == ""
 

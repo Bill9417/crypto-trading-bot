@@ -189,7 +189,14 @@ def _module(closes):
             continue
         why = S7.should_exit(_bars(closes[:i + 1]), i - entry)
         if why:
-            trades.append((entry, i, "time" if str(S7.MAX_HOLD_DAYS) in why else "sma"))
+            # Classify on the REASON's own wording, not by looking for the
+            # parameter's number in it. The number is not a discriminator:
+            # SMA_EXIT and MAX_HOLD_DAYS are both 20 since the exit was
+            # widened, so "20" appears in BOTH messages and every SMA exit was
+            # being labelled a time exit. The trades were identical — only the
+            # attribution was wrong, which is the one failure a P&L-only check
+            # cannot see.
+            trades.append((entry, i, "time" if why.startswith("滿") else "sma"))
             entry = None
     return sig, trades
 

@@ -3758,12 +3758,38 @@ def _s7_params() -> dict:
             "live": bool(X.enabled()), "slots": X.MAX_OPEN,
             "usdt": X.ORDER_USDT, "lev": X.LEVERAGE,
             "stop": round(X.CATASTROPHE_STOP * 100),
+            # The ORIGINAL study, on the exit this rule shipped with
+            # (SMA5 / 10 days). Left exactly as measured — it is not
+            # re-scaled to the new exit, because it was produced on a
+            # different universe and pasting a number from one sample beside
+            # a rule measured on another is how a page starts lying quietly.
             "measured": {"per": 2.320, "n": 290, "wr": 73, "hold": 3.1,
                          "ci_lo": 1.360, "ci_hi": 3.282,
                          "median": 2.395, "dd": -27.2,
                          "halves_pos": 6, "halves": 7,
                          "weak_half": 1.918, "loose_median": 1.463,
-                         "loose_dd": -59.6, "coins": 37},
+                         "loose_dd": -59.6, "coins": 37,
+                         "exit_sma": 5, "max_hold": 10},
+            # THE EXIT CHANGE, measured as an A/B on ONE cache so the two
+            # numbers are comparable to each other even though neither is
+            # comparable to the study above. 36 Bybit large caps, ~654 usable
+            # days, same harness, same 0.08% round trip.
+            "exit_ab": {
+                "coins": 36,
+                "old": {"per": 2.763, "median": 3.086, "wr": 75, "hold": 3.1,
+                        "wf1": 3.422, "wf2": 2.098, "null": 0.164,
+                        "sma": 5, "hold_cap": 10},
+                "new": {"per": 4.910, "median": 5.474, "wr": 79, "hold": 8.6,
+                        "wf1": 5.133, "wf2": 4.685, "null": 1.003,
+                        "ci_lo": 2.480, "ci_hi": 7.139,
+                        "minus_top3": 3.903, "coins_pos": 25, "coins_n": 30,
+                        "sma": 20, "hold_cap": 20},
+                # The control that decides it: holding longer captures more
+                # drift on its own, so a matched-duration hold with NO exit
+                # logic is the thing the new exit has to beat.
+                "flat9": {"per": 2.485, "median": 3.226, "hold": 8.9},
+                "flat20": {"per": 2.054, "median": -0.908, "hold": 19.8},
+            },
             "record": O.stats(),
         }
     except Exception as exc:  # noqa: BLE001

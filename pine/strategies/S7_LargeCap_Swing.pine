@@ -13,11 +13,18 @@
 //      CI [+1.36, +3.28]      — the interval never touches zero
 //      6 of 7 half-year periods positive   ·   worst drawdown −27.2%
 //
+//  THE EXIT WAS WIDENED ON 2026-09-03 and the numbers above predate it. They
+//  are kept because they are what the ORIGINAL rule earned; the change was
+//  measured separately on a 36-coin cache, where the old exit scores +2.763%
+//  and the new one +4.910% — so read the improvement as the DELTA (+2.15pp per
+//  trade, both halves of a walk-forward up), not by pasting +4.910% next to a
+//  number produced on a different universe.
+//
 //  THE RULES (identical to strategy7.py — that file is the source of truth)
 //    trend   daily close ABOVE the 200-day SMA        順勢
 //    setup   RSI(2) < 5                               深度回檔
 //    entry   the NEXT session's CLOSE                 (not this one)
-//    exit    first close back ABOVE the 5-day SMA, or 10 days, whichever first
+//    exit    first close back ABOVE the 20-day SMA, or 20 days, whichever first
 //    cost    0.08% round trip (0.04%/side) — matches S7_COST_PCT
 //
 //  WHY IT IS BELIEVABLE, AND WHERE IT IS NOT
@@ -73,8 +80,8 @@ gR = "① Rules"
 rsiLen   = input.int(2,   "RSI length",        minval=1, maxval=50,  group=gR, tooltip="S7_RSI_LEN. At 2 this is an extension meter, not a momentum oscillator.")
 rsiMax   = input.float(5, "RSI below",         minval=1, maxval=50,  group=gR, tooltip="S7_RSI_MAX. The measured gate. Loosening it to 10 makes expectancy, median AND drawdown worse together — that is the signature of a real threshold rather than a fitted one.")
 smaTrend = input.int(200, "Trend SMA",         minval=20, maxval=400, group=gR, tooltip="S7_SMA_TREND. Close must be ABOVE this. Long only: the rule buys a pullback inside an uptrend, never a falling knife.")
-smaExit  = input.int(5,   "Exit SMA",          minval=2, maxval=50,  group=gR, tooltip="S7_SMA_EXIT. Exit on the first CLOSE back above this. Averages about three days.")
-maxHold  = input.int(10,  "Max hold (bars)",   minval=1, maxval=60,  group=gR, tooltip="S7_MAX_HOLD_DAYS. A time stop, not a price stop.")
+smaExit  = input.int(20,  "Exit SMA",          minval=2, maxval=50,  group=gR, tooltip="S7_SMA_EXIT. Exit on the first CLOSE back above this.\n\nWIDENED 5 -> 20 on 2026-09-03. The 5-day exit cut winners at about three days: on 36 large caps over ~654 days it scored +2.763% mean / +3.086% median, against +4.910% / +5.474% for the 20-day exit, with BOTH walk-forward halves higher (+5.13% / +4.69% vs +3.42% / +2.10%).\n\nAnd it is an exit RULE, not just a longer hold — the control that matters, since holding longer captures more drift by itself. At a matched ~9-day duration a fixed hold with no exit logic scores +2.485% / +3.226%; this scores +4.910% / +5.474%.")
+maxHold  = input.int(20,  "Max hold (bars)",   minval=1, maxval=60,  group=gR, tooltip="S7_MAX_HOLD_DAYS. A time stop, not a price stop. Widened 10 -> 20 with the exit SMA; a 20-day cap with no exit rule at all has a NEGATIVE median (-0.908%) on a positive mean, so the cap is a backstop and the SMA is what does the work.")
 
 gS = "② Catastrophe stop (NOT part of the rule)"
 useStop  = input.bool(false, "Enable catastrophe stop", group=gS, tooltip="OFF by default because it is NOT part of the measured rule — the backtest above has no stop. It exists live only so one broken market cannot take the account: the worst measured trade was −19.4%, and the stop sits OUTSIDE that so it never interferes with a normal loss.\n\nTurning it on changes the rule you are testing.")
