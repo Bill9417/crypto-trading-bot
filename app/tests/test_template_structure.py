@@ -78,3 +78,51 @@ def test_strategy_panels_live_inside_the_page_wrapper():
     assert depth >= 1, (
         "the first strategy panel is not inside .wrap — a stray </div> above "
         "it closed the wrapper early")
+
+
+def test_page_max_is_only_used_where_it_is_defined():
+    """`max-width: var(--page-max)` where the variable is undefined is not
+    merely unset — the whole declaration is INVALID, so the element gets
+    `max-width: none` and stretches to the viewport.
+
+    /markets is public and deliberately skips app.css, where the token used to
+    be defined only: on a 2000px monitor the board ran edge to edge with a line
+    length nobody can read. /tw and /us escaped only because their 620px came
+    from the shared public stylesheet rather than from an override.
+
+    The rule is NOT "load app.css" — the public pages have their own sheet that
+    defines the same token now. The rule is that wherever the variable is USED,
+    something in that page's chain DEFINES it.
+    """
+    def defines(src):
+        return "--page-max:" in src
+
+    def loads_app_css(src):
+        return "static/app.css" in src
+
+    bad = []
+    for path in FILES:
+        src = open(path, encoding="utf-8").read()
+        # Strip CSS/HTML comments FIRST. A previous version matched the prose
+        # in markets.html explaining why it stopped using the variable, and
+        # reported the file it had just been fixed in — a test failing on its
+        # own documentation.
+        code = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
+        code = re.sub(r"<!--.*?-->", "", code, flags=re.S)
+        if "var(--page-max)" not in code:
+            continue
+        ok = defines(code) or loads_app_css(code)
+        if not ok:
+            for inc in re.findall(r"{%\s*include\s+'([^']+)'", src):
+                p2 = os.path.join(TEMPLATES, os.path.basename(inc))
+                if not os.path.exists(p2):
+                    continue
+                isrc = open(p2, encoding="utf-8").read()
+                if defines(isrc) or loads_app_css(isrc):
+                    ok = True
+                    break
+        if not ok:
+            bad.append(os.path.basename(path))
+    assert not bad, (
+        f"{bad} use var(--page-max) but nothing in their chain defines it — "
+        "the declaration is invalid and the element gets no cap at all")

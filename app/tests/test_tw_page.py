@@ -37,7 +37,7 @@ def test_tw_renders_without_login(monkeypatch):
     r = _get()
     assert r.status_code == 200
     html = r.get_data(as_text=True)
-    assert "台股．好進場點" in html
+    assert "台股．今天能不能進場" in html
     assert "台積電" in html and "接近進場價" in html
     assert "1,200" in html                          # _px-formatted target
     assert "今天可以進場" in html                    # bullish regime banner
@@ -68,7 +68,7 @@ def test_tw_route_failsoft_on_view_error(monkeypatch):
     monkeypatch.setattr(tw_stocks, "web_view", boom)
     r = _get()
     assert r.status_code == 200                     # degraded, not a 500
-    assert "台股．好進場點" in r.get_data(as_text=True)
+    assert "台股．今天能不能進場" in r.get_data(as_text=True)
 
 
 def test_api_tw_returns_json(monkeypatch):

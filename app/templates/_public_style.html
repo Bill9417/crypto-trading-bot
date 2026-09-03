@@ -8,6 +8,13 @@
    Included by tw.html and us.html; edit here, never in one page only. #}
 <style>
     :root {
+        /* The same content width app.css defines, repeated here because the
+           PUBLIC pages deliberately do not load app.css. Without it, a public
+           page writing `max-width: var(--page-max)` gets an INVALID
+           declaration — not an unset one — and stretches to the viewport:
+           /markets ran the full 2000px on a wide monitor. Repeating the token
+           is the smaller evil than every public page inventing a number. */
+        --page-max: 1180px;
         /* LITERAL, not var(--wolf-slate). These pages do not load app.css —
            that is the whole point of shipping them self-contained — so a
            reference to a token defined there resolves to NOTHING. When the
@@ -148,6 +155,21 @@
     /* Collapsed "still waiting" list. The page is read on a phone from a LINE
        link, so the setups that are AT their entry price today get the screen
        and the rest fold away behind one tap. */
+    /* What the list is worth, stated where the decision is made.
+       NOT called .verdict — that is already the regime banner's headline
+       (.regime .verdict), and reusing it made this block inherit a 19px
+       centred green font and rendered as a second copy of the banner. */
+    .edgecard { border:1px solid rgba(255,207,75,.30); background:rgba(255,207,75,.06);
+               border-radius:14px; padding:12px 14px; margin:0 0 14px; }
+    .ec-h { font-size:13.5px; font-weight:800; color:var(--gold,#ffcf4b); margin-bottom:8px; }
+    .ec-row { display:flex; flex-direction:column; gap:1px; font-size:13px; margin-bottom:7px; }
+    .ec-row > span:first-child { font-weight:700; }
+    .ec-row b { margin-left:6px; font-variant-numeric:tabular-nums; }
+    .ec-row .ec-s { font-size:12px; color:var(--muted); }
+    .ec-note { font-size:12.5px; line-height:1.75; color:var(--muted);
+             border-top:1px solid rgba(255,255,255,.08); padding-top:8px; margin-top:4px; }
+    .ec-note b { color:var(--text); }
+
     .fold { margin: 2px 0 18px; }
     .fold > summary {
         list-style: none; cursor: pointer;

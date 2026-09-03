@@ -18,8 +18,14 @@
            single-column pages dad reads on a phone. This one is a TWO-column
            board, so at 620px each side was only ~288px and everything felt
            cramped. Wider here only; the phone layout is untouched because the
-           cap is a max-width. */
-        .wrap { max-width: var(--page-max); }
+           cap is a max-width.
+           --page-max used to be defined ONLY in app.css, which the public
+           pages deliberately do not load — so this declaration was INVALID,
+           not merely unset, and the computed value was `max-width: none`. On a
+           2000px monitor the board ran edge to edge. /tw and /us escaped only
+           because their 620px came from the shared sheet rather than from an
+           override. The token is now defined in _public_style.html too. */
+        .wrap { max-width: var(--page-max); }   /* now defined in _public_style */
 
         /* 兩市場並排；手機自動疊成一欄 */
         /* minmax(0,1fr), not 1fr: plain 1fr is minmax(AUTO,1fr), so a card whose
@@ -235,7 +241,7 @@
             </div>
 
         <div class="card">
-                <div class="mk-h"><h2>🎯 好進場點</h2>
+                <div class="mk-h"><h2>👀 觀察清單</h2>
                     <span class="mk-when">紅框 = 已進入買進區</span>
                 </div>
                 {% set setups = (tw.setups or [])[:6] %}

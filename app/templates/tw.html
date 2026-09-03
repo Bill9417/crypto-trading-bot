@@ -8,7 +8,7 @@
          it into a blue underlined tel: link that dialled when tapped. Prices,
          R multiples and quantities are numbers, never numbers to call. -->
     <meta name="format-detection" content="telephone=no">
-    <title>台股．好進場點</title>
+    <title>台股．今天能不能進場</title>
     <meta name="theme-color" content="#0a0b0f">
     {% include '_public_style.html' %}
 </head>
@@ -20,9 +20,9 @@
     {% endif %}
 
     <div class="head">
-        <h1>🇹🇼 台股．好進場點</h1>
+        <h1>🇹🇼 台股．今天能不能進場</h1>
         <div class="sub">
-            {% if tw.as_of %}資料日期 {{ tw.as_of }} · {% endif %}強勢股回檔買點掃描
+            {% if tw.as_of %}資料日期 {{ tw.as_of }} · {% endif %}大盤濾網 + 回檔／突破觀察清單
         </div>
     </div>
 
@@ -88,8 +88,41 @@
 
     {% set ready = open_setups | selectattr('buy_zone') | list %}
 
-    {# ── 進場點 ── #}
-    <div class="seclabel">🎯 追蹤中的進場點（{{ open_setups | length }}）</div>
+    {# ── WHAT THE SCAN IS AND IS NOT ─────────────────────────────────────
+       Measured 2026-09-03 against a random-day null (see tw_stocks.NULL_STUDY).
+       The regime filter carries the whole result; the setups do not beat
+       picking a TW50 stock at random on the same day. The page used to be
+       called 好進場點 and sorted these as buy points, which is a claim the
+       data does not support — so it says what it is instead. #}
+    {% set ns = tw.null_study %}
+    {% if ns %}
+    <div class="edgecard">
+        <div class="ec-h">📐 這份清單值多少？（5 年真實回測，扣掉台股手續費與證交稅）</div>
+        <div class="ec-row">
+            <span>大盤濾網<b class="up">+{{ '%.2f'|format(ns.regime_worth) }}%</b>／筆</span>
+            <span class="ec-s">濾網開 +{{ '%.2f'|format(ns.regime_on) }}% vs 濾網關 +{{ '%.2f'|format(ns.regime_off) }}%（都是隨機挑股）</span>
+        </div>
+        <div class="ec-row">
+            <span>回檔選股<b class="dn">{{ '%.2f'|format(ns.pullback.edge) }}%</b>／筆</span>
+            <span class="ec-s">{{ ns.pullback.n }} 筆 +{{ '%.2f'|format(ns.pullback.per) }}%，但同一天隨機挑股是 +{{ '%.2f'|format(ns.pullback.null) }}%</span>
+        </div>
+        <div class="ec-row">
+            <span>突破選股<b class="dn">{{ '%.2f'|format(ns.breakout.edge) }}%</b>／筆</span>
+            <span class="ec-s">{{ ns.breakout.n }} 筆 +{{ '%.2f'|format(ns.breakout.per) }}%，隨機是 +{{ '%.2f'|format(ns.breakout.null) }}%</span>
+        </div>
+        <div class="ec-note">
+            <b>有用的是「今天能不能進場」，不是「買哪一檔」。</b>
+            上面的紅綠燈（大盤站上 100 日均且 20 日走高）才是這 5 年賺到錢的原因；
+            下面這些「回檔」「突破」的型態，跟同一天隨機挑一檔 TW50 比，並沒有比較好。
+            所以清單只是<b>觀察名單</b>，不是推薦。<br>
+            ⚠️ 連那 +{{ '%.2f'|format(ns.regime_worth) }}% 都偏樂觀：成分股是今天的名單（存活者偏差）、
+            這 5 年大多是多頭，而且中位數只有 +{{ '%.2f'|format(ns.regime_on_median) }}%
+            —— 平均被少數大贏家拉高。
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="seclabel">👀 觀察清單（{{ open_setups | length }}）</div>
 
     {# The one number worth reading first: how many are actually at a price
        where entering still matches the setup. They are sorted to the top. #}

@@ -92,6 +92,51 @@ _KIND_TAG = {"pullback": "回踩", "breakout": "突破"}
 
 _UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) AppleWebKit/537.36"}
 
+# ════════════════════════════════════════════════════════════════════════════
+# MEASURED AGAINST A NULL, 2026-09-03 — and the setups do not survive it.
+#
+# The US page has always stated its edge net of a random-day baseline
+# (+2.53% raw, +1.19% baseline, +1.34% real). This side never had one, and its
+# rules are long-only on TW50 through a mostly-rising TAIEX, which is exactly
+# the situation where a raw per-trade number is market drift wearing a rule's
+# name.
+#
+# 5y of real TW50 daily bars (50 names + TAIEX), next-open fills, stop-first
+# when both levels hit the same bar, Taiwan costs (0.1425% each way + 0.3%
+# sell tax = 0.585% round trip). The NULL is a random entry day in the SAME
+# stock, held the SAME number of sessions, and taken only on days the regime
+# filter also allowed — so the control faces the market the rule faced:
+#
+#   回踩 pullback   n=1183  +2.257%/trade   null +2.65%   ->  EDGE -0.39%
+#   突破 breakout   n= 801  +2.246%/trade   null +2.46%   ->  EDGE -0.21%
+#
+# Five different null seeds: every one negative for both rules (pullback
+# -0.14% to -0.44%, breakout -0.04% to -0.24%). The setups are not adding
+# anything; if anything they select slightly worse than the calendar does.
+#
+# WHAT *IS* WORKING IS THE REGIME FILTER, and that is the useful half:
+#
+#   random stock, random day, TAIEX filter ON    +2.571%/trade
+#   random stock, random day, TAIEX filter OFF   +0.576%/trade
+#   ----------------------------------------->  the filter is worth +2.00%
+#
+# So 今天可以不可以進場 is the part with evidence behind it; WHICH stock is
+# not. The scan still runs and the list still shows what is in a pullback —
+# it is just no longer described as a better entry than any other, because
+# measured against the calendar it is not.
+#
+# ⚠️ Even the +2.0% is optimistic: TW50 is today's constituents (survivorship),
+# the window is mostly a bull market, and the filter's MEDIAN trade is only
+# +0.485% against a +2.571% mean — carried by a few big winners, the shape
+# this project distrusts everywhere else.
+NULL_STUDY = {
+    "days": 1213, "names": 50, "cost_pct": 0.585,
+    "pullback": {"n": 1183, "per": 2.257, "null": 2.649, "edge": -0.393},
+    "breakout": {"n": 801, "per": 2.246, "null": 2.455, "edge": -0.209},
+    "regime_on": 2.571, "regime_off": 0.576, "regime_worth": 1.995,
+    "regime_on_median": 0.485,
+}
+
 BACKTEST_NOTE = (
     "🧪 回測 TW50 三年 (含手續費+證交稅, 隔日開盤進場):\n"
     "   前段(含兩次崩盤) 勝率48% · 每筆+0.6% · PF 1.16\n"
@@ -775,6 +820,10 @@ def web_view(now=None) -> dict:
         "sl_atr": SL_ATR, "tp_atr": TP_ATR, "max_hold": MAX_HOLD,
         "record": record, "recent_outcomes": list(reversed(recent)),
         "risk_budget": RISK_BUDGET,
+        # The page must be able to state what the setups are worth. Sent as
+        # data, not prose, so the page and the module cannot drift apart about
+        # a number that decides whether a reader acts.
+        "null_study": NULL_STUDY,
     }
 
 
