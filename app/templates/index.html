@@ -2453,6 +2453,204 @@
        and this only draws it. Writing the text here instead would have put one
        strategy's rules under another's number, which is the worst kind of
        wrong: plausible, specific, and about something else. */
+    /* ── 🔎 One evidence language for the four engine panels ───────────────
+       Before this, thrust / vegas / zones / flips each hand-rolled a verdict
+       box and a footer of run-on prose — 1106 / 1418 / 723 / 1179 rendered
+       characters, every line at .68rem and opacity .55, every line led by a
+       different emoji, Chinese and English mixed mid-sentence. Nine block
+       types, four different shapes, nothing lining up between them. Measured:
+       that wall was 25-29% of each panel's height.
+
+       Four rules these renderers enforce so no caller has to remember them:
+
+       1. AN ABSENT READING RENDERS AS — AND NEVER AS 0. Every formatter here
+          returns null for a non-finite input and every consumer drops the
+          cell. A missing reading stored as a neutral default asserts "it did
+          not move", which is this repo's most-repeated bug; it is fixed once,
+          here, rather than at each of the four call sites.
+
+       2. THE COLOUR COMES FROM THE INTERVAL PRINTED BESIDE IT, so a green
+          number can never sit in a red row.
+
+       3. THE JUDGEMENT WORDS COME FROM THE PAYLOAD, NEVER FROM HERE. This
+          block owns no verdict vocabulary. reality.tag() keys on
+          straddles_zero AND basis == "exact"; a JS copy of that rule would
+          drift into printing a STRONGER claim than the server makes. The
+          server already ships stats.all.tag and stats.all.verdict_zh, so the
+          browser maps a tag to a COLOUR and prints the server's sentence
+          verbatim. wolfBand() only restates the arithmetic of lo/hi, which is
+          a fact about two numbers rather than a verdict about an edge.
+
+       4. EVERY SENTENCE IS ONE UNBROKEN TEXT NODE. The ZH→EN table walks text
+          nodes, so an inline <b> mid-sentence splits it into fragments no key
+          can match, and a label glued to a live number can never match at
+          all. Labels and numbers are therefore always separate elements. */
+    window.wolfEsc = function (t) {
+        return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) {
+            return ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]); });
+    };
+
+    /* A number, or null. NEVER 0 for a reading nobody took. */
+    window.wolfFig = function (v, o) {
+        o = o || {};
+        // Number(null) === 0 and Number('') === 0, so these must be rejected
+        // BEFORE the coercion. Without this line the renderer written to
+        // abolish fabricated zeros produces them itself.
+        if (v == null || v === '') return null;
+        v = Number(v);
+        if (!isFinite(v)) return null;
+        var d = o.d == null ? 3 : o.d;
+        var s = (o.sign === false || v < 0) ? '' : '+';
+        return s + v.toFixed(d) + (o.unit || '');
+    };
+    /* Two decimals always, so every interval in a column is the same width. */
+    window.wolfCI = function (ci) {
+        if (!ci || ci.length < 2) return null;
+        if (ci[0] == null || ci[0] === '' || ci[1] == null || ci[1] === '')
+            return null;                       // see wolfFig: Number(null) is 0
+        var lo = Number(ci[0]), hi = Number(ci[1]);
+        if (!isFinite(lo) || !isFinite(hi)) return null;
+        return '[' + (lo < 0 ? '' : '+') + lo.toFixed(2) + ', ' +
+                     (hi < 0 ? '' : '+') + hi.toFixed(2) + ']';
+    };
+
+    /* COLOUR CLASS ONLY. Not a verdict — see rule 3 above. */
+    window.wolfTone = function (lo, hi) {
+        // Same trap: without this, an absent interval coerced to 0/0 and came
+        // back 'flat' — "we measured it and it straddles zero" — when nothing
+        // had been measured at all.
+        if (lo == null || lo === '' || hi == null || hi === '') return 'na';
+        lo = Number(lo); hi = Number(hi);
+        if (!isFinite(lo) || !isFinite(hi)) return 'na';
+        if (hi < 0) return 'neg';
+        if (lo > 0) return 'pos';
+        return 'flat';
+    };
+    /* What the interval literally SAYS, restated. 「信賴區間含 0」 is not a
+       claim about an edge, it is a claim about the two numbers beside it —
+       which is why this may live in the browser and a tag may not. */
+    window.WOLF_BAND = {
+        neg: '區間全在 0 以下', pos: '區間全在 0 以上',
+        flat: '信賴區間含 0', na: '還沒有量到'
+    };
+    /* The server's own tag → a colour. A map, not a vocabulary: the WORD
+       still comes from the row's verdict_zh, which the server built from the
+       same tag. */
+    window.WOLF_TAG_TONE = {
+        'negative': 'neg', 'probably negative': 'neg',
+        'positive': 'pos', 'probably positive': 'pos',
+        'no edge': 'flat', 'too few': 'na'
+    };
+
+    /* ── the strip that is never hidden and never collapsible ──────────────
+       The judgement is the one thing on an engine panel that may not be a
+       click away: several of these engines measure negative, and a verdict
+       behind a disclosure is a verdict most readers never see. */
+    window.wolfVerdict = function (v) {
+        if (!v) return '';
+        var says = (v.says || []).filter(function (s) { return !!s; });
+        // A band with no sentence on it reads as "nothing to report", which is
+        // the opposite of what these four engines have to say.
+        if (!says.length) return '';
+        var tone = v.tone || window.wolfTone(v.lo, v.hi);
+        var e = window.wolfEsc;
+        var figs = (v.figs || []).filter(function (f) { return f && f.k; })
+          .map(function (f) {
+            return '<span class="wv-f"><i>' + e(f.k) + '</i>' +
+                (f.v == null ? '<b class="wv-x">—</b>' : '<b>' + e(f.v) + '</b>') +
+                (f.ci ? '<u>' + e(f.ci) + '</u>' : '') + '</span>';
+          }).join('');
+        return '<div class="wv wv-' + tone + '">' +
+            '<span class="wv-band">' + e(v.band || window.WOLF_BAND[tone]) + '</span>' +
+            figs +
+            '<span class="wv-say">' + says.map(function (s) {
+                return '<span>' + e(s) + '</span>'; }).join('') + '</span>' +
+            '</div>';
+    };
+
+    /* ── the evidence grid ─────────────────────────────────────────────────
+       ONE column template for every engine panel and for every table inside
+       one, so 期望值 and 信賴區間 land on the same x on thrust, vegas, zones
+       and flips. That shared geometry is the point: it lets four engines be
+       compared by running an eye down one column instead of reading four
+       paragraphs.
+       head : up to 5 column labels, each its own text node.
+       rows : {k, sub, cells:[…up to 3…], tag:{txt,tone}}
+              a null cell renders —, never 0. */
+    window.wolfGrid = function (head, rows) {
+        rows = (rows || []).filter(Boolean);
+        if (!rows.length) return '';
+        var e = window.wolfEsc;
+        function cell(c) {
+            if (c == null || c === '') return '<span class="wg-n wg-x">—</span>';
+            if (typeof c === 'string') return '<span class="wg-n">' + e(c) + '</span>';
+            return '<span class="wg-n' + (c.tone ? ' t-' + c.tone : '') + '">' +
+                (c.v == null ? '—' : e(c.v)) + '</span>';
+        }
+        var h = '<div class="wg-r wg-h">' +
+            '<span class="wg-k">' + e(head[0] || '') + '</span>' +
+            cell(head[1]) + cell(head[2]) + cell(head[3]) +
+            '<span class="wg-t">' + e(head[4] || '') + '</span></div>';
+        var body = rows.map(function (r) {
+            var c = r.cells || [];
+            return '<div class="wg-r">' +
+              '<span class="wg-k"><b>' + e(r.k) + '</b>' +
+                (r.sub ? '<i>' + e(r.sub) + '</i>' : '') + '</span>' +
+              cell(c[0]) + cell(c[1]) + cell(c[2]) +
+              (r.tag && r.tag.txt
+                 ? '<span class="wg-t t-' + (r.tag.tone || 'na') + '">' +
+                    e(r.tag.txt) + '</span>'
+                 : '<span class="wg-t"></span>') +
+              '</div>';
+        }).join('');
+        return '<div class="wg-wrap"><div class="wg">' + h + body + '</div></div>';
+    };
+
+    /* ── the surviving prose: ONE COMPLETE SENTENCE PER LINE ───────────────
+       No interpolated numbers, no inline markup. Not a style preference — it
+       is the only shape the phrase table can key on. */
+    window.wolfNote = function (lines) {
+        lines = (lines || []).filter(function (s) { return !!s; });
+        if (!lines.length) return '';
+        return '<div class="wn">' + lines.map(function (s) {
+            return '<span>' + window.wolfEsc(s) + '</span>'; }).join('') + '</div>';
+    };
+
+    /* ── scan / book facts: label and number as SEPARATE text nodes ────────
+       The fix for the whole "prose glued to a live number" class. 「掃描 412
+       檔」 can never match a phrase key; 掃描 + 412 always can. A pair whose
+       value is null is DROPPED, never rendered as 0. */
+    window.wolfChips = function (items) {
+        var e = window.wolfEsc;
+        var out = (items || []).filter(function (p) {
+            return p && p[0] && p[1] != null && p[1] !== ''; })
+          .map(function (p) {
+            return '<span class="wc-c"><i>' + e(p[0]) + '</i><b>' +
+                   e(p[1]) + '</b></span>'; }).join('');
+        return out ? '<div class="wc">' + out + '</div>' : '';
+    };
+
+    /* ── the disclosure. DETAIL may hide here; a JUDGEMENT may not. ────────
+       `key` is a stable panel id. All four panels rebuild their footer with
+       innerHTML every 120-180s, so without the stored open state the drawer
+       slams shut while it is being read. `toggle` does not bubble, hence the
+       capturing listener registered once here rather than per panel. */
+    window.wolfFold = function (key, label, html) {
+        if (!html) return '';
+        var open = '';
+        try { if (localStorage.getItem('wolfFold:' + key) === '1') open = ' open'; }
+        catch (x) { /* private window: default closed, never throw */ }
+        return '<details class="wf" data-wf="' + window.wolfEsc(key) + '"' + open +
+            '><summary class="wf-s"><span>' + window.wolfEsc(label) +
+            '</span></summary><div class="wf-b">' + html + '</div></details>';
+    };
+    document.addEventListener('toggle', function (ev) {
+        var t = ev.target;
+        if (!t || !t.classList || !t.classList.contains('wf')) return;
+        try { localStorage.setItem('wolfFold:' + t.getAttribute('data-wf'),
+                                   t.open ? '1' : '0'); } catch (x) { /* noop */ }
+    }, true);
+
     window.wolfBasis = function (d) {
         var b = d && d.basis;
         if (!b || !b.entry) return '';
@@ -3313,84 +3511,87 @@
                         ['隧道上方', r.above_pct!=null?(num(r.above_pct,1)+'%'):'—'],
                         ['ATR (15m)', (num(r.atr_pct,2)||'—')+'%']
                     ],
-                    warn: '只做觀察 —— 這個型態兩種算法都是負的，不給進場價、停損或目標。'
+                    // The verdict strip above the cards states this once,
+                    // for the whole panel. It used to be repeated inside
+                    // EVERY card — the same sentence five times on one
+                    // screen, pushing each card's own numbers down.
                 });
             }
 
             function verdict(d){
                 var m=(d&&d.measured)||{};
                 if (m.per_hour_r==null) return '';
-                return '<div style="border:1px solid rgba(248,113,113,.35);background:rgba(248,113,113,.07);'+
-                    'border-radius:10px;padding:7px 10px;font-size:.68rem;line-height:1.65;">'+
-                    '<b style="color:#f87171">只做觀察 —— 這個型態實測是負的。</b>'+
-                    '回測 '+(m.n||0)+' 筆（'+(m.hours||0)+' 個小時，'+esc(m.span||'')+'）：'+
-                    '每筆 <b>'+num(m.mean_r,3)+'R</b> ['+num(m.lo,3)+', '+num(m.hi,3)+']，'+
-                    '每個觸發小時 <b>'+num(m.per_hour_r,3)+'R</b> ['+num(m.per_hour_lo,3)+', '+num(m.per_hour_hi,3)+']'+
-                    ' —— <b>兩個區間都整段在零以下</b>，不是「還沒證明」而是「證明了不賺」。'+
-                    '所以不給進場價、停損或目標。</div>';
+                // Two intervals, both below zero. Both are shown because the
+                // claim is "証明了不賺", and one interval alone cannot carry it.
+                return wolfVerdict({
+                    tone: wolfTone(m.per_hour_lo, m.per_hour_hi),
+                    figs: [
+                        {k: '每個觸發小時', v: wolfFig(m.per_hour_r, {unit: 'R'}),
+                         ci: wolfCI([m.per_hour_lo, m.per_hour_hi])},
+                        {k: '每筆', v: wolfFig(m.mean_r, {unit: 'R'}),
+                         ci: wolfCI([m.lo, m.hi])},
+                        {k: '回測樣本', v: wolfFig(m.n, {d: 0, sign: false})}
+                    ],
+                    says: [m.verdict || '只做觀察 —— 這個型態實測是負的。',
+                           '兩個區間都整段在零以下，不是還沒證明，而是證明了不賺。',
+                           '所以不給進場價、停損或目標。']
+                });
             }
 
             function record(d){
-                var m=(d&&d.measured)||{}, p=(d&&d.params)||{}, out='';
-                if (m.fwd&&m.fwd.length){
-                    out += '<div style="font-size:0.68rem;opacity:.72;line-height:1.7;">'+
-                      '📐 回測後續漲跌：'+m.fwd.map(function(f){
-                        return '+'+f[0]+'h 平均 <b style="color:var(--long,#4ade80)">'+
-                          (f[1]>=0?'+':'')+num(f[1],2)+'%</b>／中位數 <b style="color:#f87171">'+
-                          (f[2]>=0?'+':'')+num(f[2],2)+'%</b>';
-                      }).join('、')+
-                      '<br><span style="opacity:.85">平均為正、中位數為負 —— 一半以上的訊號之後是跌的。</span></div>';
-                }
-                if (m.buy_share_ladder&&m.buy_share_ladder.length){
-                    out += '<div style="font-size:0.68rem;opacity:.62;line-height:1.6;margin-top:6px;">'+
-                      '🔬 <b>「要買方占多數」這個條件反而讓結果更差</b>：'+
-                      m.buy_share_ladder.map(function(a){
-                        return '買方≥'+Math.round(a[0]*100)+'% → '+(a[1]>=0?'+':'')+num(a[1],3)+'R';
-                      }).join('、')+
-                      '。你要求的那一關是最貴的一關 —— 條件留著（那是你要的型態），但它沒有在幫忙。</div>';
-                }
-                // ── coverage + latency: the two things this card must not hide
-                // How many of the coins listed above the BOOK is actually
-                // following. The record holds 8 at once, so on a busy day it
-                // declines most of what fires — a list of 80 with no note of
-                // that reads as "80 are being measured", which is the opposite
-                // of true and precisely what makes a paper record
-                // unreproducible with real money.
-                var lv=(d&&d.live)||{};
-                if (d && d.live_n){
-                    var trk=d.tracked_n||0, cap=lv.max_concurrent||0;
-                    out += '<div style="font-size:0.68rem;opacity:.72;line-height:1.7;margin-top:6px;">'+
-                      '📓 上面列出 '+d.live_n+' 檔，但<b>紀錄只跟其中 '+trk+' 檔</b>'+
-                      '（同時最多 '+cap+' 筆，🔖 = 紀錄有跟）'+
-                      (lv.skipped_no_slot?('　·　沒空位而略過 '+lv.skipped_no_slot+' 筆'):'')+
-                      '</div>';
-                }
-                var cov='';
-                if (d && d.scanned!=null){
-                    cov='掃描 '+d.scanned+' 檔 · 站上隧道後用 5m 確認 '+
-                        (d.confirmed||0)+'/'+(d.confirm_cap||0)+' 檔';
-                    if (d.skipped_cap) cov += '（還有 '+d.skipped_cap+' 檔站上隧道但配額用完，沒確認）';
-                } else { cov='尚未跑過第一輪掃描'; }
-                var lat='';
-                if (d && d.age_median_s!=null){
-                    lat=' · 警報延遲中位數 '+d.age_median_s+'s（最久 '+d.age_max_s+'s，一根 5m K = 300s）';
-                }
+                var m=(d&&d.measured)||{}, p=(d&&d.params)||{}, lv=(d&&d.live)||{};
+                var fwd = wolfGrid(['回測後續漲跌', '平均', '中位數', '', ''],
+                    (m.fwd||[]).map(function(f){
+                        return {k: '+' + f[0] + 'h',
+                                cells: [{v: wolfFig(f[1], {d: 2, unit: '%'}),
+                                         tone: f[1] >= 0 ? 'pos' : 'neg'},
+                                        {v: wolfFig(f[2], {d: 2, unit: '%'}),
+                                         tone: f[2] >= 0 ? 'pos' : 'neg'}, null]};
+                    }));
+                // The ladder is the finding: the gate the owner asked for is
+                // the one that costs the most. As prose it was a comma list
+                // where the trend was the hardest thing to see.
+                var ladder = wolfGrid(['買方占比門檻', '期望值', '', '', ''],
+                    (m.buy_share_ladder||[]).map(function(a){
+                        return {k: '買方 ≥ ' + Math.round(a[0]*100) + '%',
+                                cells: [{v: wolfFig(a[1], {unit: 'R'}),
+                                         tone: a[1] >= 0 ? 'pos' : 'neg'}, null, null]};
+                    }));
+                var notes = wolfNote([
+                    (m.fwd && m.fwd.length)
+                        ? '平均為正、中位數為負 —— 一半以上的訊號之後是跌的。' : '',
+                    (m.buy_share_ladder && m.buy_share_ladder.length)
+                        ? '要求買方占多數反而讓結果更差：你要的那一關是最貴的一關。條件留著，但它沒有在幫忙。' : '',
+                    // The book holds 8 at once, so on a busy day it declines
+                    // most of what fires. A list of 80 with no note of that
+                    // reads as "80 are being measured", which is the opposite
+                    // of true.
+                    d.live_n ? '上面列出的檔數不等於紀錄有跟的檔數，同時只跟得動幾筆。' : ''
+                ]);
+                var chips = wolfChips([
+                    ['列出', d.live_n], ['紀錄有跟', d.tracked_n],
+                    ['同時最多', lv.max_concurrent],
+                    ['沒空位略過', lv.skipped_no_slot],
+                    ['掃描', d.scanned == null ? null : d.scanned + ' 檔'],
+                    ['5m 確認', d.scanned == null ? null
+                        : (d.confirmed||0) + '/' + (d.confirm_cap||0)],
+                    ['配額用完沒確認', d.skipped_cap],
+                    ['警報延遲中位數', d.age_median_s == null ? null : d.age_median_s + 's']
+                ]);
+                var setup = wolfChips([
+                    ['隧道 EMA', (p.fast||144) + '/' + (p.slow||169)],
+                    ['量能門檻', p.vol_mult == null ? null : num(p.vol_mult,1) + 'x'],
+                    ['冷卻', p.cooldown_h == null ? null : num(p.cooldown_h,0) + 'h']
+                ]);
                 var b=(d&&d.live&&d.live.basis)||null;
-                if (b){
-                    out += '<div style="font-size:0.68rem;opacity:.55;line-height:1.6;margin-top:6px;">'+
+                var basisHtml = b ? ('<div class="wf-p">' +
                       '🧾 這筆紀錄是這樣算的：進場 '+esc(b.entry)+'｜停損 '+esc(b.sl)+
                       '｜停利 '+esc(b.tp)+'｜'+esc(b.cap)+'｜'+esc(b.tie)+
                       '｜'+esc(b.hold)+'<br>'+esc(b.costs)+
-                      '　⚠️ '+esc(b.not_modelled)+'</div>';
-                }
-                out += '<div style="font-size:0.68rem;opacity:.5;line-height:1.6;margin-top:6px;">'+
-                    '⚙️ 隧道 EMA'+(p.fast||144)+'/'+(p.slow||169)+'（'+esc(p.timeframe||'15m')+'）· '+
-                    '量能看最近 '+(p.window_min||60)+' 分鐘 vs 自己過去 '+(p.baseline_hours||24)+
-                    ' 小時的平均（'+esc(p.confirm_tf||'5m')+' 即時確認）· '+
-                    '門檻 '+num(p.vol_mult,1)+'x（🔥 = ≥'+num(p.vol_loud,1)+'x）· '+
-                    '同一檔 '+num(p.cooldown_h,0)+' 小時內只報一次<br>'+
-                    esc(cov)+esc(lat)+'</div>';
-                return out;
+                      '　⚠️ '+esc(b.not_modelled)+'</div>') : '';
+                return notes + chips +
+                    wolfFold('thrust', '完整實測數字與記帳方式',
+                        fwd + ladder + setup + basisHtml);
             }
 
             function paint(d){
@@ -3505,98 +3706,95 @@
                         ['隧道上緣', wolfPx(r.tunnel_top)],
                         ['EMA200', wolfPx(r.ema200)]
                     ],
-                    warn: '只做觀察 —— 這個形態實測為負，所以不給進場價、停損或目標。'
+                    // The verdict strip above the cards states this once,
+                    // for the whole panel. It used to be repeated inside
+                    // EVERY card — the same sentence five times on one
+                    // screen, pushing each card's own numbers down.
                 });
             }
 
             function verdict(d){
                 var m = (d && d.measured) || {};
                 if (m.per_hour_r == null) return '';
-                // The verdict sits ABOVE the signals. Under them it reads as a
-                // disclaimer; above them it is the frame you read the coins in.
-                return '<div style="border:1px solid rgba(248,113,113,.35);background:rgba(248,113,113,.07);'+
-                    'border-radius:10px;padding:7px 10px;font-size:.68rem;line-height:1.65;">'+
-                    '<b style="color:#f87171">只做觀察，不是進場訊號。</b>'+
-                    '回測 '+(m.n||0)+' 筆訊號（'+(m.hours||0)+' 個小時）：扣掉手續費與滑價後，'+
-                    '每個觸發小時 <b>'+num(m.per_hour_r,3)+'R</b>，'+
-                    '信賴區間 ['+num(m.per_hour_lo,3)+', '+num(m.per_hour_hi,3)+'] —— 區間整段在零以下。'+
-                    '所以這張卡不給進場價、停損或目標。</div>';
+                // The sentence is the SERVER's (measured.verdict). Writing one
+                // here would be a second opinion drifting from the first.
+                return wolfVerdict({
+                    tone: wolfTone(m.per_hour_lo, m.per_hour_hi),
+                    figs: [
+                        {k: '每個觸發小時', v: wolfFig(m.per_hour_r, {unit: 'R'}),
+                         ci: wolfCI([m.per_hour_lo, m.per_hour_hi])},
+                        {k: '回測訊號', v: wolfFig(m.n, {d: 0, sign: false})},
+                        {k: '觸發小時數', v: wolfFig(m.hours, {d: 0, sign: false})}
+                    ],
+                    says: [m.verdict || '只做觀察，不是進場訊號。',
+                           '所以這張卡不給進場價、停損或目標。']
+                });
             }
 
             function record(d){
                 var m=(d&&d.measured)||{}, live=(d&&d.live)||{}, p=(d&&d.params)||{};
-                var out='';
-                // ── what the shape did in the backtest, mean AND median ──
-                if (m.fwd && m.fwd.length){
-                    out += '<div style="font-size:0.68rem;opacity:.72;line-height:1.7;">'+
-                      '📐 回測後續漲跌（'+esc(m.span||'')+'）：'+
-                      m.fwd.map(function(f){
-                        return '+'+f[0]+'h 平均 <b style="color:var(--long,#4ade80)">'+
-                          (f[1]>=0?'+':'')+num(f[1],2)+'%</b>／中位數 <b style="color:#f87171">'+
-                          (f[2]>=0?'+':'')+num(f[2],2)+'%</b>';
-                      }).join('、')+
-                      '<br><span style="opacity:.85">平均為正、中位數為負 —— '+
-                      '代表<b>超過一半的訊號隔天是下跌的</b>，平均值是被少數大漲的那幾檔拉起來的。</span></div>';
-                }
-                // ── which gate is actually doing the work ──
-                if (m.ablation && m.ablation.length){
-                    out += '<div style="font-size:0.68rem;opacity:.6;line-height:1.6;margin-top:6px;">'+
-                      '🔬 拆開來看：'+m.ablation.map(function(a){
-                        return esc(a[0])+' '+(a[1]>=0?'+':'')+num(a[1],3)+'R';
-                      }).join(' → ')+
-                      '。<b>量能那一關才是關鍵</b>（+0.12R）；EMA200 翻正只動了 0.036R，'+
-                      '窗口從 3 根拉到 24 根結果只差 0.008R —— 它是這個「型態」的一部分，不是有效的過濾條件。</div>';
-                }
-                if (m.cluster_trap){
-                    out += '<div style="font-size:0.68rem;opacity:.6;line-height:1.6;margin-top:6px;">'+
-                      '⚠️ '+esc(m.cluster_trap)+'</div>';
-                }
-                // ── the live forward record ──
+                // Forward returns as a grid, mean beside median on one row per
+                // horizon. As prose these were a single 180-character sentence
+                // in which the one thing that matters — mean positive, median
+                // negative — was the least visible part.
+                var fwd = wolfGrid(['回測後續漲跌', '平均', '中位數', '', ''],
+                    (m.fwd||[]).map(function(f){
+                        return {k: '+' + f[0] + 'h',
+                                cells: [{v: wolfFig(f[1], {d: 2, unit: '%'}),
+                                         tone: f[1] >= 0 ? 'pos' : 'neg'},
+                                        {v: wolfFig(f[2], {d: 2, unit: '%'}),
+                                         tone: f[2] >= 0 ? 'pos' : 'neg'}, null]};
+                    }));
+                // The live book, on the same horizons and the same geometry, so
+                // backtest and reality are read in one glance. n=0 renders as
+                // an absent cell, never 0.0% — that would claim the signal went
+                // nowhere on evidence nobody has.
                 var hz=(live&&live.horizons)||{}, hs=(d&&d.horizons)||[];
-                var parts=[];
-                hs.forEach(function(h){
-                    var v=hz[h]||hz[String(h)]||{};
-                    // n=0 renders as "還沒有", never as 0.0%. A neutral default
-                    // here would claim the signal went nowhere on evidence
-                    // that does not exist yet.
-                    if(!v.n){ parts.push('+'+h+'h 尚未累積'); return; }
-                    parts.push('+'+h+'h 平均 '+(v.mean>=0?'+':'')+num(v.mean,2)+
-                        '%／中位數 '+(v.median>=0?'+':'')+num(v.median,2)+'%（'+v.n+' 筆）');
-                });
-                out += '<div style="font-size:0.68rem;opacity:.72;line-height:1.7;margin-top:6px;">'+
-                    '📓 上線後實際追蹤：'+(parts.length?parts.join('、'):'尚未累積')+
-                    '（每筆都等滿 48 小時才結算，用的是下一根 K 的開盤價）</div>';
-                // ── what the scan actually covered ──
-                var cov='';
-                if (d && d.scanned != null && d.universe != null){
-                    cov = '掃描 '+d.scanned+' / '+d.universe+' 檔（依成交量排序，'+
-                        '回測用的也是流動性前 200 名）';
-                } else {
-                    cov = '尚未跑過第一輪掃描';
-                }
+                var liveGrid = wolfGrid(['上線後實際追蹤', '平均', '中位數', '樣本', ''],
+                    hs.map(function(h){
+                        var v = hz[h] || hz[String(h)] || {};
+                        if (!v.n) return {k: '+' + h + 'h', cells: [null, null, null]};
+                        return {k: '+' + h + 'h',
+                                cells: [{v: wolfFig(v.mean, {d: 2, unit: '%'}),
+                                         tone: v.mean >= 0 ? 'pos' : 'neg'},
+                                        {v: wolfFig(v.median, {d: 2, unit: '%'}),
+                                         tone: v.median >= 0 ? 'pos' : 'neg'},
+                                        wolfFig(v.n, {d: 0, sign: false})]};
+                    }));
+                var abl = wolfGrid(['拆開來看哪一關在做事', '期望值', '', '', ''],
+                    (m.ablation||[]).map(function(a){
+                        return {k: a[0],
+                                cells: [{v: wolfFig(a[1], {unit: 'R'}),
+                                         tone: a[1] >= 0 ? 'pos' : 'neg'}, null, null]};
+                    }));
+                var notes = wolfNote([
+                    (m.fwd && m.fwd.length)
+                        ? '平均為正、中位數為負 —— 超過一半的訊號隔天是下跌的，平均值是被少數大漲的那幾檔拉起來的。' : '',
+                    (m.ablation && m.ablation.length)
+                        ? '量能那一關才是關鍵；EMA200 翻正幾乎沒有動到結果，它是型態的一部分，不是有效的過濾條件。' : '',
+                    m.cluster_trap || ''
+                ]);
                 var f=(d&&d.funnel)||{};
-                var fun='';
-                if (f && f.reclaim!=null){
-                    fun = ' · 上一輪：站回隧道 '+(f.reclaim||0)+' → EMA200 翻正 '+(f.turn||0)+
-                          ' → 收紅翻綠 '+(f.buyer||0)+' → 爆量 '+(f.surge||0)+' → 過波動門檻 '+(f.atr||0);
-                }
-                // What the recorded R assumes. Printed because the owner's
-                // question is "will real money give me this number", and a
-                // number without its assumptions cannot answer that.
+                var chips = wolfChips([
+                    ['掃描', (d && d.scanned != null && d.universe != null)
+                        ? d.scanned + ' / ' + d.universe : null],
+                    ['站回隧道', f.reclaim], ['趨勢翻正', f.turn],
+                    ['收紅翻綠', f.buyer], ['爆量', f.surge], ['過波動門檻', f.atr]
+                ]);
+                var setup = wolfChips([
+                    ['隧道 EMA', (p.fast||144) + '/' + (p.slow||169)],
+                    ['趨勢 EMA', p.trend],
+                    ['量能門檻', p.vol_mult == null ? null : num(p.vol_mult,1) + 'x']
+                ]);
                 var b=(d&&d.live&&d.live.basis)||(d&&d.basis)||null;
-                if (b){
-                    out += '<div style="font-size:0.68rem;opacity:.55;line-height:1.6;margin-top:6px;">'+
+                var basisHtml = b ? ('<div class="wf-p">' +
                       '🧾 這筆紀錄是這樣算的：進場 '+esc(b.entry)+'｜停損 '+esc(b.sl)+
                       '｜停利 '+esc(b.tp)+'｜'+esc(b.cap)+'｜'+esc(b.tie)+
                       '｜'+esc(b.hold)+'<br>'+esc(b.costs)+
-                      '　⚠️ '+esc(b.not_modelled)+'</div>';
-                }
-                out += '<div style="font-size:0.68rem;opacity:.5;line-height:1.6;margin-top:6px;">'+
-                    '⚙️ 每小時掃一次（'+esc(p.timeframe||'1h')+' 收線才會變）· '+
-                    'EMA'+(p.fast||144)+'/'+(p.slow||169)+' 隧道 + EMA'+(p.trend||200)+
-                    ' · 量 ≥ '+num(p.vol_mult,1)+'x（🔥 = ≥'+num(p.vol_loud,1)+'x）· '+
-                    esc(cov)+esc(fun)+'</div>';
-                return out;
+                      '　⚠️ '+esc(b.not_modelled)+'</div>') : '';
+                return notes + chips +
+                    wolfFold('vegas', '完整實測數字與記帳方式',
+                        fwd + abl + liveGrid + setup + basisHtml);
             }
 
             function paint(d){
@@ -3663,6 +3861,10 @@
                     <div class="analytics-subtitle" id="zone-sub">強力區域守住 → 反彈；收盤乾淨穿過 → 突破。區域會隨價格翻轉支撐／壓力。<b>5m✓</b> = 5 分線也在同一個區域</div>
                 </div>
             </div>
+            <!-- The judgement sits ABOVE the cards. Below them it reads as
+                 a disclaimer somebody bolted on; above them it is the frame
+                 you read the cards through. -->
+            <div id="zone-verdict"></div>
             <div id="zone-row" style="display:flex; gap:8px; overflow-x:auto; padding:2px 0 6px; -webkit-overflow-scrolling:touch;">
                 <div class="analytics-subtitle">等待掃描…</div>
             </div>
@@ -3752,34 +3954,62 @@
 
                 if(!rec) return;
                 var m=(d&&d.measured)||{}, st=(d&&d.stats&&d.stats.all)||{};
-                // The live sample and the replay, side by side — a live n of 4
-                // next to a 3,653-entry replay must not be read as the answer.
-                function sr(x){ return x ? ((x.exp>0?'+':'')+x.exp.toFixed(3)+'R') : '—'; }
-                rec.innerHTML =
-                  // Gross AND net, together. The gap between them IS the
-                  // finding here, and either number shown alone is a
-                  // different claim from the one that was measured.
-                  '<div class="analytics-subtitle">📐 實測（回放 '+(m.n||0)+' 筆）：'+
-                    '扣成本前 <b>'+sr(m.gross)+'</b>，扣成本後 <b>'+sr(m)+'</b>。</div>'+
-                  '<div class="analytics-subtitle" style="opacity:.75">⚠️ 差別就是成本：'+
-                    '停損貼著區間邊緣，中位數只有 '+(m.median_stop_pct||0).toFixed(2)+'%，'+
-                    '所以每筆先被手續費和滑價吃掉 '+(m.cost_per_trade||0).toFixed(3)+'R。'+
-                    '指標看轉折的位置是對的，賠錢的是這裡的停損規則。</div>'+
-                  '<div class="analytics-subtitle" style="opacity:.75">'+
-                    '反彈 '+sr(m.bounce)+'、突破 '+sr(m["break"])+'；'+
-                    '多 '+sr(m.long)+'、空 '+sr(m.short)+'。'+
-                    '拿掉最賺的 5 檔剩 '+sr(m.minus_top5)+'，前半段 '+sr(m.early_half)+
-                    '、後半段 '+sr(m.late_half)+' —— 兩半都是負的。'+
-                    '唯一為正的「突破做多」'+sr(m.break_long)+' 信賴區間含 0，還不算數。</div>'+
-                  '<div class="analytics-subtitle">📓 實盤累積：'+(st.n||0)+' 筆已結算'+
-                    (st.n&&st.exp!=null?('，'+(st.exp>0?'+':'')+Number(st.exp).toFixed(3)+'R'):'（還沒有）')+'</div>'+
-                  // The two things that separate "what the shape did" from
-                  // "what you would have got". Both on the card, because a
-                  // number without them is a frictionless fantasy.
-                  '<div class="analytics-subtitle" style="opacity:.7">💸 已扣成本：'+
-                    esc(d.costs||'—')+'｜同時最多 '+(d.max_concurrent||0)+' 筆'+
-                    (d.skipped_no_slot?('，沒空位而略過 '+d.skipped_no_slot+' 筆'):'')+'</div>'+
-                  wolfBasis(d);
+                var mt = m.ci ? wolfTone(m.ci[0], m.ci[1]) : 'na';
+                var lt = WOLF_TAG_TONE[st.tag] || 'na';
+                // GROSS AND NET TOGETHER. The gap between them IS the finding
+                // here, and either number alone is a different claim from the
+                // one that was measured — so the strip carries both.
+                var v = document.getElementById('zone-verdict');
+                if (v) v.innerHTML = wolfVerdict({
+                    tone: lt !== 'na' ? lt : mt,
+                    figs: [
+                        {k: '扣成本前', v: wolfFig(m.gross && m.gross.exp, {unit: 'R'})},
+                        {k: '扣成本後', v: wolfFig(m.exp, {unit: 'R'}), ci: wolfCI(m.ci)},
+                        {k: '實盤已結算', v: wolfFig(st.n, {d: 0, sign: false})}
+                    ],
+                    says: [st.verdict_zh || st.verdict ||
+                               '還沒有結算完成的紀錄，所以這裡沒有數字。',
+                           '指標看轉折的位置是對的，賠錢的是這裡的停損規則。']
+                });
+                function cut(k, x) {
+                    if (!x || x.exp == null) return null;
+                    var t = x.ci ? wolfTone(x.ci[0], x.ci[1])
+                                 : (x.exp > 0 ? 'pos' : 'neg');
+                    return {k: k, cells: [wolfFig(x.n, {d: 0, sign: false}),
+                                          {v: wolfFig(x.exp, {unit: 'R'}), tone: t},
+                                          wolfCI(x.ci)],
+                            tag: x.ci ? {txt: WOLF_BAND[t], tone: t} : null};
+                }
+                var grid = wolfGrid(['切法', '樣本', '期望值', '信賴區間', '判定'], [
+                    cut('全部（扣成本後）', m),
+                    cut('反彈', m.bounce), cut('突破', m['break']),
+                    cut('做多', m.long), cut('做空', m.short),
+                    cut('扣除最賺 5 檔', m.minus_top5),
+                    cut('前半段', m.early_half), cut('後半段', m.late_half),
+                    cut('突破做多', m.break_long),
+                    (st.n ? {k: '實盤紀錄',
+                             sub: '停利 ' + (st.tp || 0) + '　停損 ' + (st.sl || 0),
+                             cells: [wolfFig(st.n, {d: 0, sign: false}),
+                                     {v: wolfFig(st.exp, {unit: 'R'}), tone: lt},
+                                     wolfCI(st.ci)],
+                             tag: {txt: st.verdict_zh || '', tone: lt}} : null)
+                ]);
+                var notes = wolfNote([
+                    '停損貼著區間邊緣，所以每一筆都先被手續費和滑價吃掉一大截。',
+                    '前半段和後半段都是負的，不是某一段時間的問題。',
+                    '唯一為正的「突破做多」信賴區間含 0，還不算數。'
+                ]);
+                var chips = wolfChips([
+                    ['中位停損', m.median_stop_pct == null ? null
+                        : m.median_stop_pct.toFixed(2) + '%'],
+                    ['每筆成本', wolfFig(m.cost_per_trade, {unit: 'R', sign: false})],
+                    ['已扣成本', d.costs],
+                    ['同時最多', d.max_concurrent],
+                    ['沒空位略過', d.skipped_no_slot]
+                ]);
+                rec.innerHTML = notes + chips +
+                    wolfFold('zone', '完整實測數字與記帳方式',
+                        grid + '<div class="wf-p">' + wolfBasis(d) + '</div>');
             }
             function load(){ if(document.hidden) return;
                 fetch('/api/zones').then(function(r){return r.ok?r.json():null;})
@@ -3809,6 +4039,10 @@
                     <div class="analytics-subtitle" id="flip-sub">壓力區被站上後回踩沒破 —— 舊壓力變新支撐</div>
                 </div>
             </div>
+            <!-- The judgement, never collapsible and never below the fold.
+                 It was previously the last line of a grey paragraph under
+                 the cards, which is where a verdict goes to be unread. -->
+            <div id="flip-verdict"></div>
             <div id="flip-row" style="display:flex; gap:8px; overflow-x:auto; padding:2px 0 6px; -webkit-overflow-scrolling:touch;">
                 <div class="analytics-subtitle">等待掃描…</div>
             </div>
@@ -3943,66 +4177,92 @@
                                 ? (f.live_px - f.price) / f.price * 100 : null
                         });
                     }).join('') + wolfMoreTile(rows.length - 12);
+                // The same verdict strip the long side gets, so "no edge" and
+                // "negative" are stated in one visual language rather than one
+                // being a coloured box and the other a paragraph.
                 document.getElementById('flip-short-note').innerHTML =
-                    '📐 上線前就先量過 ' + (m.n || 0) + ' 筆（' + (m.window || '') +
-                    '）：跟「同一批幣、同樣持有時間的隨機進場」比，多賺 <b>' +
-                    ((m.edge_vs_null >= 0 ? '+' : '') + (m.edge_vs_null || 0).toFixed(3)) +
-                    'R</b>，扣成本後 <b style="color:#fca5a5">' +
-                    ((m.net >= 0 ? '+' : '') + (m.net || 0).toFixed(3)) + 'R</b>' +
-                    // One unbroken text node on purpose: the phrase table
-                    // walks TEXT nodes, so a <b> in the middle of a sentence
-                    // splits it into fragments no key can match. Emphasis is
-                    // the wrapper's job.
-                    '<span style="font-weight:700;color:#fca5a5;">' +
-                    '。也就是完全沒有優勢 —— 這裡只畫形態給你看，' +
-                    '不通知、不記錄成交易、不建議照做。</span>';
+                    wolfVerdict({
+                        tone: WOLF_TAG_TONE[m.verdict] || 'flat',
+                        band: WOLF_BAND.flat,
+                        figs: [
+                            {k: '跟隨機進場相比', v: wolfFig(m.edge_vs_null, {unit: 'R'})},
+                            {k: '扣成本後每筆', v: wolfFig(m.net, {unit: 'R'})},
+                            {k: '回測樣本', v: wolfFig(m.n, {d: 0, sign: false})}
+                        ],
+                        says: ['形態本身完全沒有優勢，扣掉成本就是純虧損。',
+                               '只畫形態給你看：不通知、不記錄成交易、不建議照做。']
+                    });
             }
             function record(d) {
-                var st = (d.stats||{}).all, m = d.measured||{};
-                var box = document.getElementById('flip-record');
-                var back = '<div style="font-size:0.68rem;opacity:.6;line-height:1.6;margin-top:6px;">' +
-                    '📐 上線前回測 ' + (m.n||0) + ' 筆：勝率 ' + (m.wr||0).toFixed(0) + '%、期望值 ' +
-                    (m.exp>=0?'+':'') + (m.exp||0).toFixed(3) + 'R，信賴區間 [' +
-                    (m.ci?m.ci[0].toFixed(2):'?') + ', ' + (m.ci?m.ci[1].toFixed(2):'?') + '] <b>包含 0</b>。' +
-                    '只測過 ' + (m.window||'') + ' —— 形態偵測，不是已驗證的策略。</div>';
-                // The re-measurement and the ⭐ tier, so the page says exactly
-                // what the Telegram alert says. Showing only the first backtest
-                // left the page a version behind its own alerts.
+                var st = (d.stats || {}).all, m = d.measured || {};
                 var o = d.measured_oos || {}, q = d.measured_seq || {};
-                if (o.n) back += '<div style="font-size:0.68rem;opacity:.55;line-height:1.6;">' +
-                    '🔁 修正偵測器後獨立重測 ' + o.n + ' 筆：期望值 ' +
-                    (o.exp>=0?'+':'') + (o.exp||0).toFixed(3) + 'R，<b>信賴區間一樣包含 0</b>；' +
-                    '獲利集中在 3 檔幣（占 ' + Math.round((o.top3_share||0)*100) + '%），' +
-                    '拿掉最好的一檔剩 ' + (o.drop_best_exp>=0?'+':'') +
-                    (o.drop_best_exp||0).toFixed(3) + 'R。</div>';
-                if (q.n) back += '<div style="font-size:0.68rem;opacity:.55;line-height:1.6;">' +
-                    '⭐ 完整型態（三角→翻轉→無壓）' + q.n + ' 筆：期望值 ' +
-                    (q.exp>=0?'+':'') + (q.exp||0).toFixed(3) + 'R (PF ' + (q.pf||0) + ')，' +
-                    '但跟其他翻轉的差距 ' + (q.lift>=0?'+':'') + (q.lift||0).toFixed(2) +
-                    'R ±' + (((q.lift_ci||[0,0])[1]-(q.lift||0))).toFixed(2) + '（分不出來）。</div>';
-                if (!st || !st.n) {
-                    box.innerHTML = '<div class="analytics-subtitle">還沒有結算完成的紀錄 —— ' +
-                        '通知過的形態會在這裡累積成績。</div>' + back;
-                    return;
+                var box = document.getElementById('flip-record');
+                // One row per body of evidence, same columns as every other
+                // engine panel. A study with no sample is DROPPED rather than
+                // rendered as 0 筆 / +0.000R, which would assert it had been
+                // measured and found flat.
+                function row(k, sub, x) {
+                    if (!x || !x.n) return null;
+                    var tone = x.ci ? wolfTone(x.ci[0], x.ci[1]) : 'na';
+                    return {k: k, sub: sub,
+                            cells: [wolfFig(x.n, {d: 0, sign: false}),
+                                    {v: wolfFig(x.exp, {unit: 'R'}), tone: tone},
+                                    wolfCI(x.ci)],
+                            tag: {txt: WOLF_BAND[tone], tone: tone}};
                 }
-                var segs = Object.keys(d.stats||{}).filter(function(k){return k!=='all';})
-                    .map(function(k){var v=d.stats[k];
-                        return '<span style="opacity:.75;margin-right:10px;">' +
-                            ((d.segment_zh||{})[k]||k) + ' ' + v.n + ' 筆 ' +
-                            (v.exp>=0?'+':'') + v.exp.toFixed(3) + 'R</span>';}).join('');
-                box.innerHTML =
-                    '<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:.74rem;">' +
-                    '<span>實際樣本 <b>' + st.n + '</b></span>' +
-                    '<span>停利 <b style="color:#86efac">' + (st.tp||0) + '</b></span>' +
-                    '<span>停損 <b style="color:#fca5a5">' + (st.sl||0) + '</b></span>' +
-                    '<span>期望值 <b style="color:' + ((st.exp||0)>0?'#86efac':'#fca5a5') + '">' +
-                        ((st.exp||0)>=0?'+':'') + (st.exp||0).toFixed(3) + 'R</b></span>' +
-                    '<span>累計 <b>' + ((st.net||0)>=0?'+':'') + (st.net||0).toFixed(1) + 'R</b></span>' +
-                    '</div>' +
-                    (segs ? '<div style="margin-top:5px;font-size:.7rem;">' + segs + '</div>' : '') +
-                    '<div style="margin-top:5px;font-size:.7rem;opacity:.8;">' +
-                        (st.verdict_zh || st.verdict || '') + '</div>' + back
-                    + wolfBasis(d);
+                // The live row prints the SERVER's tag and sentence. Deriving
+                // them here would drift: reality.tag() keys on straddles_zero
+                // AND an exact basis, and a browser copy of that rule ends up
+                // stating a stronger claim than /reality does.
+                var lt = WOLF_TAG_TONE[st && st.tag] || 'na';
+                var liveRow = (!st || !st.n) ? null : {
+                    k: '實盤紀錄', sub: '停利 ' + (st.tp || 0) + '　停損 ' + (st.sl || 0),
+                    cells: [wolfFig(st.n, {d: 0, sign: false}),
+                            {v: wolfFig(st.exp, {unit: 'R'}), tone: lt},
+                            wolfCI(st.ci)],
+                    // The strip above already prints the full sentence. Here
+                    // it wrapped across the tag column and broke the alignment
+                    // the grid exists for, so the row states what its OWN
+                    // interval says, like every other row.
+                    tag: {txt: WOLF_BAND[lt], tone: lt}
+                };
+                var grid = wolfGrid(['證據來源', '樣本', '期望值', '信賴區間', '判定'],
+                    [row('上線前回測', m.window, m),
+                     row('獨立重測', o.window, o),
+                     row('完整型態', '三角 → 翻轉 → 上方無壓', q),
+                     liveRow]);
+                var notes = wolfNote([
+                    (!st || !st.n) ? '還沒有結算完成的紀錄，所以這裡沒有數字。' : '',
+                    o.n ? '獲利集中在少數幾檔幣，拿掉最好的一檔就掉回原點。' : '',
+                    q.n ? '完整型態贏過其他翻轉的幅度，誤差比差距本身還大，還分不出來。' : '',
+                    '這是型態偵測，不是已驗證的策略。'
+                ]);
+                var chips = wolfChips([
+                    ['同時最多', d.max_concurrent],
+                    ['沒空位略過', d.skipped_no_slot],
+                    ['累計', wolfFig(st && st.net, {d: 1, unit: 'R'})]
+                ]);
+                var segGrid = wolfGrid(['分段', '樣本', '期望值', '信賴區間', '判定'],
+                    Object.keys(d.stats || {}).filter(function (k) {
+                        return k !== 'all' && d.stats[k] && d.stats[k].n; })
+                      .map(function (k) {
+                        var v = d.stats[k], t = WOLF_TAG_TONE[v.tag] || 'na';
+                        return {k: (d.segment_zh || {})[k] || k,
+                                cells: [wolfFig(v.n, {d: 0, sign: false}),
+                                        {v: wolfFig(v.exp, {unit: 'R'}), tone: t},
+                                        wolfCI(v.ci)],
+                                tag: {txt: WOLF_BAND[t], tone: t}};
+                      }));
+                // Same shape as thrust / vegas / zones: strip, cards, a few
+                // whole sentences, chips, one drawer. The evidence grid moved
+                // INTO the drawer so all four engine panels read identically —
+                // this was the only one showing its table outside, which made
+                // it a third taller than its neighbours for no reason a reader
+                // could see. The judgement itself is untouched: it is in the
+                // strip above the cards, which never collapses.
+                box.innerHTML = notes + chips +
+                    wolfFold('flip', '完整實測數字與記帳方式',
+                        grid + segGrid + '<div class="wf-p">' + wolfBasis(d) + '</div>');
             }
             function load() {
                 fetch('/api/flips').then(function(r){return r.ok?r.json():null;})
@@ -4017,6 +4277,24 @@
                               wolfMoreTile(uniq.length - 12)
                             : '<div class="analytics-subtitle">目前沒有翻轉形態 —— ' +
                               '四個條件（壓力區／站上／回踩不破／上方無壓）要全部成立。空的是常態。</div>';
+                        // The headline is the LIVE record, not a backtest:
+                        // three backtests here straddle zero, and only the
+                        // settled book can ever move that. With nothing
+                        // settled the tag is absent and the strip says so —
+                        // it never prints a 0.000R.
+                        var fv = document.getElementById('flip-verdict'),
+                            fst = (d.stats || {}).all;
+                        if (fv) fv.innerHTML = wolfVerdict({
+                            tone: WOLF_TAG_TONE[fst && fst.tag] || 'na',
+                            figs: [
+                                {k: '實盤每筆', v: wolfFig(fst && fst.exp, {unit: 'R'}),
+                                 ci: wolfCI(fst && fst.ci)},
+                                {k: '已結算', v: wolfFig(fst && fst.n, {d: 0, sign: false})}
+                            ],
+                            says: [(fst && (fst.verdict_zh || fst.verdict)) ||
+                                       '還沒有結算完成的紀錄，所以這裡沒有數字。',
+                                   '這是型態偵測，不是已驗證的策略。']
+                        });
                         record(d);
                         paintShorts(d);
                     // An empty catch turns a thrown renderer into "the scanner

@@ -399,7 +399,11 @@ def test_the_caveats_travel_with_the_numbers():
     assert m["minus_top5"]["exp"] < m["exp"], \
         "dropping the best symbols should not IMPROVE it — check the cut"
     card = _card()
-    assert "拿掉最賺的 5 檔" in card, "the concentration caveat is not on the card"
+    # Renamed 2026-09-04 from 拿掉最賺的 5 檔: that string is a PREFIX of
+    # 拿掉最賺的 5 檔後整體只剩, which renders elsewhere, so registering it as a
+    # phrase key would have corrupted the longer sentence. Same caveat, a label
+    # that cannot eat its neighbours.
+    assert "扣除最賺 5 檔" in card, "the concentration caveat is not on the card"
     assert "信賴區間含 0" in card, "the one positive cut is stated as settled"
 
 

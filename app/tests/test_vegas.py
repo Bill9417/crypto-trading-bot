@@ -424,8 +424,13 @@ def test_the_card_shows_median_beside_mean():
     # The exact emitting expressions, not the bare index. `f[2]` also appears
     # in the sign test next to it, so checking for the substring alone passes
     # while the template renders the mean into the median's slot.
-    for expr in ("num(f[1],2)", "num(f[2],2)",       # backtest mean, median
-                 "num(v.mean,2)", "num(v.median,2)"):  # live mean, median
+    #
+    # Updated 2026-09-03 when the footer moved to the shared wolfFig renderer:
+    # same four distinct expressions, same discriminating power. wolfFig is
+    # what makes a missing horizon render as — rather than as 0.00%, which
+    # num() could not express.
+    for expr in ("wolfFig(f[1]", "wolfFig(f[2]",        # backtest mean, median
+                 "wolfFig(v.mean", "wolfFig(v.median"):   # live mean, median
         assert expr in seg, f"the card does not render {expr}"
 
 

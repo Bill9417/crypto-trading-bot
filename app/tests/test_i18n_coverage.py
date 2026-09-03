@@ -25,13 +25,17 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-# Measured 2026-09-03. Drive these DOWN.
-# / went 113 -> 60 -> 38 -> 37 while the board gained far more labelled
+# Measured 2026-09-04. Drive these DOWN.
+# / went 113 -> 60 -> 38 -> 37 -> 20 while the board gained far more labelled
 # information, because new strings go into the phrase table as they are
-# written. /strategies is 4 rather than 0: the S7 exit-change card is prose
-# with live numbers in it, and four of its fragments still need English.
+# written. The 37 -> 20 step is the engine-panel footer redesign: replacing
+# run-on prose with labelled grid cells made the copy translatable as a side
+# effect, because a label glued to a live number ("掃描 412 檔") can never
+# match a phrase key while 掃描 + 412 as separate nodes always can.
+# /strategies is 4 rather than 0: the S7 exit-change card is prose with live
+# numbers in it, and four of its fragments still need English.
 BUDGET = {
-    "/": 37,
+    "/": 20,
     "/copy": 15,
     "/market": 11,
     "/reality": 8,

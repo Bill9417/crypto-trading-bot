@@ -404,8 +404,14 @@ def test_the_card_admits_the_buy_share_finding():
     every string in the file while rendering none of them.
     """
     seg = "".join(_card().split())          # whitespace-insensitive
-    assert "if(m.buy_share_ladder&&m.buy_share_ladder.length){" in seg, \
-        "the buy-share block is present but not reachable"
+    # Checked on the GUARD, not just on the strings. Updated 2026-09-03 when
+    # the footer moved to the shared renderers: the ladder is now a wolfGrid
+    # row per rung and the finding is a wolfNote sentence, so the reachability
+    # test is the note's own condition rather than an if-block.
+    assert "(m.buy_share_ladder||[]).map(" in seg, \
+        "the buy-share ladder is no longer rendered row by row"
+    assert "(m.buy_share_ladder&&m.buy_share_ladder.length)?" in seg, \
+        "the finding is present but not reachable"
     assert "更差" in seg
 
 
@@ -423,7 +429,14 @@ def test_the_card_marks_which_rows_the_record_follows():
     note reads as '23 are being measured'."""
     seg = _card()
     assert "r.tracked" in seg, "the per-coin marker is gone"
-    assert "紀錄只跟其中" in seg, "the card does not say how many are tracked"
+    # Updated 2026-09-03: the sentence became a wolfNote line and the three
+    # numbers became labelled chips, because a label glued to a live number
+    # ("紀錄只跟其中 8 檔") can never match a phrase-table key. The claim is the
+    # same one and all three figures must still be on the card.
+    assert "'紀錄有跟', d.tracked_n" in seg, \
+        "the card does not say how many are tracked"
+    assert "'列出', d.live_n" in seg, \
+        "the tracked count has nothing to be compared against"
     assert "max_concurrent" in seg, "the cap behind that number is not shown"
 
 

@@ -617,3 +617,165 @@ body.has-sidebar { padding-left: var(--wsb-w); }
 @media (max-width: 768px) {
   .wsb-act span, .wsb-brand-txt i { font-size: max(10px, 1em); }
 }
+
+/* ── 🔎 Engine-panel evidence: verdict strip, stat grid, notes, chips ──────
+   Prefixed wv-/wg-/wn-/wc-/wf-. Deliberately NOT .verdict: that class is
+   already the regime banner's headline, and a collision in a single-file page
+   this size is invisible until it quietly restyles the other thing.
+
+   Stance colours come from --long / --short (defined above, and re-defined
+   for the light theme in index.html) so the strip is theme-aware. --wolf-dim
+   and --wolf-amber are USED across this codebase but never defined, so every
+   reference to them must carry a hex fallback — an undefined var() makes the
+   whole declaration invalid, not merely unset. tests/test_css_tokens.py
+   enforces exactly that, which is why the fallbacks below are not optional. */
+.wv {
+    --wv-c: var(--wolf-muted, #8b93a7);
+    display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px;
+    padding: 9px 12px; margin-bottom: 9px;
+    border: 1px solid color-mix(in srgb, var(--wv-c) 30%, transparent);
+    border-left: 3px solid var(--wv-c);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--wv-c) 8%, var(--wolf-card));
+    font-size: .74rem; line-height: 1.55;
+}
+.wv-neg  { --wv-c: var(--short, #ff4d6d); }
+.wv-pos  { --wv-c: var(--long,  #2ee88a); }
+.wv-flat { --wv-c: var(--wolf-gold); }
+.wv-na   { --wv-c: var(--wolf-muted, #8b93a7); }
+
+.wv-band {
+    flex: 0 0 auto; font-size: .72rem; font-weight: 900; letter-spacing: .03em;
+    color: var(--wv-c); white-space: nowrap;
+    background: color-mix(in srgb, var(--wv-c) 15%, transparent);
+    border: 1px solid color-mix(in srgb, var(--wv-c) 40%, transparent);
+    border-radius: 999px; padding: 3px 10px;
+}
+.wv-f { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.wv-f i { font-style: normal; font-size: .7rem; color: var(--wolf-muted, #8b93a7); }
+.wv-f b {
+    font-size: 1.02rem; font-weight: 900; letter-spacing: -.01em;
+    font-variant-numeric: tabular-nums; color: var(--wv-c);
+}
+/* An absent reading must NOT borrow the stance colour, or "not measured"
+   looks exactly like "measured, and this is the verdict". */
+.wv-f b.wv-x { color: var(--wolf-muted, #8b93a7); font-weight: 700; font-size: .9rem; }
+.wv-f u { text-decoration: none; font-size: .7rem;
+          font-variant-numeric: tabular-nums; color: var(--wolf-muted, #8b93a7); }
+.wv-say { flex: 1 1 240px; min-width: 180px; font-size: .72rem;
+          color: var(--wolf-text); opacity: .85; }
+.wv-say > span { display: block; }
+
+/* ── the stat grid ────────────────────────────────────────────────────────
+   ONE template for every engine panel AND for every table inside one, so the
+   期望值 column lands on the same x on all four. A row is its own grid rather
+   than display:contents so it can carry its own rule and hover state without
+   losing the shared column positions. */
+.wg-wrap { margin-top: 10px; }
+.wg-r {
+    display: grid;
+    grid-template-columns: minmax(120px, 1.5fr) 50px 76px 104px minmax(70px, .85fr);
+    column-gap: 10px; align-items: center; padding: 6px 0;
+    border-bottom: 1px solid var(--wolf-border);
+}
+.wg-r:last-child { border-bottom: 0; }
+.wg-r:hover { background: var(--wolf-card-hi); }
+.wg-h {
+    font-size: .68rem; font-weight: 800; letter-spacing: .05em;
+    color: var(--wolf-muted, #8b93a7); padding-bottom: 5px;
+}
+.wg-h:hover { background: none; }
+.wg-k { min-width: 0; }
+.wg-k > b { display: block; font-size: .74rem; font-weight: 800; color: var(--wolf-text); }
+.wg-k > i {
+    display: block; font-style: normal; font-size: .68rem;
+    color: var(--wolf-muted, #8b93a7);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.wg-n {
+    font-size: .74rem; font-weight: 800; text-align: right; white-space: nowrap;
+    font-variant-numeric: tabular-nums; color: var(--wolf-text);
+}
+.wg-h .wg-n { font-weight: 800; color: var(--wolf-muted, #8b93a7); }
+.wg-n.t-pos { color: var(--long, #2ee88a); }
+.wg-n.t-neg { color: var(--short, #ff4d6d); }
+.wg-n.wg-x  { color: var(--wolf-muted, #8b93a7); font-weight: 700; }
+.wg-t {
+    justify-self: start; font-size: .68rem; font-weight: 800; white-space: nowrap;
+    border-radius: 6px; padding: 2px 7px; color: var(--wolf-muted, #8b93a7);
+    overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+}
+.wg-t.t-pos  { color: var(--long,  #2ee88a);
+               background: color-mix(in srgb, var(--long,  #2ee88a) 14%, transparent); }
+.wg-t.t-neg  { color: var(--short, #ff4d6d);
+               background: color-mix(in srgb, var(--short, #ff4d6d) 14%, transparent); }
+.wg-t.t-flat { color: var(--wolf-gold);
+               background: color-mix(in srgb, var(--wolf-gold) 14%, transparent); }
+.wg-h .wg-t  { background: none; padding: 2px 0; }
+
+.wn { margin-top: 9px; font-size: .72rem; line-height: 1.65;
+      color: var(--wolf-text); opacity: .82; }
+.wn > span { display: block; }
+.wn > span + span { margin-top: 3px; }
+
+.wc { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+.wc-c { display: inline-flex; align-items: baseline; gap: 5px;
+        border: 1px solid var(--wolf-border); border-radius: 7px; padding: 3px 8px; }
+.wc-c > i { font-style: normal; font-size: .7rem; color: var(--wolf-muted, #8b93a7); }
+.wc-c > b { font-size: .72rem; font-weight: 800; color: var(--wolf-text);
+            font-variant-numeric: tabular-nums; }
+
+.wf { margin-top: 10px; border-top: 1px solid var(--wolf-border); }
+.wf-s {
+    display: flex; align-items: center; gap: 8px;
+    min-height: 32px;            /* the floor tests/test_touch_and_type.py
+                                    measures — <summary> is in its selector */
+    padding: 6px 2px; cursor: pointer; list-style: none;
+    font-size: .72rem; font-weight: 700; color: var(--wolf-muted, #8b93a7);
+}
+.wf-s::-webkit-details-marker { display: none; }
+/* CSS content, not a text node — the translator walks text nodes only, and a
+   caret that ended up in the phrase table would be a key that matches every
+   collapsed section on the page. */
+.wf-s::before { content: "\25B8"; display: inline-block; width: 12px;
+                color: var(--wolf-gold); transition: transform .16s ease; }
+.wf[open] > .wf-s::before { transform: rotate(90deg); }
+.wf-s:hover { color: var(--wolf-text); }
+.wf-b { padding: 2px 0 6px; }
+.wf-b .wg-wrap { margin-top: 4px; }
+.wf-p { font-size: .72rem; line-height: 1.7; color: var(--wolf-muted, #8b93a7);
+        padding: 6px 0; border-top: 1px dashed var(--wolf-border); }
+.wf-b > .wf-p:first-child { border-top: 0; }
+
+/* ── phones. MANDATORY, not polish. ───────────────────────────────────────
+   The dashboard's existing type floors key off inline style="font-size:..."
+   attributes. Classed markup carries no such attribute and escapes them
+   entirely, so without this block every label here computes to 10.88px and
+   sits one rounding away from the 10.8px floor the tests enforce.
+   The grid REFLOWS rather than scrolling: hiding 信賴區間 under 768px would
+   hide the basis of the verdict on the device this page is actually read on,
+   which is the mistake .analytics-subtitle already made once. */
+@media (max-width: 768px) {
+    .wv { padding: 10px; gap: 5px 10px; font-size: .78rem; }
+    .wv-band { font-size: .76rem; }
+    .wv-say { flex-basis: 100%; font-size: .76rem; }
+    .wv-f i, .wv-f u { font-size: .74rem; }
+    .wv-f b { font-size: 1.05rem; }
+    .wv-f b.wv-x { font-size: .95rem; }
+    .wg-k > b, .wg-n { font-size: .78rem; }
+    .wg-k > i, .wg-t, .wf-s, .wc-c > i, .wc-c > b, .wn, .wf-p { font-size: .76rem; }
+}
+@media (max-width: 640px) {
+    .wg-r {
+        grid-template-columns: 1fr auto auto;
+        grid-template-areas: "k k k" "n v c" "t t t";
+        row-gap: 2px; padding: 8px 0;
+    }
+    .wg-k { grid-area: k; }
+    .wg-r > .wg-n:nth-of-type(1) { grid-area: n; text-align: left; }
+    .wg-r > .wg-n:nth-of-type(2) { grid-area: v; }
+    .wg-r > .wg-n:nth-of-type(3) { grid-area: c; }
+    .wg-t { grid-area: t; justify-self: start; }
+    .wg-h { display: none; }   /* a header row cannot reflow; once stacked the
+                                  row labels carry the meaning instead */
+}
