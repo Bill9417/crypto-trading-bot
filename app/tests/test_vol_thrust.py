@@ -446,10 +446,15 @@ def test_it_is_registered_and_grouped():
     D.assert_groups_cover_every_card()
 
 
-def test_the_watchlist_knows_the_source():
+def test_it_is_no_longer_counted_by_the_watchlist():
+    """REMOVED from 每日觀察清單 on 2026-09-03 — see test_vegas for the full
+    reasoning. Measured n=1,551, -0.202R per firing hour, CI [-0.293, -0.112];
+    the interval does not touch zero and this shape ships no entry, stop or
+    target. It kept its page; it lost its vote in a count that reads as
+    evidence."""
     import daily_watch
-    assert daily_watch.SRC_ZH.get("thrust")
-
+    assert "thrust" not in daily_watch.SRC_ZH
+    assert "thrust" not in daily_watch.SRC_EDGE
 
 def test_only_the_capped_slice_reaches_the_watchlist(tmp_path, monkeypatch):
     """54 hits a day beside every coin would break the breadth ranking, which

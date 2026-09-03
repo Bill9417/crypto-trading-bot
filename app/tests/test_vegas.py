@@ -429,43 +429,25 @@ def test_the_card_shows_median_beside_mean():
         assert expr in seg, f"the card does not render {expr}"
 
 
-def test_the_watchlist_knows_the_source():
-    import daily_watch
-    assert daily_watch.SRC_ZH.get("vegas"), "the watchlist would print a raw key"
+def test_it_is_no_longer_counted_by_the_watchlist():
+    """REMOVED from 每日觀察清單 on 2026-09-03, and that is the assertion now.
 
+    The list's headline is "N 個引擎" and a reader takes that as confluence.
+    This engine has been measured at size — n=1,373, -0.094R per firing hour,
+    CI [-0.179, -0.008] — an interval that does not touch zero. It is not
+    unproven, it is proven to lose, and it ships no entry, stop or target: its
+    own card says 只做觀察，不是進場訊號. A losing detector added to a count
+    that implies agreement makes the count worse, not richer.
 
-def test_a_vegas_signal_reaches_the_observation_list(tmp_path, monkeypatch):
-    """The whole point of the request: these coins land in 每日觀察清單.
-
-    Reads the SCAN state, not the outcome book — the book holds a signal only
-    while it waits for its 48h horizon, so sourcing the watchlist from it
-    would drop each coin the moment it became measurable.
+    The engine still runs and still has its own page. What it lost is a vote
+    in a number that looks like evidence.
     """
-    import daily_watch as W
-    monkeypatch.setattr(W, "STATE_FILE", str(tmp_path / "daily_watch.json"))
-    (tmp_path / "vegas_state.json").write_text(json.dumps({
-        "recent": [{"base": "DASH", "symbol": "DASH/USDT:USDT",
-                    "vol_mult": 4.413, "fired_ts": 1}]}), encoding="utf-8")
-    sightings = W._sightings()
-    assert "DASH" in sightings, "a fired signal never reached the watchlist"
-    v = sightings["DASH"]["vegas"]
-    assert v["side"] == "long"
-    assert "4.4x" in v["note"]
-
-
-def test_an_unknown_volume_is_not_written_as_flat(tmp_path, monkeypatch):
-    """vol_mult is None when there was no volume history. Rendering that as
-    '量 0.0x' would tell the watchlist the bar was quiet — the opposite of
-    what fired it."""
-    import daily_watch as W
-    monkeypatch.setattr(W, "STATE_FILE", str(tmp_path / "daily_watch.json"))
-    (tmp_path / "vegas_state.json").write_text(json.dumps({
-        "recent": [{"base": "X", "symbol": "X/USDT:USDT",
-                    "vol_mult": None, "fired_ts": 1}]}), encoding="utf-8")
-    note = W._sightings()["X"]["vegas"]["note"]
-    assert "0.0x" not in note
-    assert "不明" in note
-
+    import daily_watch
+    assert "vegas" not in daily_watch.SRC_ZH
+    assert "vegas" not in daily_watch.SRC_EDGE
+    src = open(daily_watch.__file__, encoding="utf-8").read()
+    assert "vegas_state.json" not in src, \
+        "the watchlist still reads this engine's state file"
 
 def test_the_card_is_registered_and_grouped():
     import dashboard_layout as D

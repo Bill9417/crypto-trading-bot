@@ -474,6 +474,12 @@
         /* 點名後 column on the watchlist. Right-aligned and tabular so ten
            rows of percentages line up on one edge and can be scanned down
            rather than read across. */
+        /* An engine count with no positive-edge engine behind it must not
+           look like a score. */
+        .watch-eng.noedge { opacity: .72; }
+        .watch-why u { text-decoration: none; font-weight: 800; color: #f87171;
+                       margin-right: 2px; cursor: help; }
+        .watch-why u.flat { color: var(--wolf-muted, #8a99ad); }
         .watch-mv { display: flex; flex-direction: column; align-items: flex-end;
                     gap: 1px; margin-left: auto; padding-left: 10px; white-space: nowrap; }
         .watch-mv > b { font-size: .8rem; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -2942,12 +2948,23 @@
                            '" href="/coin/'+encodeURIComponent(r.base)+'">'+
                       '<span class="watch-rank">'+(i+1)+'</span>'+
                       '<span class="watch-base">'+esc(r.base)+'</span>'+
-                      '<span class="watch-eng'+(r.conflict?' conflict':'')+'">'+
+                      // The count is a count of DETECTORS, not of evidence.
+                      // Every engine feeding it has been measured and none has
+                      // a positive expectancy, so the badge says how many of
+                      // the N actually have an edge — which is currently 0 on
+                      // every row. Without that, "5 個引擎" reads as five
+                      // independent confirmations.
+                      '<span class="watch-eng'+(r.conflict?' conflict':'')+
+                        (r.engines_with_edge===0?' noedge':'')+'">'+
                         (r.conflict ? '⚠ 方向分歧'
                                     : r.engines+' 個引擎'+(r.side==='short'?' 空':r.side==='long'?' 多':''))+
                         '</span>'+
                       '<span class="watch-why">'+r.why.map(function(w){
-                          return esc(w.label)+(w.note?(' <i>'+esc(w.note)+'</i>'):'');
+                          // A chip can never appear without what it measured.
+                          var mark = w.edge==='neg' ? '<u title="'+esc(w.edge_note||'')+'">▾</u>'
+                                   : w.edge==='flat'? '<u class="flat" title="'+esc(w.edge_note||'')+'">~</u>'
+                                   : '';
+                          return mark+esc(w.label)+(w.note?(' <i>'+esc(w.note)+'</i>'):'');
                       }).join(' · ')+'</span>'+
                       // 點名後 — the move since this coin was first named
                       // today. A watchlist read six hours after the fact can
@@ -2972,7 +2989,10 @@
                    (d.tier_hidden ? ('　⚠ 同樣 '+d.tier_engines+' 個引擎的還有 '+
                         d.tier_hidden+' 檔沒列出 —— 第 '+rows.length+
                         ' 名不是分界，只是列表到此為止') : '')+
-                   '<br>排序看「幾個獨立引擎」，不是加權分數。這是觀察名單，不是進場訊號。</div>';
+                   '<br>排序看「幾個獨立引擎」，不是加權分數。這是觀察名單，不是進場訊號。'+
+                   '<br>⚠ <b>「幾個引擎」不等於幾個證據</b>：目前每一個引擎的實測期望值都不是正的'+
+                   '（▾ = 實測為負且區間不含 0，~ = 區間含 0）。多個為負的偵測器同時點名，'+
+                   '不會加成出優勢。</div>';
                 el.innerHTML=h;
             }
             function load(){ if(document.hidden) return;

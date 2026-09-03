@@ -247,6 +247,12 @@ WORDS = {
     "⚠ 走一半": "⚠ half done", "⚠ 已走完": "⚠ mostly done",
     "⚠ 已破停損": "⚠ stop broken",
     "這輪開始前無記錄": "no price before this run",
+    "「幾個引擎」不等於幾個證據": "engine count is not evidence count",
+    "：目前每一個引擎的實測期望值都不是正的（▾ = 實測為負且區間不含 0，~ = 區間含 0）。多個為負的偵測器同時點名，不會加成出優勢。":
+        ": none of these engines has a positive measured expectancy today "
+        "(▾ = measured negative, interval clear of zero; ~ = interval contains "
+        "zero). Several losing detectors naming the same coin do not add up to "
+        "an edge.",
     "尚未記錄": "not recorded", "已走完": "mostly done", "走一半": "half done",
     "仍在起點": "still early", "反向": "went the other way",
     "小型": "small cap", "中型": "mid cap", "大型": "large cap",
@@ -268,6 +274,7 @@ WORDS = {
         "Before you create an API key:",
     "務必關閉「提現 / 轉帳」": "and DISABLE withdraw / transfer",
     "⚪ 準備模式": "⚪ Dry-run mode",
+    "預言機 / 基建": "Oracles / Infra",
     "迷因": "Memes", "隱私": "Privacy", "L1 公鏈": "L1 Chains",
     "L2 擴容": "L2 Scaling", "新幣 / 話題": "New / Narrative",
     "空單回補": "short covering", "上方爆量": "volume above",

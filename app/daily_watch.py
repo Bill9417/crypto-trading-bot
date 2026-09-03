@@ -37,8 +37,26 @@ TOP_N = int(os.getenv("WATCH_TOP_N", "10"))
 KEEP_DAYS = int(os.getenv("WATCH_KEEP_DAYS", "3"))
 
 SRC_ZH = {"s2": "S2 訊號", "flip": "壓力翻支撐", "zone": "供需區",
-          "oi": "OI 異常", "s4": "S4 掃描", "vegas": "隧道翻多",
-          "thrust": "隧道上方爆量"}
+          "oi": "OI 異常", "s4": "S4 掃描"}
+
+# WHAT EACH ENGINE IS ACTUALLY WORTH, because this list's headline is
+# "N 個引擎" and a reader takes that as confluence — N independent things
+# agreeing. They are not independent evidence unless they have edge, and most
+# of these have been measured and do not.
+#
+#   "neg"  measured negative with an interval that does NOT touch zero
+#   "flat" measured, but the interval straddles zero — no claim either way
+#   "desc" a description, not a rule: it expresses no direction to be right about
+#
+# Kept as data rather than prose so the card can mark each chip and the count
+# cannot be read as agreement. See tests/test_daily_watch_honesty.py.
+SRC_EDGE = {
+    "s2":   {"kind": "neg",  "note": "毛利 +0.164 ATR，成本 0.772 ATR"},
+    "flip": {"kind": "neg",  "note": "-0.180R，區間 [-0.350, -0.010]"},
+    "zone": {"kind": "neg",  "note": "-0.418R，區間 [-0.577, -0.258]"},
+    "s4":   {"kind": "flat", "note": "+0.052R ±0.165，區間含 0"},
+    "oi":   {"kind": "desc", "note": "只描述持倉異常，不指方向"},
+}
 
 
 def today_str(now=None) -> str:
@@ -102,27 +120,24 @@ def _sightings() -> dict:
         except Exception:  # noqa: BLE001
             pass
 
-    # 🌊 隧道翻多. Read from the SCAN state rather than the outcome book: the
-    # book only holds rows still awaiting their 48h horizon, so a signal would
-    # vanish from the watchlist the moment it became measurable.
-    try:
-        import json as _j
-        d = _j.load(open(os.path.join(os.path.dirname(STATE_FILE),
-                                      "vegas_state.json"), encoding="utf-8"))
-        for r in (d.get("recent") or [])[:40]:
-            m = r.get("vol_mult")
-            # None means the volume average was unavailable, not that volume
-            # was flat — so it prints as unknown rather than as "0.0x".
-            vol = f"量 {m:.1f}x" if isinstance(m, (int, float)) else "量能不明"
-            note(r.get("base"), "vegas", f"站回隧道·{vol}", "long")
-    except Exception:  # noqa: BLE001
-        pass
+    # 🌊 隧道翻多 and ⚡ 隧道上方爆量 WERE COUNTED HERE. Removed 2026-09-03.
+    #
+    # This list's headline is "N 個引擎", and a reader takes that as
+    # confluence — N independent things agreeing. Both of these have now been
+    # measured, at size, with an interval that does not touch zero:
+    #
+    #   隧道翻多      n=1,373   -0.094R per firing hour   CI [-0.179, -0.008]
+    #   隧道上方爆量   n=1,551   -0.202R per firing hour   CI [-0.293, -0.112]
+    #
+    # They are not unproven, they are proven to lose. Adding a losing detector
+    # to a count that reads as agreement makes the count worse, not richer:
+    # a coin showing "4 個引擎" was partly counting things whose own cards say
+    # 只做觀察，不是進場訊號. Neither ships an entry, a stop or a target, so
+    # nothing downstream loses a capability by their absence.
+    #
+    # The engines themselves still run and still have their own pages; what is
+    # removed is their vote in a number that implies evidence.
 
-    # ⚡ 隧道上方爆量. Only the CAPPED top slice reaches the watchlist, not
-    # every hit: this fires ~54x a day (biggest hour: 59 coins at once), and a
-    # source that flags a third of the board would sit beside almost every
-    # coin and stop distinguishing anything — which is the one job a
-    # breadth ranking has.
     try:
         import vol_thrust as _vt
         for r in _vt.top():
@@ -234,7 +249,16 @@ def top(n: int = None, now=None, do_refresh: bool = True, price_of=None) -> dict
                                              {"coins": {}, "refreshes": 0})
     rows = []
     for base, rec in (today.get("coins") or {}).items():
-        srcs = rec.get("srcs") or {}
+        # FILTER ON READ, not only on write. Dropping an engine from
+        # _sightings() stops it recording NEW votes, but today's state already
+        # holds the ones it cast before the change — so a retired engine kept
+        # voting until the day rolled over, and its chips rendered with no
+        # verdict attached because it no longer has one. An engine removed
+        # from SRC_ZH is removed now, including from history.
+        srcs = {k: v for k, v in (rec.get("srcs") or {}).items()
+                if k in SRC_ZH}
+        if not srcs:
+            continue
         sides = {v.get("side") for v in srcs.values() if v.get("side")}
         rows.append({
             "base": base,
@@ -252,8 +276,17 @@ def top(n: int = None, now=None, do_refresh: bool = True, price_of=None) -> dict
             "first_px": rec.get("first_px"),
             "first_px_ts": rec.get("first_px_ts"),
             "why": [{"src": s, "label": SRC_ZH.get(s, s),
-                     "note": v.get("note"), "n": v.get("n", 0)}
+                     "note": v.get("note"), "n": v.get("n", 0),
+                     # travels with every chip so the card can never show an
+                     # engine without showing what it measured
+                     "edge": SRC_EDGE.get(s, {}).get("kind"),
+                     "edge_note": SRC_EDGE.get(s, {}).get("note")}
                     for s, v in sorted(srcs.items(), key=lambda kv: -kv[1]["n"])],
+            # How many of this row's engines have a POSITIVE measured edge.
+            # It is currently zero for every row, and that is the point: the
+            # headline count is a count of detectors, not of evidence.
+            "engines_with_edge": sum(
+                1 for s in srcs if SRC_EDGE.get(s, {}).get("kind") == "pos"),
         })
     # Breadth, then persistence, then RECENCY. Alphabetical was the original
     # last resort and it put 0G and A at the top of a five-way tie on the

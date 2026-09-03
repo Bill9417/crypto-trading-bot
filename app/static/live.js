@@ -135,13 +135,22 @@
     return ages[feed] + drift;
   }
 
+  // BUILT IN THE ACTIVE LANGUAGE, not translated afterwards. The i18n pass
+  // walks the DOM once at load; this chip is created later, on the first
+  // heartbeat, and re-written every five seconds — so it was never reached and
+  // sat in 中文 on the English board no matter what the phrase table said.
+  // Anything injected after load has to speak the language itself.
+  function zh() {
+    return !(window.wolfLang && window.wolfLang() === "en");
+  }
   function human(s) {
     if (s == null) return "";
-    if (s < 20) return "剛更新";
-    if (s < 90) return Math.round(s) + "秒前";
-    if (s < 5400) return Math.round(s / 60) + "分前";
-    if (s < 172800) return Math.round(s / 3600) + "小時前";
-    return Math.round(s / 86400) + "天前";
+    var z = zh();
+    if (s < 20) return z ? "剛更新" : "just now";
+    if (s < 90) return Math.round(s) + (z ? "秒前" : "s ago");
+    if (s < 5400) return Math.round(s / 60) + (z ? "分前" : "m ago");
+    if (s < 172800) return Math.round(s / 3600) + (z ? "小時前" : "h ago");
+    return Math.round(s / 86400) + (z ? "天前" : "d ago");
   }
 
   function stamp(feed) {
@@ -165,9 +174,12 @@
     }
     var a = liveAge(feed);
     // Title carries the exact seconds; the chip stays short on a phone.
-    el.textContent = "資料 " + human(a);
-    el.title = "這張卡的資料寫入於 " + Math.round(a) + " 秒前" +
-      (connected ? "（即時推送已連線）" : "（推送未連線，改用輪詢）");
+    el.textContent = (zh() ? "資料 " : "data ") + human(a);
+    el.title = zh()
+      ? "這張卡的資料寫入於 " + Math.round(a) + " 秒前" +
+        (connected ? "（即時推送已連線）" : "（推送未連線，改用輪詢）")
+      : "this card's data was written " + Math.round(a) + "s ago" +
+        (connected ? " (live push connected)" : " (push offline, polling)");
     el.style.opacity = connected ? ".75" : ".45";
   }
 

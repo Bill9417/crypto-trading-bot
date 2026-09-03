@@ -6,6 +6,7 @@
  * whole node. See the SUB_OK note in i18n_table.py.
  */
 window.WOLF_ZH_EN = {
+  "：目前每一個引擎的實測期望值都不是正的（▾ = 實測為負且區間不含 0，~ = 區間含 0）。多個為負的偵測器同時點名，不會加成出優勢。": ": none of these engines has a positive measured expectancy today (▾ = measured negative, interval clear of zero; ~ = interval contains zero). Several losing detectors naming the same coin do not add up to an edge.",
   "1 小時線；EMA200 由紅翻綠、收盤站回 EMA144/169 隧道上方，同時買方爆量": "1h chart; EMA200 turns from red to green, close reclaims the EMA144/169 tunnel, and buyers surge at the same time",
   "幣種分析讀的是當下的資金費率、未平倉、多空比，沒辦法還原過去某根 K 當時會怎麼判。": "Coin analysis reads the CURRENT funding, open interest and long/short ratio, so there is no way to reconstruct what it would have said on a past bar.",
   "R。你要求的那一關是最貴的一關 —— 條件留著（那是你要的型態），但它沒有在幫忙。": "R. The gate you asked for is the most expensive one — it stays (it is the shape you wanted), but it is not helping.",
@@ -69,6 +70,7 @@ window.WOLF_ZH_EN = {
   "建立 API 金鑰前請務必：": "Before you create an API key:",
   "這是「持倉位置」不是進場訊號": "this is POSITIONING, not an entry signal",
   "這是模型推估，不是實際資料。": "This is a model estimate, not real data.",
+  "「幾個引擎」不等於幾個證據": "engine count is not evidence count",
   "低 → 高預估清算量 · ": "low → high estimated liquidation volume · ",
   "務必關閉「提現 / 轉帳」": "and DISABLE withdraw / transfer",
   "幾個獨立引擎同時指向這一邊": "how many independent engines point this way",
@@ -148,6 +150,7 @@ window.WOLF_ZH_EN = {
   "那個「優勢」是 ": "that 「edge」 is ",
   "隧道 + EMA": "tunnel + EMA",
   "隻巨鯨目前都沒有": " tracked whales, none currently hold ",
+  "預言機 / 基建": "Oracles / Infra",
   "👀 每日觀察清單": "👀 Daily Watchlist",
   " 個引擎的還有": " engines, another ",
   " 小時的平均（": "h average (",

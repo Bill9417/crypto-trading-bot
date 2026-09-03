@@ -823,6 +823,50 @@ var I18N = {
     'Loosen the gate to RSI2&lt;10 and all three numbers get worse <b>together</b> ' +
       '(median ' + f(m.loose_median,3) + '%, drawdown ' + m.loose_dd + '%) — that ' +
       'is what a real threshold looks like, not a cherry-picked one.'); },
+  s7ab: function(){ var a=(P.s7||{}).exit_ab||{}, o=a.old||{}, n=a.new||{};
+    var f=function(v,d){ return (v>=0?'+':'')+Number(v).toFixed(d===undefined?3:d); };
+    return t(
+    '<b>2026-09-03 出場改寬了。</b>原本收盤站上 5 日均就出場（約 3 天），砍在行情還在走的時候。' +
+      '同一份資料、同一套成本，' + a.coins + ' 檔大幣：舊出場 <code class="k">' + f(o.per) +
+      '%</code>／中位數 ' + f(o.median) + '%，新出場 <code class="k">' + f(n.per) +
+      '%</code>／中位數 ' + f(n.median) + '%。前後兩半都變好（' + f(o.wf1,2) + '→' + f(n.wf1,2) +
+      ' · ' + f(o.wf2,2) + '→' + f(n.wf2,2) + '）。',
+    '<b>The exit was widened on 2026-09-03.</b> It used to close on the first ' +
+      'close back above the 5-day SMA — about three days — cutting trades while ' +
+      'the move was still running. Same data, same costs, ' + a.coins +
+      ' large caps: old exit <code class="k">' + f(o.per) + '%</code> / median ' +
+      f(o.median) + '%, new exit <code class="k">' + f(n.per) + '%</code> / median ' +
+      f(n.median) + '%. BOTH walk-forward halves improved (' + f(o.wf1,2) + '→' +
+      f(n.wf1,2) + ' and ' + f(o.wf2,2) + '→' + f(n.wf2,2) + ').'); },
+  s7ab2: function(){ var a=(P.s7||{}).exit_ab||{}, n=a.new||{}, f9=a.flat9||{}, f20=a.flat20||{};
+    var f=function(v){ return (v>=0?'+':'')+Number(v).toFixed(3); };
+    return t(
+    '<b>而且是「出場規則」在做事，不是單純抱久。</b>抱久本來就會多吃到行情，所以要比的是' +
+      '<b>同樣天數、但沒有出場邏輯</b>的固定持有：約 9 天固定持有只有 ' + f(f9.per) +
+      '%／中位數 ' + f(f9.median) + '%；固定抱 20 天更是<b>中位數為負</b>（' + f(f20.median) +
+      '%）—— 那就是這個專案最不信的形狀。隨機進場對照組 ' + f(n.null) +
+      '%，所以真正的優勢是 <code class="k">' + f(n.per - n.null) + '%</code>。拿掉最賺的 3 檔還有 ' +
+      f(n.minus_top3) + '%，' + n.coins_pos + '/' + n.coins_n + ' 檔為正。',
+    '<b>And it is the exit RULE doing the work, not simply a longer hold.</b> ' +
+      'Holding longer captures more drift by itself, so the thing to beat is a ' +
+      '<b>fixed hold of the same length with no exit logic</b>: a flat ~9-day ' +
+      'hold scores only ' + f(f9.per) + '% / median ' + f(f9.median) + '%, and a ' +
+      'flat 20-day hold has a <b>NEGATIVE median</b> (' + f(f20.median) + '%) — the ' +
+      'carried-by-outliers shape this project rejects. Against a random-entry ' +
+      'control of ' + f(n.null) + '%, the real edge is <code class="k">' +
+      f(n.per - n.null) + '%</code>. Drop the three best coins and it is still ' +
+      f(n.minus_top3) + '%, with ' + n.coins_pos + ' of ' + n.coins_n + ' coins positive.'); },
+  s7ab3: function(){ var a=(P.s7||{}).exit_ab||{}, o=a.old||{}, n=a.new||{};
+    var m=(P.s7||{}).measured||{};
+    return t(
+    '⚠️ <b>代價是資金卡比較久</b>：平均持有 ' + o.hold + ' → ' + n.hold + ' 天。' +
+      '以「每一天的資金效率」算，舊出場其實比較高 —— 但這條規則一年只出手約 44 次，' +
+      '位置本來就空著，所以卡久不是問題。上面那組 ' + m.n + ' 筆的原始研究是<b>舊出場</b>跑的，數字沒有改寫。',
+    '⚠️ <b>The cost is that capital sits longer</b>: average hold ' + o.hold +
+      ' → ' + n.hold + ' days. Per capital-DAY the old exit is actually more ' +
+      'efficient — but this rule fires only about 44 times a year, so the slot ' +
+      'was sitting empty anyway. The ' + m.n + '-trade study above was run on the ' +
+      '<b>OLD exit</b> and its numbers have not been rewritten.'); },
   s7m5: function(){ var m = (P.s7 || {}).measured || {}; var f = function(n,d){
       return (n >= 0 ? '+' : '') + Number(n).toFixed(d); };
     return t(
