@@ -2378,11 +2378,100 @@ def funnel():
 @app.route("/api/funnel")
 @login_required
 def get_funnel():
-    data = load_data()
-    payload = build_funnel(data)
-    payload["best_s1"] = build_best_s1_trade(data)
-    payload["best_s3"] = build_best_s3_trade()
-    return jsonify(_json_safe(payload))
+    """Why nothing fired — per rule, with what each rule is worth.
+
+    WHAT THIS REPLACED. The old payload was the S1 pipeline: 199 symbols down
+    through sixteen stages to a leaderboard and a "best pick". S1 is switched
+    off and failed its walk-forward at -0.097R per trade, so the page handed
+    out a dead strategy's picks — and the owner followed them and got exactly
+    what that measurement predicts.
+
+    A funnel is a DIAGNOSTIC, not a recommendation. It answers "is the scanner
+    alive, and which gate is stopping everything today" — a real question on a
+    quiet day, and the one the picks were obscuring. So nothing here returns a
+    pick, every rule carries its measured verdict, and the rule that actually
+    pays is listed first.
+
+    Reads the state files the sweeps already wrote. No exchange call.
+    """
+    import strategy6 as S6
+    import strategy7 as S7
+
+    def daily_rule(mod, state_file, key, name, verdict, name_en=None):
+        """universe -> in trend -> oversold, counted from the readings the
+        daily sweep stores for every symbol it checks. Same data the rule was
+        applied to, not a re-derivation that could disagree with it."""
+        try:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                   state_file), encoding="utf-8") as f:
+                st = json.load(f) or {}
+        except Exception:  # noqa: BLE001
+            st = {}
+        rd = st.get("readings") or []
+        if not rd:
+            return {"key": key, "name": name, "name_en": name_en or name,
+                    "verdict": verdict, "ready": False, "stages": [], "closest": []}
+        trend = [r for r in rd if (r.get("above_pct") or 0) > 0]
+        fired = [r for r in rd if r.get("qualifies")]
+        stages = [
+            {"label": "掃描的幣", "label_en": "universe", "n": len(rd)},
+            {"label": f"站上 {mod.SMA_TREND} 日均", "n": len(trend),
+             "label_en": f"above {mod.SMA_TREND}d SMA"},
+            {"label": f"RSI({mod.RSI_LEN}) < {mod.RSI_MAX:g}", "n": len(fired),
+             "label_en": f"RSI({mod.RSI_LEN}) < {mod.RSI_MAX:g}"},
+        ]
+        # THE BINDING GATE — the one that removed the most. Without naming it a
+        # funnel is a column of numbers the reader has to diff by eye.
+        drops = sorted(((stages[i - 1]["n"] - stages[i]["n"], i)
+                        for i in range(1, len(stages))), reverse=True)
+        b = stages[drops[0][1]] if drops else None
+        return {
+            "key": key, "name": name, "name_en": name_en or name,
+            "verdict": verdict, "ready": True,
+            "stages": stages, "fired": len(fired),
+            "binding": {"n": drops[0][0], "label": b["label"],
+                        "label_en": b["label_en"]} if b else None,
+            "ts": st.get("readings_ts"), "day": st.get("last_day"),
+            "closest": [{"base": r.get("base"), "rsi": r.get("rsi"),
+                         "above_pct": r.get("above_pct"),
+                         "need": round(max(0.0, (r.get("rsi") or 0) - mod.RSI_MAX), 1)}
+                        for r in sorted(trend, key=lambda r: r.get("rsi", 999))[:6]],
+        }
+
+    rules = [
+        daily_rule(S7, "s7_scan_state.json", "s7", "S7 大幣波段",
+                   {"kind": "pos",
+                    "note": "+4.910%／筆，中位數 +5.474%，對照隨機進場 +1.003%",
+                    "note_en": "+4.910%/trade, median +5.474%, "
+                               "against +1.003% for random entries"},
+                   name_en="S7 Large-cap Swing"),
+        daily_rule(S6, "s6_scan_state.json", "s6", "S6 美股回檔",
+                   {"kind": "pos", "note": "+0.413%／筆，信賴區間不含 0",
+                    "note_en": "+0.413%/trade, interval clear of zero"},
+                   name_en="S6 US Pullback"),
+    ]
+
+    # Observe-only engines, as DIAGNOSTICS only: their funnels say whether the
+    # scanner is alive, their verdicts say why nothing here is a pick.
+    diag = []
+    for key, name, name_en, mod_name, note, note_en in (
+            ("vegas", "🌊 隧道翻多", "🌊 Tunnel Reclaim", "vegas_scan",
+             "-0.094R／小時，區間不含 0", "-0.094R/hour, interval clear of zero"),
+            ("thrust", "⚡ 隧道上方爆量", "⚡ Volume Above Tunnel", "vol_thrust",
+             "-0.202R／小時，區間不含 0", "-0.202R/hour, interval clear of zero")):
+        row = {"key": key, "name": name, "name_en": name_en,
+               "verdict": {"kind": "neg", "note": note, "note_en": note_en},
+               "stages": []}
+        try:
+            v = __import__(mod_name).web_view() or {}
+            row["scanned"] = v.get("scanned")
+            row["stages"] = [{"label": k, "n": n}
+                             for k, n in (v.get("funnel") or {}).items()]
+        except Exception as exc:  # noqa: BLE001 — a dead feed is not a 500
+            row["error"] = str(exc)[:80]
+        diag.append(row)
+
+    return jsonify({"rules": rules, "diagnostics": diag})
 
 
 @app.route("/api/top_entries")

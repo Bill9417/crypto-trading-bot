@@ -3,411 +3,212 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <!-- iOS Safari auto-links anything shaped like a phone number. A price
-         such as 866.0700 is NNN.NNNN = a 7-digit US number, so Safari turned
-         it into a blue underlined tel: link that dialled when tapped. Prices,
-         R multiples and quantities are numbers, never numbers to call. -->
     <meta name="format-detection" content="telephone=no">
-    <title>Wolf Scanner — Signal Funnel</title>
+    <title>Wolf Scanner — 訊號漏斗</title>
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#0a0b0f">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Wolf">
+    <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <link rel="manifest" href="/manifest.webmanifest">
-    <meta name="theme-color" content="#0a0b0f">
-    <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
     <link rel="stylesheet" href="/static/app.css?v={{ asset_ver }}">
     <style>
+        /* ════════════════════════════════════════════════════════════════
+           REBUILT 2026-09-03.
+
+           What was here: the S1 pipeline — 199 symbols down through sixteen
+           stages to a leaderboard and a "best pick". S1 is switched off and
+           failed its walk-forward at -0.097R per trade. The owner followed the
+           picks and reported the result was terrible, which is precisely what
+           that measurement predicts.
+
+           A FUNNEL IS A DIAGNOSTIC, NOT A RECOMMENDATION. The question it can
+           honestly answer is "is the scanner alive, and which gate is stopping
+           everything today" — a real question, most useful on a quiet day, and
+           the one the picks were burying. So: no picks, every rule carries what
+           it measured, and the rule that actually pays is first.
+           ════════════════════════════════════════════════════════════════ */
         :root {
-            --blue: #00d2ff;
-            --blue-dim: rgba(0,210,255,.14);
-            --gold: #ffcf4b;
-            --bybit: #f7a600;
-            --slate: var(--wolf-slate);
-            --card: rgba(33,40,62,.80);
-            --card-solid: #191d2b;
-            --border: rgba(255,255,255,.10);
-            --muted: #93a3b8;
-            --text: #f2f6fb;
-            --long: #16a34a;
-            --short: #dc2626;
-            --amber: #f59e0b;
-            --radius: 14px;
-            --shadow: 0 14px 40px rgba(0,0,0,.4);
+            --f-gold:#ffcf4b; --f-slate:#0a0b0f; --f-border:rgba(255,255,255,.10);
+            --f-muted:#93a3b8; --f-dim:#64748b; --f-text:#f2f6fb;
+            --f-long:#4ade80; --f-short:#f87171; --f-radius:16px;
         }
-        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-        html { -webkit-text-size-adjust: 100%; }
-        body {
-            margin: 0; background: var(--slate);
-            background-image: var(--page-bg-glow);
-            color: var(--text);
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-            -webkit-font-smoothing: antialiased; min-height: 100vh;
-        }
-        .num { font-variant-numeric: tabular-nums; }
-        .wrap { max-width: var(--page-max); margin: 0 auto; padding: 10px clamp(12px,4vw,20px) calc(34px + env(safe-area-inset-bottom)); }
+        * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+        body { margin:0; background:var(--f-slate); background-image:var(--page-bg-glow);
+               color:var(--f-text); font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;
+               -webkit-font-smoothing:antialiased; min-height:100vh; }
+        .wrap { max-width:var(--page-max); margin:0 auto;
+                padding:12px clamp(12px,3vw,20px) calc(30px + env(safe-area-inset-bottom)); }
 
-        /* ── Sticky header ── */
-        .bar {
-            position: sticky; top: 0; z-index: 20;
-            background: rgba(10,12,20,.82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-            border: 1px solid var(--border); border-left: 4px solid var(--blue);
-            border-radius: var(--radius); box-shadow: var(--shadow);
-            padding: 12px 16px; margin: 4px 0 16px;
-            display: flex; align-items: center; justify-content: space-between; gap: 10px;
-        }
-        .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
-        .brand-icon { font-size: 1.7rem; line-height: 1; filter: drop-shadow(0 0 7px rgba(0,210,255,.4)); }
-        .brand h1 { font-size: clamp(1rem,3.6vw,1.2rem); font-weight: 900; margin: 0; letter-spacing: -.4px; white-space: nowrap; }
-        .brand h1 span { color: var(--blue); }
-        .brand-sub { font-size: .7rem; color: var(--muted); margin-top: 2px; display: flex; align-items: center; gap: 6px; }
-        .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--long); box-shadow: 0 0 8px var(--long); animation: pulse 2s infinite; flex-shrink: 0; }
-        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
-        .actions { display: flex; gap: 8px; flex-shrink: 0; }
-        .btn {
-            background: rgba(255,255,255,.04); border: 1px solid var(--border);
-            color: var(--muted); font: inherit; font-weight: 700; font-size: .78rem;
-            padding: 9px 13px; border-radius: 11px; text-decoration: none; cursor: pointer;
-            display: inline-flex; align-items: center; gap: 6px; transition: .15s; white-space: nowrap;
-        }
-        .btn:hover, .btn:active { border-color: rgba(0,210,255,.4); color: var(--text); background: rgba(255,255,255,.07); }
-        .btn .lbl-full { display: inline; }
+        .hero { border:1px solid var(--f-border); border-radius:var(--f-radius);
+                padding:16px 18px; margin-bottom:14px;
+                background:linear-gradient(135deg, rgba(0,210,255,.10), rgba(167,139,250,.07) 45%, rgba(26,31,48,.92)); }
+        .hero h1 { margin:0 0 4px; font-size:clamp(1.15rem,2.6vw,1.5rem); font-weight:900; letter-spacing:-.02em; }
+        .hero p { margin:0; font-size:.78rem; line-height:1.65; color:var(--f-muted); max-width:74ch; }
 
-        /* ── Chips row ── */
-        .chips { display: grid; grid-template-columns: repeat(4,1fr); gap: 9px; margin-bottom: 16px; }
-        .chip { background: var(--card); border: 1px solid var(--border); border-radius: 13px; padding: 11px 12px; text-align: center; }
-        .chip .k { font-size: 0.68rem; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); font-weight: 700; }
-        .chip .v { font-size: clamp(1.3rem,5vw,1.6rem); font-weight: 900; margin-top: 3px; }
-        .chip .v.blue { color: var(--blue); }
-        .chip .v.gold { color: var(--gold); }
-        .reg-pill { display: inline-block; padding: 4px 11px; border-radius: 999px; font-size: .85rem; font-weight: 900; letter-spacing: .5px; margin-top: 5px; }
-        .reg-bear { background: rgba(239,68,68,.16); color: var(--short); }
-        .reg-bull { background: rgba(34,197,94,.16); color: var(--long); }
-        .reg-neutral, .reg-unknown, .reg-off { background: rgba(245,158,11,.16); color: var(--amber); }
+        .rules { display:grid; grid-template-columns:repeat(auto-fit,minmax(340px,1fr));
+                 gap:14px; align-items:stretch; margin-bottom:14px; }
+        .card { border:1px solid var(--f-border); border-radius:var(--f-radius);
+                background:rgba(255,255,255,.025); padding:15px;
+                display:flex; flex-direction:column; }
+        .ch { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:3px; }
+        .ch h2 { margin:0; font-size:.95rem; font-weight:900; }
+        .badge { font-size:.68rem; font-weight:800; border-radius:7px; padding:2px 8px; white-space:nowrap; }
+        .badge.pos { color:#0b1a10; background:var(--f-long); }
+        .badge.neg { color:#fca5a5; background:rgba(239,68,68,.14); border:1px solid rgba(239,68,68,.35); }
+        .note { font-size:.68rem; color:var(--f-muted); line-height:1.6; margin-bottom:11px; }
 
-        /* ── Best-trade hero ── */
-        .ht-wrap { margin-bottom: 16px; }
-        .ht-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 9px; padding: 0 2px; }
-        .ht-title { font-size: 1.05rem; font-weight: 900; }
-        .ht-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-        @media (max-width: 760px) { .ht-grid { grid-template-columns: 1fr; } }
-        .ht-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
-            box-shadow: var(--shadow); padding: 15px 16px; position: relative; overflow: hidden; }
-        .ht-card::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; }
-        .ht-card.s1::before { background: var(--blue); }
-        .ht-card.s3::before { background: var(--bybit); }
-        .ht-card.is-ready::before, .ht-card.is-armed::before { background: var(--gold); box-shadow: 0 0 12px var(--gold); }
-        .ht-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
-        .ht-eng { font-size: 0.68rem; font-weight: 900; letter-spacing: .6px; color: var(--muted); text-transform: uppercase; }
-        .ht-eng-sub { font-size: 0.68rem; color: var(--muted); }
-        .ht-badge { font-size: 0.68rem; font-weight: 900; letter-spacing: .4px; padding: 3px 9px; border-radius: 999px; text-transform: uppercase; }
-        .ht-badge.ready, .ht-badge.armed { background: rgba(255,207,75,.18); color: var(--gold); }
-        .ht-badge.watch, .ht-badge.bias { background: rgba(0,210,255,.14); color: var(--blue); }
-        .ht-badge.holding { background: rgba(255,255,255,.08); color: var(--muted); }
-        .ht-badge.none { background: rgba(255,255,255,.06); color: var(--muted); }
-        .ht-sym-row { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; flex-wrap: wrap; }
-        .ht-sym { font-size: 1.35rem; font-weight: 900; text-decoration: none; color: var(--text);
-            display: inline-flex; align-items: center; min-height: 32px; }
-        .ht-sym:hover { color: var(--blue); }
-        .ht-levels { display: grid; grid-template-columns: repeat(4,1fr); gap: 7px; margin-bottom: 10px; }
-        .ht-lv { background: rgba(255,255,255,.03); border: 1px solid var(--border); border-radius: 9px; padding: 6px 8px; text-align: center; }
-        .ht-lv .k { font-size: 0.68rem; text-transform: uppercase; color: var(--muted); font-weight: 700; letter-spacing: .3px; }
-        .ht-lv .v { font-size: .84rem; font-weight: 800; margin-top: 2px; }
-        .ht-meta-row { display: flex; flex-wrap: wrap; gap: 10px; font-size: .7rem; color: var(--muted); margin-bottom: 9px; }
-        .ht-meta-row b { color: var(--text); }
-        .ht-why { font-size: .74rem; color: #cdd6e2; line-height: 1.6; margin: 0; padding-left: 16px; }
-        .ht-why li { margin-bottom: 2px; }
-        .ht-note { font-size: .78rem; color: #cdd6e2; line-height: 1.55; background: rgba(255,255,255,.03);
-            border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; margin-top: 4px; }
-        .ht-empty { color: var(--muted); font-size: .82rem; padding: 10px 0; line-height: 1.6; }
-        .ht-mini-board { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 11px; }
-        .ht-mini { font-size: 0.68rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
-        .ht-mini.long { color: var(--long); border-color: rgba(34,197,94,.5); background: rgba(34,197,94,.1); }
-        .ht-mini.short { color: var(--short); border-color: rgba(239,68,68,.5); background: rgba(239,68,68,.1); }
-
-        /* ── Card shell ── */
-        .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px clamp(13px,3.5vw,20px); margin-bottom: 14px; }
-        .card-h { display: flex; align-items: center; gap: 9px; margin-bottom: 3px; }
-        .card-h .ic { font-size: 1.05rem; }
-        .card-h h2 { font-size: .98rem; font-weight: 800; margin: 0; }
-        .card-h .scope { font-size: 0.68rem; font-weight: 800; color: var(--muted); background: rgba(255,255,255,.05);
-            border: 1px solid var(--border); padding: 2px 8px; border-radius: 999px; text-transform: uppercase; margin-left: auto; }
-        .card .hint { font-size: .74rem; color: var(--muted); margin: 0 0 15px; line-height: 1.45; }
-
-        /* ── Funnel stages ── */
-        .stage { margin-bottom: 9px; }
-        .stage-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
-        .stage-name { font-size: .8rem; font-weight: 600; color: var(--text); }
-        .stage-name .pct-keep { color: var(--muted); font-weight: 600; font-size: .72rem; margin-left: 6px; }
-        .stage-right { display: flex; align-items: baseline; gap: 8px; flex-shrink: 0; }
-        .stage-count { font-size: .92rem; font-weight: 900; }
-        .stage-drop { font-size: .68rem; font-weight: 700; color: var(--short); background: rgba(239,68,68,.12); padding: 2px 7px; border-radius: 999px; }
-        .stage-drop.none { color: var(--muted); background: rgba(255,255,255,.05); }
-        .track { background: rgba(255,255,255,.05); border-radius: 9px; height: 26px; overflow: hidden; }
-        .fill { height: 100%; border-radius: 9px; background: linear-gradient(90deg, var(--blue), #0090c8); width: 0; transition: width .6s cubic-bezier(.22,1,.36,1); min-width: 3px; }
-        .fill.queued { background: linear-gradient(90deg, var(--gold), #d9a900); }
-        .fill.zero { background: rgba(239,68,68,.5); min-width: 4px; }
-        .fill.bottleneck { box-shadow: inset 0 0 0 2px rgba(255,255,255,.35); }
-        .stage.is-bottleneck .stage-name::after { content:" ⚠ biggest drop"; color: var(--amber); font-size: 0.68rem; font-weight: 800; }
-
-        /* ── Blocker leaderboard ── */
-        .blk { margin-bottom: 11px; }
-        .blk-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 4px; }
-        .blk-name { font-size: .8rem; font-weight: 600; }
-        .blk-val { font-size: .76rem; font-weight: 800; color: var(--muted); flex-shrink: 0; }
-        .blk-track { background: rgba(255,255,255,.05); border-radius: 8px; height: 14px; overflow: hidden; }
-        .blk-fill { height: 100%; border-radius: 8px; width: 0; transition: width .6s cubic-bezier(.22,1,.36,1); }
-        .sev-hi { background: linear-gradient(90deg,var(--short),#b91c1c); }
-        .sev-mid { background: linear-gradient(90deg,var(--amber),#c2740a); }
-        .sev-lo { background: linear-gradient(90deg,var(--blue),#0090c8); }
-
-        /* ── Closest cards ── */
-        .setups { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-        .setup { background: rgba(255,255,255,.025); border: 1px solid var(--border); border-radius: 12px; padding: 12px 13px; }
-        .setup-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
-        .setup-sym { font-size: .92rem; font-weight: 800; color: var(--blue); text-decoration: none;
-            /* 32px touch floor — was an 18px block link */
-            display: inline-flex; align-items: center; min-height: 32px; }
-        .dir { font-size: 0.68rem; font-weight: 900; padding: 3px 8px; border-radius: 999px; letter-spacing: .5px; }
-        .dir.LONG { background: rgba(34,197,94,.16); color: var(--long); }
-        .dir.SHORT { background: rgba(239,68,68,.16); color: var(--short); }
-        .setup-meta { font-size: .7rem; color: var(--muted); margin-bottom: 9px; display: flex; gap: 10px; }
-        .setup-meta b { color: var(--text); }
-        .rchips { display: flex; flex-wrap: wrap; gap: 5px; }
-        .rchip { font-size: 0.68rem; font-weight: 600; color: #e6c07a; background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.2); padding: 2px 7px; border-radius: 7px; }
-        .empty { color: var(--muted); font-size: .82rem; padding: 8px 0; }
-
-        .thr { font-size: .72rem; color: var(--muted); margin-top: 13px; line-height: 1.7; }
-        .thr code { color: var(--gold); background: rgba(255,207,75,.09); padding: 1px 7px; border-radius: 6px; font-family: inherit; font-weight: 700; }
-
-        @media (max-width: 560px) {
-            .chips { grid-template-columns: repeat(2,1fr); }
-            .setups { grid-template-columns: 1fr; }
-            .ht-levels { grid-template-columns: repeat(2,1fr); }
-            .btn .lbl-full { display: none; }
-            .btn { padding: 9px 11px; }
-        }
+        /* The funnel itself: a bar per stage, width proportional to survivors.
+           Proportional width is the whole point — sixteen numbers in a column
+           is what the old page had, and nobody diffs those by eye. */
+        .stage { display:grid; grid-template-columns:1fr auto; gap:8px; align-items:center;
+                 margin-bottom:7px; }
+        .sl { font-size:.72rem; color:var(--f-muted); }
+        .sn { font-size:.82rem; font-weight:800; font-variant-numeric:tabular-nums; }
+        .bar { grid-column:1 / -1; height:7px; border-radius:4px; background:rgba(255,255,255,.06);
+               overflow:hidden; margin-top:-2px; }
+        .bar > i { display:block; height:100%; border-radius:4px;
+                   background:linear-gradient(90deg,#29ddff,#4ade80); }
+        .bar.zero > i { background:rgba(255,255,255,.14); }
+        .bind { font-size:.7rem; font-weight:700; color:var(--f-gold);
+                background:rgba(255,207,75,.10); border:1px solid rgba(255,207,75,.3);
+                border-radius:9px; padding:6px 9px; margin-top:6px; line-height:1.5; }
+        .closest { margin-top:auto; padding-top:10px; }
+        .crow { display:grid; grid-template-columns:1fr auto auto; gap:8px; align-items:baseline;
+                padding:6px 8px; border-radius:9px; text-decoration:none; color:inherit;
+                border:1px solid var(--f-border); background:rgba(255,255,255,.03); margin-bottom:5px;
+                min-height:32px; }
+        .crow:hover { border-color:rgba(255,255,255,.2); }
+        .crow b { font-weight:800; font-size:.8rem; }
+        .crow .n { font-size:.72rem; color:var(--f-muted); font-variant-numeric:tabular-nums; }
+        .crow .need { font-size:.7rem; font-weight:800; color:var(--f-gold); }
+        .sub { font-size:.68rem; color:var(--f-dim); margin:8px 0 4px; font-weight:700; }
+        .diag { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr));
+                gap:12px; align-items:stretch; }
+        .diag .card { opacity:.72; }
+        .empty { font-size:.72rem; color:var(--f-muted); line-height:1.7;
+                 border:1px dashed var(--f-border); border-radius:12px; padding:11px; }
+        .foot { font-size:.68rem; color:var(--f-dim); line-height:1.7; margin-top:14px; }
+        .foot b { color:var(--f-muted); }
     </style>
 </head>
 <body>
-<div class="wrap">
-    <header class="bar">
-        <div class="brand">
-            <div class="brand-icon">🔻</div>
-            <div style="min-width:0">
-                <h1>Wolf <span>Funnel</span></h1>
-                <div class="brand-sub"><span class="dot"></span><span id="lastUpdate">{{ funnel.last_update or '—' }}</span></div>
-            </div>
-        </div>
-        <div class="actions">
-            <button class="btn" onclick="loadFunnel(this)">↻<span class="lbl-full">&nbsp;Refresh</span></button>
-        </div>
-    </header>
-
     <div class="nav-standalone">{% include '_nav.html' %}</div>
-
-    <div class="ht-wrap">
-        <div class="ht-head">
-            <span class="ht-title">🎯 Best Trade Right Now</span>
-            <span class="dim" style="font-size:0.68rem;color:var(--muted);" id="ht-updated">—</span>
+    <div class="wrap">
+        <div class="hero">
+            <h1>🫗 <span id="h1"></span></h1>
+            <p id="lead"></p>
         </div>
-        <div class="ht-grid">
-            <div class="ht-card s1" id="s1-card"></div>
-            <div class="ht-card s3" id="s3-card"></div>
-        </div>
+        <div class="rules" id="rules"></div>
+        <div class="sub" id="diagh"></div>
+        <div class="diag" id="diag"></div>
+        <div class="foot" id="foot"></div>
     </div>
 
-    <div class="chips">
-        <div class="chip"><div class="k">Scanned</div><div class="v num" id="c-total">{{ funnel.total }}</div></div>
-        <div class="chip"><div class="k">Tradeable</div><div class="v num blue" id="c-trade">{{ funnel.tradeable }}</div></div>
-        <div class="chip"><div class="k">Queued</div><div class="v num gold" id="c-queued">{{ funnel.queued }}</div></div>
-        <div class="chip"><div class="k">BTC Regime</div><div><span class="reg-pill reg-{{ funnel.btc_regime }}" id="c-regime">{{ funnel.btc_regime|upper }}</span></div></div>
-    </div>
-
-    <div class="card">
-        <div class="card-h"><span class="ic">🔻</span><h2>Drop-off funnel</h2><span class="scope">Strategy 1 only</span></div>
-        <p class="hint">Survivors after each gate, in screening order. A setup must clear <em>every</em> gate to queue. The widest drop is your bottleneck.</p>
-        <div id="stages"></div>
-        <div class="thr" id="thr"></div>
-    </div>
-
-    <div class="card">
-        <div class="card-h"><span class="ic">🚧</span><h2>Biggest blockers</h2><span class="scope">Strategy 1 only</span></div>
-        <p class="hint">How many of all scanned setups each gate rejects (one setup can fail several). The top bar is the knob with the most leverage.</p>
-        <div id="blockers"></div>
-    </div>
-
-    <div class="card">
-        <div class="card-h"><span class="ic">🔎</span><h2>Other Strategy 1 candidates</h2><span class="scope">Strategy 1 only</span></div>
-        <p class="hint">Tradeable setups failing the fewest gates right now, beyond the single best pick above — the next in line if conditions shift.</p>
-        <div class="setups" id="closest"></div>
-    </div>
-</div>
-
+<script src="/static/i18n_zh_en.js?v={{ asset_ver }}"></script>
+<script src="/static/i18n.js?v={{ asset_ver }}"></script>
 <script>
-const INITIAL = {{ funnel|tojson }};
-const INITIAL_S1 = {{ best_s1|tojson }};
-const INITIAL_S3 = {{ best_s3|tojson }};
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const fmt = (x,d=6)=> (x===null||x===undefined)?'—':Number(x).toLocaleString(undefined,{maximumFractionDigits:d});
+(function () {
+    var ZH = function () { return !(window.wolfLang && window.wolfLang() === 'en'); };
+    function t(zh, en) { return ZH() ? zh : en; }
+    function esc(s) { return String(s == null ? '' : s)
+        .replace(/[&<>"]/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]); }); }
 
-function renderS1Card(s1) {
-    const el = document.getElementById('s1-card');
-    const best = s1 && s1.best;
-    if (!best) {
-        el.className = 'ht-card s1';
-        el.innerHTML = `<div class="ht-card-head"><span class="ht-eng">Strategy 1 <span class="ht-eng-sub">· Wolf Confluence</span></span><span class="ht-badge none">None</span></div>
-            <div class="ht-empty">No Strategy 1 setup meets the bar right now — need a queued entry or ≥4 confluence lights on a tradeable coin. ${s1 && s1.considered ? s1.considered + ' candidate(s) considered, none qualified.' : 'Nothing tradeable this scan.'}</div>`;
-        return;
-    }
-    el.className = 'ht-card s1' + (best.queued ? ' is-ready' : '');
-    const dir = (best.direction || '').toUpperCase();
-    const sym = best.tv_url ? `<a class="ht-sym" href="${esc(best.tv_url)}" target="_blank" rel="noopener">${esc(best.symbol.replace(':USDT',''))}</a>` : `<span class="ht-sym">${esc(best.symbol)}</span>`;
-    const why = (best.why || []).map(w => `<li>${esc(w)}</li>`).join('') || '<li>No specific factors recorded.</li>';
-    const blockersTxt = (!best.queued && best.blockers && best.blockers.length)
-        ? `<div class="ht-note">⏳ Still needs: ${best.blockers.map(esc).join(' · ')}</div>` : '';
-    el.innerHTML = `
-        <div class="ht-card-head"><span class="ht-eng">Strategy 1 <span class="ht-eng-sub">· Wolf Confluence</span></span>
-            <span class="ht-badge ${best.queued ? 'ready' : 'watch'}">${best.queued ? 'Ready' : 'Watch'}</span></div>
-        <div class="ht-sym-row">${sym}<span class="dir ${dir}">${dir}</span></div>
-        <div class="ht-levels">
-            <div class="ht-lv"><div class="k">Entry</div><div class="v num">${fmt(best.entry)}</div></div>
-            <div class="ht-lv"><div class="k">Stop</div><div class="v num">${fmt(best.sl)}</div></div>
-            <div class="ht-lv"><div class="k">Target</div><div class="v num">${fmt(best.tp2 ?? best.tp)}</div></div>
-            <div class="ht-lv"><div class="k">R:R</div><div class="v num">${best.rr != null ? best.rr + 'R' : '—'}</div></div>
-        </div>
-        <div class="ht-meta-row"><span>Lights <b>${best.lights ?? '—'}</b></span><span>Conviction <b>${esc(best.conviction || '—')}</b></span><span>RSI <b>${best.rsi != null ? Number(best.rsi).toFixed(1) : '—'}</b></span></div>
-        <ul class="ht-why">${why}</ul>
-        ${blockersTxt}
-    `;
-}
-
-function s3MiniBoard(all, exceptSym) {
-    return (all || []).filter(r => r.symbol !== exceptSym).map(r => {
-        const k = r.holding ? (r.holding === 'long' ? 'long' : 'short') : (r.armed_flag ? (r.armed_flag === 'long' ? 'long' : 'short') : '');
-        const label = r.holding ? `${r.symbol} ${r.holding.toUpperCase()}` : (r.armed_flag ? `${r.symbol} armed ${r.armed_flag.toUpperCase()}` : `${r.symbol} ${r.score != null ? Math.round(r.score) : '—'}`);
-        return `<span class="ht-mini ${k}" title="${esc(r.note || '')}">${esc(label)}</span>`;
-    }).join('');
-}
-
-function renderS3Card(s3) {
-    const el = document.getElementById('s3-card');
-    const best = s3 && s3.best;
-    if (!best) {
-        el.className = 'ht-card s3';
-        el.innerHTML = `<div class="ht-card-head"><span class="ht-eng">Strategy 3 <span class="ht-eng-sub">· Vegas Flag Flip</span></span><span class="ht-badge none">None</span></div>
-            <div class="ht-empty">No Strategy 3 signal history yet.</div>`;
-        return;
-    }
-    const state = best.holding ? 'holding' : (best.armed_flag && !best.holding ? 'armed' : 'bias');
-    el.className = 'ht-card s3' + (state === 'armed' ? ' is-armed' : '');
-    const badge = state === 'armed' ? '<span class="ht-badge armed">Armed</span>' :
-                  state === 'holding' ? '<span class="ht-badge holding">Holding</span>' :
-                  '<span class="ht-badge bias">Bias only</span>';
-    const dirGuess = best.holding || best.armed_flag || best.lean;
-    const dir = (dirGuess || '').toUpperCase();
-    el.innerHTML = `
-        <div class="ht-card-head"><span class="ht-eng">Strategy 3 <span class="ht-eng-sub">· Vegas Flag Flip</span></span>${badge}</div>
-        <div class="ht-sym-row"><span class="ht-sym">${esc(best.symbol)}</span>${dir ? `<span class="dir ${dir === 'LONG' ? 'LONG' : 'SHORT'}">${dir}</span>` : ''}</div>
-        <div class="ht-levels">
-            <div class="ht-lv"><div class="k">Score</div><div class="v num">${best.score != null ? Math.round(best.score) : '—'}/100</div></div>
-            <div class="ht-lv"><div class="k">Vegas</div><div class="v">${best.vegas > 0 ? '🟢' : best.vegas < 0 ? '🔴' : '—'}</div></div>
-            <div class="ht-lv"><div class="k">MSB</div><div class="v">${esc(best.msb || '—')}</div></div>
-            <div class="ht-lv"><div class="k">Size</div><div class="v num">${fmt(best.notional,0)}×${best.leverage}x</div></div>
-        </div>
-        <div class="ht-meta-row"><span>Timeframe <b>${esc(best.timeframe)}</b></span></div>
-        <div class="ht-note">${esc(best.note || '')}</div>
-        <div class="ht-mini-board">${s3MiniBoard(s3.all, best.symbol)}</div>
-    `;
-}
-
-function render(f) {
-    const total = f.total || 1;
-
-    document.getElementById('c-total').textContent = f.total;
-    document.getElementById('c-trade').textContent = f.tradeable;
-    document.getElementById('c-queued').textContent = f.queued;
-    document.getElementById('lastUpdate').textContent = f.last_update || '—';
-    document.getElementById('ht-updated').textContent = f.last_update ? ('updated ' + f.last_update) : '';
-
-    const reg = (f.btc_regime || 'unknown');
-    const regEl = document.getElementById('c-regime');
-    regEl.textContent = reg.toUpperCase();
-    regEl.className = 'reg-pill reg-' + reg;
-
-    // Funnel stages — find biggest drop (excluding the final queued line)
-    let maxDrop = -1, maxIdx = -1;
-    f.stages.forEach((s, i) => { if (i > 0 && i < f.stages.length - 1 && s.dropped > maxDrop) { maxDrop = s.dropped; maxIdx = i; } });
-    document.getElementById('stages').innerHTML = f.stages.map((s, i) => {
-        const w = Math.max(2, 100 * s.survivors / total);
-        const keep = Math.round(100 * s.survivors / total);
-        const isQ = s.key === 'queued';
-        const cls = isQ ? 'queued' : (s.survivors === 0 ? 'zero' : '');
-        const bn = (i === maxIdx && maxDrop > 0);
-        const dropTxt = s.dropped > 0 ? `−${s.dropped}` : '·';
-        return `<div class="stage ${bn ? 'is-bottleneck' : ''}">
-            <div class="stage-top">
-                <div class="stage-name">${esc(s.label)}<span class="pct-keep">${keep}% kept</span></div>
-                <div class="stage-right">
-                    <span class="stage-count">${s.survivors}</span>
-                    <span class="stage-drop ${s.dropped > 0 ? '' : 'none'}">${dropTxt}</span>
-                </div>
-            </div>
-            <div class="track"><div class="fill ${cls} ${bn ? 'bottleneck' : ''}" style="width:${w}%"></div></div>
-        </div>`;
-    }).join('');
-
-    const th = f.thresholds || {};
-    document.getElementById('thr').innerHTML =
-        `Live thresholds — volume ≥ <code>${th.volume_mult}×</code> avg · lights ≥ <code>${th.min_lights}</code> (base ≥ <code>${th.min_base_lights}</code>) · tradeable = top <code>${th.top_symbol_limit}</code> by volume`;
-
-    // Blockers
-    const maxC = Math.max(1, ...f.leaderboard.map(r => r.count));
-    document.getElementById('blockers').innerHTML = f.leaderboard.map(r => {
-        const sev = r.pct >= 60 ? 'sev-hi' : r.pct >= 30 ? 'sev-mid' : 'sev-lo';
-        const w = Math.max(2, 100 * r.count / maxC);
-        return `<div class="blk">
-            <div class="blk-top"><span class="blk-name">${esc(r.label)}</span><span class="blk-val">${r.count} · ${r.pct}%</span></div>
-            <div class="blk-track"><div class="blk-fill ${sev}" style="width:${w}%"></div></div>
-        </div>`;
-    }).join('');
-
-    // Closest setups
-    const box = document.getElementById('closest');
-    if (!f.closest || !f.closest.length) {
-        box.innerHTML = `<div class="empty">No tradeable setups in the last scan.</div>`;
-    } else {
-        box.innerHTML = f.closest.map(r => {
-            const dir = (r.direction || '').toUpperCase();
-            const sym = r.tv_url ? `<a class="setup-sym" href="${esc(r.tv_url)}" target="_blank" rel="noopener">${esc(r.symbol)}</a>` : `<span class="setup-sym">${esc(r.symbol)}</span>`;
-            const chips = (r.reason || '').split(';').map(x => x.trim()).filter(Boolean)
-                .map(x => `<span class="rchip">${esc(x)}</span>`).join('') || '<span class="rchip">—</span>';
-            return `<div class="setup">
-                <div class="setup-h">${sym}<span class="dir ${dir}">${dir || '—'}</span></div>
-                <div class="setup-meta"><span>Lights <b>${r.lights ?? '—'}</b></span><span>Fails <b>${r.fails}</b></span></div>
-                <div class="rchips">${chips}</div>
-            </div>`;
+    function stages(list) {
+        if (!list.length) return '';
+        var top = Math.max.apply(null, list.map(function (s) { return s.n || 0; })) || 1;
+        return list.map(function (s) {
+            var pct = Math.max(0, Math.min(100, 100 * (s.n || 0) / top));
+            return '<div class="stage"><span class="sl">' +
+                esc(ZH() ? s.label : (s.label_en || s.label)) + '</span>' +
+                '<span class="sn">' + (s.n == null ? '—' : s.n) + '</span>' +
+                '<span class="bar' + (s.n ? '' : ' zero') + '"><i style="width:' +
+                (s.n ? pct.toFixed(0) : 100) + '%"></i></span></div>';
         }).join('');
     }
-}
 
-async function loadFunnel(btn) {
-    if (btn) { btn.style.opacity = '.5'; }
-    try {
-        const r = await fetch('/api/funnel', { headers: { 'Accept': 'application/json' } });
-        if (r.ok) {
-            const f = await r.json();
-            render(f);
-            renderS1Card(f.best_s1);
-            renderS3Card(f.best_s3);
+    function ruleCard(r) {
+        var v = r.verdict || {};
+        var h = '<div class="card"><div class="ch"><h2>' + esc(ZH() ? r.name : (r.name_en || r.name)) + '</h2>' +
+            '<span class="badge ' + esc(v.kind || '') + '">' +
+            (v.kind === 'pos' ? t('實測為正', 'measured positive')
+                              : t('實測為負', 'measured negative')) + '</span></div>' +
+            '<div class="note">' + esc((ZH() ? v.note : (v.note_en || v.note)) || '') + '</div>';
+        if (!r.ready) {
+            h += '<div class="empty">' + t('每日掃描還沒跑過（UTC 收盤後才跑）。',
+                                           'The daily sweep has not run yet (it runs after the UTC close).') +
+                 '</div></div>';
+            return h;
         }
-    } catch (e) { /* keep last render */ }
-    finally { if (btn) btn.style.opacity = ''; }
-}
+        h += stages(r.stages || []);
+        if (r.binding && r.binding.n > 0) {
+            h += '<div class="bind">' +
+                 t('今天卡在：', 'Today the binding gate is: ') +
+                 '<b>' + esc(ZH() ? r.binding.label : r.binding.label_en) + '</b> — ' +
+                 t('擋掉 ', 'it removed ') + r.binding.n + t(' 檔。', '.') + '</div>';
+        }
+        h += '<div class="closest">';
+        if (r.fired) {
+            h += '<div class="sub">' + t('今天符合的', 'qualifying today') + '</div>';
+        } else {
+            h += '<div class="sub">' + t('最接近的（還差幾點 RSI）', 'closest (RSI points still needed)') + '</div>';
+        }
+        h += (r.closest || []).length
+            ? r.closest.map(function (c) {
+                return '<a class="crow" href="/coin/' + encodeURIComponent(c.base) + '">' +
+                    '<b>' + esc(c.base) + '</b>' +
+                    '<span class="n">RSI ' + c.rsi + ' · ' +
+                    (c.above_pct >= 0 ? '+' : '') + c.above_pct + '%</span>' +
+                    '<span class="need">' + (c.need > 0 ? ('−' + c.need) : '✓') + '</span></a>';
+              }).join('')
+            : '<div class="empty">' + t('沒有任何一檔站上趨勢線。',
+                                        'Nothing is above its trend line.') + '</div>';
+        return h + '</div></div>';
+    }
 
-render(INITIAL);
-renderS1Card(INITIAL_S1);
-renderS3Card(INITIAL_S3);
-wolfPoll(() => loadFunnel(), 30000);
+    function diagCard(d) {
+        return '<div class="card"><div class="ch"><h2>' + esc(ZH() ? d.name : (d.name_en || d.name)) + '</h2>' +
+            '<span class="badge neg">' + t('實測為負', 'measured negative') + '</span></div>' +
+            '<div class="note">' + esc((ZH() ? (d.verdict||{}).note : ((d.verdict||{}).note_en || (d.verdict||{}).note)) || '') +
+            (d.scanned ? (' · ' + t('掃描 ', 'scanned ') + d.scanned) : '') + '</div>' +
+            (d.stages && d.stages.length ? stages(d.stages)
+                : '<div class="empty">' + t('這一輪沒有資料。', 'No data this sweep.') + '</div>') +
+            '</div>';
+    }
+
+    function paint(d) {
+        document.getElementById('h1').textContent = t('訊號漏斗', 'Signal Funnel');
+        document.getElementById('lead').innerHTML = ZH()
+            ? '這頁回答的是「<b>今天為什麼沒有進場</b>」，不是「該買什麼」。每一條規則都標了它<b>實測值多少</b>，' +
+              '而且<b>不給推薦</b> —— 之前這頁列的是 S1 的排行榜和最佳選擇，而 S1 走勢外測是 −0.097R／筆，' +
+              '照著做本來就會賠。'
+            : 'This page answers "<b>why did nothing fire today</b>", not "what should I buy". Every rule ' +
+              'carries <b>what it measured</b>, and <b>none of them returns a pick</b> — this page used to ' +
+              'show the S1 leaderboard and best trade, and S1 walk-forwards at −0.097R per trade, so ' +
+              'following it lost money by construction.';
+        document.getElementById('rules').innerHTML = (d.rules || []).map(ruleCard).join('');
+        document.getElementById('diagh').textContent =
+            t('只做觀察的引擎（實測為負，不給進場）', 'Observe-only engines (measured negative, no entries)');
+        document.getElementById('diag').innerHTML = (d.diagnostics || []).map(diagCard).join('');
+        document.getElementById('foot').innerHTML = ZH()
+            ? '⚠️ <b>空的是常態。</b>S7 一年只出手約 44 次，所以絕大多數日子這頁應該是空的 —— ' +
+              '「今天沒事做」是這頁最常見、也最有用的答案。'
+            : '⚠️ <b>Empty is the normal state.</b> S7 fires about 44 times a year, so on most days this ' +
+              'page should be empty — "nothing to do today" is its most common and most useful answer.';
+    }
+
+    function load() {
+        fetch('/api/funnel')
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (d) { if (d) paint(d); })
+            .catch(function (e) { console.error('[funnel]', e); });
+    }
+    load();
+    if (window.wolfPoll) wolfPoll(load, 120000); else setInterval(load, 120000);
+})();
 </script>
 </body>
 </html>

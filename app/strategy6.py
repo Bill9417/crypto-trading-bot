@@ -106,6 +106,32 @@ def signal(daily: list) -> dict:
             "max_hold_days": MAX_HOLD_DAYS}
 
 
+def reading(daily: list) -> dict:
+    """Where this symbol SITS relative to the rule — fired or not.
+
+    Same seam as strategy7.reading(): the sweep already pulls the bars and
+    already computes both numbers for every name it checks, so the position of
+    the whole universe is free once a day. {} when the history is too short —
+    an unreadable symbol has no position, and placing it at zero would put it
+    on a chart as if it had been measured and found flat.
+    """
+    closes = [float(r[4]) for r in (daily or [])]
+    if len(closes) < MIN_BARS:
+        return {}
+    trend = sma(closes, SMA_TREND)
+    if trend is None or not trend:
+        return {}
+    px = closes[-1]
+    r = rsi(closes, RSI_LEN)
+    return {
+        "close": px,
+        "sma": trend,
+        "above_pct": round((px - trend) / trend * 100.0, 2),
+        "rsi": round(r, 1),
+        "qualifies": bool(px > trend and r < RSI_MAX),
+    }
+
+
 def should_exit(daily: list, held_days: int) -> str:
     """'' to hold, else the reason. Same two exits the backtest used."""
     closes = [float(r[4]) for r in (daily or [])]

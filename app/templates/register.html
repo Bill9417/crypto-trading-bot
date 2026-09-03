@@ -65,13 +65,18 @@
             margin-bottom: 30px;
         }
         .wolf-icon {
-            font-size: 3.5rem;
-            margin-bottom: 10px;
-            display: inline-block;
-            filter: drop-shadow(0 0 8px rgba(0, 210, 255, 0.3));
+            width: 64px;
+            height: 64px;
+            margin: 0 auto 13px;
+            padding: 9px;
+            display: block;
+            border: 1px solid rgba(255, 210, 87, .27);
+            border-radius: 18px;
+            background: linear-gradient(145deg, rgba(255,210,87,.12), rgba(255,255,255,.025));
+            filter: drop-shadow(0 0 14px rgba(255, 210, 87, .2));
         }
         h3 { color: var(--wolf-text); font-weight: 900; letter-spacing: -1px; margin-bottom: 5px; }
-        h3 span { color: var(--wolf-blue); }
+        h3 span { color: var(--wolf-gold); }
         
         .form-control { 
             background-color: rgba(255, 255, 255, 0.04); 
@@ -119,7 +124,7 @@
 <body>
     <div class="login-card">
         <div class="wolf-brand">
-            <div class="wolf-icon">🐺</div>
+            <img class="wolf-icon" src="/static/logo.svg?v={{ asset_ver }}" alt="">
             <h3>WOLF <span>SCANNER</span></h3>
             <p class="text-muted small">
                 {% if registration_enabled %}Join the pack today{% else %}Public registration is disabled{% endif %}
@@ -140,12 +145,12 @@
         <form method="POST">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="mb-3">
-                <label class="label-text">CHOOSE TRADER ID</label>
-                <input type="text" name="username" class="form-control" placeholder="Choose a username" required autocomplete="username">
+                <label class="label-text" for="username">CHOOSE TRADER ID</label>
+                <input id="username" type="text" name="username" class="form-control" placeholder="Choose a username" required autocomplete="username">
             </div>
             <div class="mb-4">
-                <label class="label-text">CREATE ACCESS KEY</label>
-                <input type="password" name="password" class="form-control" placeholder="Create a password" required autocomplete="new-password">
+                <label class="label-text" for="password">CREATE ACCESS KEY</label>
+                <input id="password" type="password" name="password" class="form-control" placeholder="Create a password" required autocomplete="new-password">
             </div>
             <button type="submit" class="btn btn-primary w-100 mb-4">CREATE ACCOUNT</button>
             <div class="text-center">
