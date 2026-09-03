@@ -20,6 +20,7 @@ Run detached (like the bot/web):
 """
 import json
 import os
+import threading
 import time
 
 import bybit_data
@@ -105,6 +106,13 @@ _ZONE_STATE: dict = {}
 # (breakout_flip.MAX_BARS_SINCE_FLIP), so nothing here outlives a restart in a
 # way that matters.
 LATEST_FLIPS: dict = {}
+
+# 🔻 支撐翻壓力 — the breakdown mirror. DETECT-ONLY and kept in its own dict so
+# it can never be mistaken for the long book: it is measured at -0.003R against
+# its own null (breakout_flip.MEASURED_SHORT), i.e. no edge at all. It is drawn
+# on the dashboard because the owner wants to SEE the structure; it must never
+# alert and must never open a book row.
+LATEST_SHORT_FLIPS: dict = {}
 _BFLIP_STATE: dict = {}
 
 # ⚡ 隧道上方爆量 — price already above the middle tunnel with an hour of buying
@@ -496,6 +504,17 @@ def scan_once(client, recent: list, last_alert: dict, pending: list) -> list:
                 "ts": time.time(), "tv_url": _tv_url(sym),
             }
 
+        # 🔻 支撐翻壓力 — the mirror, on the same candles. Watch-only: see
+        # LATEST_SHORT_FLIPS and breakout_flip.MEASURED_SHORT for why it does
+        # not alert.
+        try:
+            import breakout_flip as _bfm
+            _bfs = _bfm.consider_short(sym, ohlcv, _BFLIP_STATE, time.time())
+            if _bfs:
+                LATEST_SHORT_FLIPS[sym] = {**_bfs, "tv_url": _tv_url(sym)}
+        except Exception as exc:  # noqa: BLE001 — never kill the sweep
+            print(f"[bflip-short] {sym}: {exc}")
+
         # 🚀 壓力翻支撐 — same candles again, still no extra API call. Broke a
         # multi-touch resistance zone, came back, the zone held as support, and
         # nothing overhead. Detection only; the numbers behind it are in
@@ -786,6 +805,72 @@ def scan_once(client, recent: list, last_alert: dict, pending: list) -> list:
     return recent
 
 
+# 15m candles close on the quarter hour. INTERVAL_SEC divides 900 exactly, so
+# aligning the loop to the wall clock puts a sweep right after EVERY close
+# instead of wherever the previous sweep happened to finish.
+SETTLE_SEC = float(os.getenv("STRATEGY2_SETTLE_SEC", "20"))
+
+
+def _sleep_until_next_slot(now: float = None) -> float:
+    """Seconds to wait so the next sweep starts just after a wall-clock slot.
+
+    Unaligned, a sweep read a candle that had closed anywhere from 0 to
+    INTERVAL_SEC seconds ago — the age depended on when the loop happened to
+    come round, which is a function of how long unrelated work took. Aligned,
+    a 15m close is always picked up on the next slot, so the age is bounded by
+    SETTLE_SEC plus the sweep's own duration.
+
+    SETTLE_SEC exists because the just-closed candle is not immediately
+    retrievable; asking at :00.000 can return the previous bar or a partial
+    one, which would read the market one candle late.
+
+    The 15s floor is kept from the old pacing: if a sweep overruns its slot,
+    the next one starts promptly rather than idling to the following slot, but
+    the loop still cannot spin.
+    """
+    now = time.time() if now is None else now
+    elapsed_in_slot = (now - SETTLE_SEC) % INTERVAL_SEC
+    return max(15.0, INTERVAL_SEC - elapsed_in_slot)
+
+
+def _crowd_loop() -> None:
+    """🐋 OI radar on ITS OWN clock, in a daemon thread.
+
+    It used to run at the end of each 15m sweep, which made its cadence the
+    SWEEP's cadence, not its own: measured from the logs, ticks landed 317s to
+    709s apart (mean ~500s) against a configured CROWD_RUN_EVERY_SEC of 240.
+    A pile-up could therefore sit undetected for up to twelve minutes, and the
+    variance came from however long the 300-symbol scan happened to take that
+    round — nothing to do with open interest.
+
+    Decoupled, the cadence is its own. The radar already self-paces on
+    RUN_EVERY_SEC and already upgrades near-gate symbols with a LIVE openInterest
+    read (crowd_radar.live_oi), so the binned 15m history is not the floor.
+
+    WHY A THREAD IS SAFE HERE. The radar talks to Binance's PUBLIC fapi
+    endpoints with its own pacing, and the work is ~290 weight-1 calls per
+    tick — under 2 req/s even at the faster cadence, against a 2400
+    weight/minute IP budget shared with the sweep. It writes one state file
+    atomically and takes no lock the sweep holds. Daemon, so it can never keep
+    the process alive after the scanner exits.
+    """
+    import crowd_radar
+    while True:
+        try:
+            crowd = crowd_radar.tick()
+            if crowd.get("checked"):
+                print(f"[crowd] checked {crowd['checked']} · "
+                      f"{crowd.get('shown', 0)} extreme · "
+                      f"{crowd.get('alerted', 0)} alerted"
+                      + (f" · {crowd['held_back']} held back (cap)"
+                         if crowd.get("held_back") else ""))
+        except Exception as exc:  # noqa: BLE001 — a watch-only scan never kills the loop
+            print(f"[strategy2] crowd radar error: {exc}")
+        # Wake often; tick() itself decides whether enough time has passed, so
+        # the cadence stays governed by CROWD_RUN_EVERY_SEC in one place.
+        time.sleep(20)
+
+
 def main() -> None:
     if config.STRATEGY2_LIVE:
         net = "DRY-RUN" if not config.LIVE_TRADING else (
@@ -798,6 +883,7 @@ def main() -> None:
         mode = "ALERT-ONLY: no orders are ever placed (set STRATEGY2_LIVE=true to trade)."
     print(f"[strategy2] 15m signal scanner starting — interval {INTERVAL_SEC}s, "
           f"cooldown {ALERT_COOLDOWN_SEC}s. {mode}")
+    threading.Thread(target=_crowd_loop, name="crowd-radar", daemon=True).start()
     # 📱 LINE 開機通知 + webhook 自動註冊(quick-tunnel 網址每次重啟都會換,
     # 由程式打 LINE API 重新指向,不必手動改 console)。
     try:
@@ -1163,6 +1249,19 @@ def main() -> None:
                 print(f"[btc] context refreshed · {_bc['hours']} hours cached")
         except Exception as exc:  # noqa: BLE001
             print(f"[btc] context error: {exc}")
+        # 🔻 Persist this sweep's breakdown shapes. Merged with what is
+        # already on disk rather than overwriting: a symbol only qualifies for
+        # a few bars, so a straight overwrite would empty the card between
+        # sightings and make a 12h window look like a 5-minute one.
+        try:
+            import breakout_flip as _bfm
+            _prev = {r["symbol"]: r for r in (_bfm.load_short_state().get("rows") or [])}
+            _prev.update(LATEST_SHORT_FLIPS)
+            _bfm.save_short_state(list(_prev.values()))
+            LATEST_SHORT_FLIPS.clear()
+        except Exception as exc:  # noqa: BLE001 — never kill the sweep
+            print(f"[bflip-short] save failed: {exc}")
+
         # 📒 The uncapped trade log — settles EVERY recorded signal, so the
         # variant replay has real outcomes for the trades each rule-set would
         # have taken rather than only for the ones that fit in 8 slots.
@@ -1233,17 +1332,9 @@ def main() -> None:
         # WATCHDOG: funnel outages would have been detected 90s later every
         # sweep, adding that to every public-URL outage. Nothing time-sensitive
         # may ever sit behind this call.
-        try:
-            import crowd_radar
-            crowd = crowd_radar.tick()
-            if crowd.get("checked"):
-                print(f"[crowd] checked {crowd['checked']} · "
-                      f"{crowd.get('shown', 0)} extreme · "
-                      f"{crowd.get('alerted', 0)} alerted"
-                      + (f" · {crowd['held_back']} held back (cap)"
-                         if crowd.get("held_back") else ""))
-        except Exception as exc:  # noqa: BLE001 — a watch-only scan never kills the loop
-            print(f"[strategy2] crowd radar error: {exc}")
+        # MOVED OUT OF THE SWEEP on 2026-09-03 — see _crowd_loop() below. It
+        # now runs on its own timer, because sitting here made its cadence the
+        # SWEEP's cadence rather than its own.
         # Flush a single grouped Telegram digest on a clean DIGEST_SEC cadence
         # (default every 30 min). Silent when nothing new fired in the window.
         if time.time() - last_digest >= DIGEST_SEC:
@@ -1255,8 +1346,9 @@ def main() -> None:
                 pending.clear()
             last_digest = time.time()
         elapsed = time.time() - start
-        sleep_for = max(15, INTERVAL_SEC - elapsed)
-        print(f"[strategy2] sweep done in {elapsed:.0f}s; sleeping {sleep_for:.0f}s")
+        sleep_for = _sleep_until_next_slot()
+        print(f"[strategy2] sweep done in {elapsed:.0f}s; sleeping {sleep_for:.0f}s "
+              f"(next slot in {sleep_for:.0f}s)")
         time.sleep(sleep_for)
 
 

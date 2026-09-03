@@ -51,6 +51,7 @@ _DIR = os.path.dirname(os.path.abspath(__file__))
 FEEDS = {
     "zones": "zone_outcomes.json",
     "flips": "flip_outcomes.json",
+    "flips_short": "flip_short_state.json",
     "thrust": "thrust_state.json",
     "vegas": "vegas_state.json",
     "watch": "daily_watch.json",

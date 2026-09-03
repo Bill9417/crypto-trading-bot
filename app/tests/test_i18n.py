@@ -230,3 +230,12 @@ def test_the_pages_that_render_their_own_copy_use_it():
         page = f.read()
     assert 'id="lineup" data-i18n-skip' in page, (
         "the lineup prints both languages by design and must opt out")
+
+
+def test_no_key_carries_html_markup():
+    """The translator walks TEXT nodes. A key containing a tag splits across
+    several nodes at render time and can therefore never match — it reads as
+    a missing translation with no error anywhere. Shipped exactly once, in the
+    支撐翻壓力 verdict line."""
+    bad = [k for k in T.table() if "<" in k and ">" in k]
+    assert not bad, f"keys with markup can never match a text node: {bad}"

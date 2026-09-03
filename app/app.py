@@ -839,7 +839,7 @@ def sync_record_states_in_scan_data() -> None:
 # this ONE value whenever app.css / i18n.js change and every template busts its
 # cache — no more hunting down 10 hardcoded copies (which once shipped an
 # unstyled page to users). Templates reference it as ?v={{ asset_ver }}.
-ASSET_VER = "20260910"
+ASSET_VER = "20260914"
 
 
 @app.context_processor
@@ -4269,9 +4269,17 @@ def api_flips():
     """壓力翻支撐 — live flips plus the forward track record. Reads the
     scanner's state file, so polling costs no exchange call."""
     try:
+        import breakout_flip
         import flip_outcomes
-        return jsonify(attach_live(_json_safe(flip_outcomes.web_view()),
-                                   ("open", "recent")))
+        view = _json_safe(flip_outcomes.web_view())
+        # 🔻 The breakdown mirror rides along on the same endpoint so the card
+        # can show both directions in one poll. It is watch-only: no book, no
+        # stats, and its measured verdict travels WITH the rows so the page
+        # cannot show the shapes without showing what they are worth.
+        _short = breakout_flip.load_short_state()
+        view["shorts"] = _json_safe(_short.get("rows") or [])
+        view["short_measured"] = breakout_flip.MEASURED_SHORT
+        return jsonify(attach_live(view, ("open", "recent", "shorts")))
     except Exception as e:  # noqa: BLE001
         print(f"[flips] view failed: {e}")
         return jsonify({"recent": [], "open": [], "closed": [], "stats": {},

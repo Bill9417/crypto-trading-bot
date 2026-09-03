@@ -2377,8 +2377,12 @@
             return String(t == null ? '' : t).replace(/[&<>"]/g, function (x) {
                 return ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[x]); });
         }
+        // `sinceInvert` is for DOWNSIDE shapes: a fall is the thing working,
+        // so colouring by the sign of the number would paint follow-through
+        // red and failure green — the same trap the OI card documents.
+        var _sgood = c.sinceInvert ? -1 : 1;
         var mCol = c.since == null ? 'var(--wolf-muted,#8a99ad)'
-                 : c.since >= 0 ? '#4ade80' : '#f87171';
+                 : (c.since * _sgood) >= 0 ? '#4ade80' : '#f87171';
         var rows = (c.rows || []).map(function (r) {
             return '<div class="sig-r"><span>' + esc(r[0]) + '</span><b' +
                 (r[2] ? ' style="color:' + r[2] + '"' : '') + '>' + esc(r[1]) + '</b></div>';
@@ -2415,7 +2419,8 @@
                   '<span class="sig-live">' + window.wolfPx(c.livePx) + '</span></div></div>' +
             '</div>' +
             '<div class="sig-since">' +
-              '<span class="sig-k" style="margin:0;">警報後</span>' +
+              '<span class="sig-k" style="margin:0;">' +
+                esc(c.sinceLabel || '警報後') + '</span>' +
               '<span class="sig-mv" style="color:' + mCol + ';">' +
                 (c.since == null ? '—' : (c.since >= 0 ? '▲ +' : '▼ ') + c.since.toFixed(2) + '%') +
               '</span>' +
@@ -3807,6 +3812,23 @@
             <div id="flip-row" style="display:flex; gap:8px; overflow-x:auto; padding:2px 0 6px; -webkit-overflow-scrolling:touch;">
                 <div class="analytics-subtitle">等待掃描…</div>
             </div>
+            <!-- 🔻 The breakdown mirror, in the SAME panel and deliberately
+                 below the long side rather than beside it. The owner asked for
+                 "the short conditions" of the same shape; it was measured
+                 before it was built and came back at -0.003R against its own
+                 null, i.e. no edge whatsoever. So it is drawn as STRUCTURE to
+                 look at, under a heading that says so, and its verdict line is
+                 rendered from the payload — never typed in here, where it
+                 would freeze while the module moved on. -->
+            <div id="flip-short-wrap" style="margin-top:12px;" hidden>
+                <div class="analytics-subtitle" id="flip-short-head"
+                     style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+                    <span style="color:#fca5a5;font-weight:700;">🔻 支撐翻壓力</span>
+                    <span style="opacity:.7;">跌破支撐後反彈不過 —— 舊支撐變新壓力</span>
+                </div>
+                <div id="flip-short-row" style="display:flex; gap:8px; overflow-x:auto; padding:2px 0 6px; -webkit-overflow-scrolling:touch;"></div>
+                <div id="flip-short-note" style="font-size:.68rem;opacity:.6;line-height:1.6;"></div>
+            </div>
             <div id="flip-record" style="margin-top:10px;"></div>
         </section>
         <script>
@@ -3888,6 +3910,53 @@
                     ].filter(function (t) { return t[0]; })
                 });
             }
+            // 🔻 The mirror. Same card renderer, red instead of green, and
+            // NO verdict/progress/tp plumbing: those exist to track a trade,
+            // and nothing here is tradeable. `entry` is labelled 現價 rather
+            // than 進場價 for the same reason — calling it an entry price
+            // would be the page quietly recommending it.
+            function paintShorts(d) {
+                var wrap = document.getElementById('flip-short-wrap');
+                var rows = d.shorts || [], m = d.short_measured || {};
+                if (!rows.length) { wrap.hidden = true; return; }
+                wrap.hidden = false;
+                document.getElementById('flip-short-row').innerHTML =
+                    rows.slice(0, 12).map(function (f) {
+                        var clear = f.blue_sky;
+                        return wolfSigCard({
+                            id: 'S' + (f.symbol || f.base), base: f.base,
+                            href: '/coin/' + encodeURIComponent(f.base),
+                            colour: '#fca5a5', glow: 'rgba(252,165,165,.10)',
+                            read: (clear ? '🔻 下方無撐' : '⚠️ 下方有撐'),
+                            age: wolfAgo(f.seen_ts),
+                            meta: '<span class="sig-hits">形態</span>' +
+                                  '<span class="sig-dim">翻轉區 ' +
+                                  Number(f.zone_bottom).toPrecision(5) +
+                                  ' · ' + (f.touches || 0) + ' 次測試</span>',
+                            anchorLabel: '偵測價', anchorPx: f.price,
+                            livePx: f.live_px,
+                            // Never alerted, so "警報後" would be a false
+                            // label. Measured from detection, and inverted:
+                            // for a breakdown shape, DOWN is follow-through.
+                            sinceLabel: '偵測後', sinceInvert: true,
+                            since: (f.live_px && f.price)
+                                ? (f.live_px - f.price) / f.price * 100 : null
+                        });
+                    }).join('') + wolfMoreTile(rows.length - 12);
+                document.getElementById('flip-short-note').innerHTML =
+                    '📐 上線前就先量過 ' + (m.n || 0) + ' 筆（' + (m.window || '') +
+                    '）：跟「同一批幣、同樣持有時間的隨機進場」比，多賺 <b>' +
+                    ((m.edge_vs_null >= 0 ? '+' : '') + (m.edge_vs_null || 0).toFixed(3)) +
+                    'R</b>，扣成本後 <b style="color:#fca5a5">' +
+                    ((m.net >= 0 ? '+' : '') + (m.net || 0).toFixed(3)) + 'R</b>' +
+                    // One unbroken text node on purpose: the phrase table
+                    // walks TEXT nodes, so a <b> in the middle of a sentence
+                    // splits it into fragments no key can match. Emphasis is
+                    // the wrapper's job.
+                    '<span style="font-weight:700;color:#fca5a5;">' +
+                    '。也就是完全沒有優勢 —— 這裡只畫形態給你看，' +
+                    '不通知、不記錄成交易、不建議照做。</span>';
+            }
             function record(d) {
                 var st = (d.stats||{}).all, m = d.measured||{};
                 var box = document.getElementById('flip-record');
@@ -3949,6 +4018,7 @@
                             : '<div class="analytics-subtitle">目前沒有翻轉形態 —— ' +
                               '四個條件（壓力區／站上／回踩不破／上方無壓）要全部成立。空的是常態。</div>';
                         record(d);
+                        paintShorts(d);
                     // An empty catch turns a thrown renderer into "the scanner
                     // has not run yet" — indistinguishable, and silent.
                     }).catch(function(e){ console.error('[flips] paint failed', e); });

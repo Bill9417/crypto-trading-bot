@@ -116,6 +116,49 @@ def swing_highs(highs: list, left: int = PIVOT_LEFT, right: int = PIVOT_RIGHT,
     return out
 
 
+def swing_lows(lows: list, left: int = PIVOT_LEFT, right: int = PIVOT_RIGHT,
+               known_by: int = None) -> list:
+    """[(index, price)] of confirmed swing LOWS — the mirror of swing_highs.
+
+    Same `known_by` anti-lookahead lever, and the same >=/> tie-break flipped:
+    >= to the left, > to the right, so a flat shelf resolves to ONE pivot at
+    its right edge rather than a pivot at every bar of the shelf.
+    """
+    out = []
+    n = len(lows)
+    for i in range(left, n - right):
+        if known_by is not None and i + right > known_by:
+            break
+        lo = lows[i]
+        if all(lo <= lows[j] for j in range(i - left, i)) and \
+           all(lo < lows[j] for j in range(i + 1, i + right + 1)):
+            out.append((i, lo))
+    return out
+
+
+def underfoot_room(lows: list, price: float, upto: int,
+                   left: int = PIVOT_LEFT, right: int = PIVOT_RIGHT,
+                   before: int = None, since: int = 0) -> dict:
+    """How much clear air is BELOW `price` — the mirror of overhead_room.
+
+    blue_sky here means 下方無撐: no confirmed swing low beneath at all inside
+    the window. `before` and `since` are required for the same two reasons
+    they are required going up — a breakdown prints its own spike low, which
+    would otherwise count as the floor holding it up, and a pivot from outside
+    the caller's lookback must not be allowed to veto the setup.
+    """
+    pivots = swing_lows(lows[:upto + 1], left, right, known_by=upto)
+    pivots = [(i, p) for i, p in pivots if i >= since]
+    if before is not None:
+        pivots = [(i, p) for i, p in pivots if i < before]
+    below = [p for _, p in pivots if p < price]
+    if not below:
+        return {"blue_sky": True, "nearest": None, "room_pct": None}
+    nearest = max(below)
+    return {"blue_sky": False, "nearest": nearest,
+            "room_pct": (price - nearest) / price * 100}
+
+
 def cluster_zones(pivots: list, tol_pct: float = ZONE_TOL_PCT) -> list:
     """Group nearby pivot highs into zones, strongest (most touches) first.
 
@@ -288,6 +331,203 @@ def plan(sig: dict, atr: float = None) -> dict:
             "tp": round(entry + 2 * risk, 8), "rr": 2.0,
             "stop_pct": round(risk / entry * 100, 2),
             "side": "long"}
+
+
+# ── the mirror: 支撐翻壓力 ───────────────────────────────────────────────────
+# MEASURED BEFORE IT WAS BUILT, 2026-09-03, 60 symbols × 30d of real 15m
+# candles, one entry per 4h cluster, 48h max hold, stop-first:
+#
+#                          n    WR     gross                net
+#   支撐翻壓力 (all)      358  30.7%  -0.125R            -0.305R
+#     └ 下方無撐 only     302  31.1%  -0.122R            -0.297R
+#   matched null (×5)     358  ~32%   -0.122R (mean)     -0.304R
+#
+# EDGE OVER ITS OWN NULL: -0.003R for all, +0.000R for 下方無撐.
+#
+# Not "small". ZERO — the shape tells you nothing a coin flip in the same
+# window would not have told you. The raw number looks bad only because the
+# window rose; the null shorts lost just as much. That is the whole point of
+# running the null, and it is why this side is DETECT-ONLY: it draws on the
+# dashboard, it never alerts and it never opens a book row.
+#
+# The long side measured +0.140R over its null here (+0.212R for 上方無壓) —
+# but its LIVE record is -0.180R over 397 real alerts, so this 30d window is
+# one bullish regime flattering it, not a contradiction of the live book.
+MEASURED_SHORT = {"n": 358, "wr": 30.7, "gross": -0.125, "net": -0.305,
+                  "edge_vs_null": -0.003, "blue_edge_vs_null": 0.000,
+                  "verdict": "no edge", "window": "60 syms × 30d 15m",
+                  "measured": "2026-09-03"}
+
+
+def detect_short(ohlcv: list, at: int = None, **kw) -> dict:
+    """Is bar `at` the confirmation of a support→resistance flip?
+
+    Mirror of detect(): zones from swing LOWS sitting ABOVE price, a close
+    BELOW the zone by BREAK_MARGIN, a later bar poking back UP into it and
+    closing below, and clear air underneath.
+
+    Same shape, same thresholds, same anti-lookahead rules. It has no measured
+    edge (see MEASURED_SHORT) — it exists so the structure can be SEEN, not
+    traded.
+    """
+    p = {"pivot_left": PIVOT_LEFT, "pivot_right": PIVOT_RIGHT,
+         "zone_tol": ZONE_TOL_PCT, "min_touches": MIN_TOUCHES,
+         "break_margin": BREAK_MARGIN_PCT, "retest_tol": RETEST_TOL_PCT,
+         "max_bars_to_retest": MAX_BARS_TO_RETEST,
+         "max_bars_since_flip": MAX_BARS_SINCE_FLIP,
+         "clear_overhead": CLEAR_OVERHEAD_PCT, "lookback": LOOKBACK, **kw}
+
+    if not ohlcv or len(ohlcv) < 60:
+        return {}
+    at = (len(ohlcv) - 1) if at is None else at
+    if at < 50 or at >= len(ohlcv):
+        return {}
+
+    lo_i = max(0, at - p["lookback"])
+    highs = [float(c[2]) for c in ohlcv]
+    lows = [float(c[3]) for c in ohlcv]
+    closes = [float(c[4]) for c in ohlcv]
+    price = closes[at]
+
+    pivots = [(i, lo) for i, lo in
+              swing_lows(lows, p["pivot_left"], p["pivot_right"], known_by=at)
+              if i >= lo_i]
+    zones = [z for z in cluster_zones(pivots, p["zone_tol"])
+             if z["touches"] >= p["min_touches"] and z["bottom"] > price]
+    if not zones:
+        return {}
+
+    best = None
+    for z in zones:
+        bot = z["bottom"]
+        need = bot * (1 - p["break_margin"] / 100)
+
+        brk = None
+        for i in range(z["last_idx"] + 1, at + 1):
+            if closes[i] <= need:
+                brk = i
+                break
+        if brk is None:
+            continue
+
+        tol = bot * (1 - p["retest_tol"] / 100)
+        flip = None
+        for i in range(brk + 1, min(brk + 1 + p["max_bars_to_retest"], at + 1)):
+            if highs[i] >= tol and closes[i] < bot:
+                flip = i
+                break
+            if closes[i] > z["top"]:
+                break               # reclaimed — the breakdown failed
+        if flip is None or (at - flip) > p["max_bars_since_flip"]:
+            continue
+
+        room = underfoot_room(lows, price, at, p["pivot_left"], p["pivot_right"],
+                              before=brk, since=lo_i)
+        clear = room["blue_sky"] or (room["room_pct"] or 0) >= p["clear_overhead"]
+        if not clear:
+            continue
+
+        cand = {"zone_top": z["top"], "zone_bottom": bot,
+                "touches": z["touches"], "break_idx": brk, "flip_idx": flip,
+                "bars_since_flip": at - flip, "price": price,
+                "break_pct": (bot - closes[brk]) / bot * 100,
+                **room, "at": at, "ts": int(ohlcv[at][0]), "side": "short"}
+        if best is None or (cand["touches"], cand["flip_idx"]) > \
+                           (best["touches"], best["flip_idx"]):
+            best = cand
+    return best or {}
+
+
+def plan_short(sig: dict, atr: float = None) -> dict:
+    """Entry / stop / target for a detected breakdown.
+
+    The stop belongs ABOVE the flipped zone for the same structural reason the
+    long stop sits below it: the zone capping price is the premise, so a close
+    back above it means the setup was wrong, not merely slow.
+    """
+    if not sig:
+        return {}
+    entry = sig["price"]
+    sl = sig["zone_top"] * (1 + 0.15 / 100)
+    risk = sl - entry
+    if risk <= 0:
+        return {}
+    return {"entry": round(entry, 8), "sl": round(sl, 8),
+            "tp": round(entry - 2 * risk, 8), "rr": 2.0,
+            "stop_pct": round(risk / entry * 100, 2),
+            "side": "short"}
+
+
+import json  # noqa: E402 — kept beside the store it serves
+import time  # noqa: E402
+
+SHORT_STATE_FILE = os.path.join(os.path.dirname(__file__), "flip_short_state.json")
+SHORT_RETAIN_HOURS = float(os.getenv("BFLIP_SHORT_RETAIN_HOURS", "12"))
+SHORT_MAX_KEEP = 40
+
+
+def consider_short(sym: str, ohlcv: list, state: dict, now: float) -> dict:
+    """One symbol, breakdown side. {} unless the shape is there.
+
+    Deliberately NOT a mirror of consider() in three ways, all because this
+    side has no measured edge:
+
+      · no COOLDOWN gate — nothing is sent, so there is no alert to space out;
+      · no oi_context() — that costs an API call per hit to enrich something
+        that will never be traded on;
+      · no triangle sequence — MEASURED_SEQ is a long-side cut and re-using
+        its reputation here would be exactly the borrowing this was measured
+        to avoid.
+
+    The FORMING candle is dropped for the same reason as the long side: the
+    scanner patches a live price onto the last row, so a flip 'confirmed' on
+    it can un-confirm two minutes later.
+    """
+    closed = ohlcv[:-1] if ohlcv else []
+    if len(closed) < 60:
+        return {}
+    sig = detect_short(closed)
+    if not sig:
+        return {}
+    pl = plan_short(sig)
+    if not pl:
+        return {}
+    return {"symbol": sym, "base": sym.split("/")[0], **sig, "plan": pl,
+            "seen_ts": now}
+
+
+def load_short_state() -> dict:
+    try:
+        with open(SHORT_STATE_FILE, encoding="utf-8") as f:
+            return json.load(f) or {}
+    except Exception:  # noqa: BLE001 — missing/corrupt = start clean
+        return {}
+
+
+def save_short_state(rows: list, now: float = None) -> None:
+    """Atomic write of the current breakdown shapes.
+
+    Temp-file-and-rename for the same reason every other store here does it:
+    a truncating write that dies mid-dump leaves a file that no longer parses,
+    and the reader is a web page that polls.
+    """
+    now = time.time() if now is None else now
+    keep = [r for r in rows
+            if now - float(r.get("seen_ts") or 0) <= SHORT_RETAIN_HOURS * 3600]
+    keep.sort(key=lambda r: -float(r.get("seen_ts") or 0))
+    payload = {"rows": keep[:SHORT_MAX_KEEP], "ts": now,
+               "measured": MEASURED_SHORT}
+    tmp = f"{SHORT_STATE_FILE}.{os.getpid()}.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False)
+        os.replace(tmp, SHORT_STATE_FILE)
+    except Exception as exc:  # noqa: BLE001 — a scanner must not break the loop
+        print(f"[bflip] short state save failed: {exc}")
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
 
 
 # ── alerting ─────────────────────────────────────────────────────────────────

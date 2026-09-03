@@ -393,6 +393,24 @@ SUB_OK = {
     "🔥 爆量": "🔥 volume", "🌊 隧道翻多": "🌊 tunnel reclaim",
     "⚡ 隧道上方": "⚡ above tunnel", "📉 SELL": "📉 SELL", "📈 LONG": "📈 LONG",
     "🚀 上方無壓": "🚀 clear overhead", "⚠️ 上方有壓": "⚠️ ceiling above",
+    # 🔻 支撐翻壓力 — the breakdown mirror. Watch-only, so its labels must
+    # NOT read like a trade: 偵測價/偵測後, never 進場價/警報後.
+    "🔻 下方無撐": "🔻 nothing beneath", "⚠️ 下方有撐": "⚠️ floor below",
+    "🔻 支撐翻壓力": "🔻 Support→resistance flip",
+    "跌破支撐後反彈不過 —— 舊支撐變新壓力":
+        "broke down, bounce failed — old floor, new ceiling",
+    "偵測後": "since spotted", "偵測價": "spotted at", "形態": "shape",
+    "📐 上線前就先量過 ": "📐 Measured before it shipped: ",
+    "）：跟「同一批幣、同樣持有時間的隨機進場」比，多賺 ":
+        "): versus random entries on the same coins held the same length, "
+        "it earns ",
+    "，扣成本後 ": " more; after costs ",
+    # No inline markup in a key: the translator walks TEXT nodes, so a <b>
+    # inside a sentence splits it into fragments and the key matches nothing.
+    "。也就是完全沒有優勢 —— 這裡只畫形態給你看，不通知、不記錄成交易、不建議照做。":
+        ". That is no edge whatsoever — this only draws the shape for you. It "
+        "never alerts, is never logged as a trade, and is not a suggestion "
+        "to take it.",
     # "還有 " was tried here and REJECTED: it sits inside 順勢那半邊還有 on the
     # zone record footer. The card's own phrase is spelled out in full instead,
     # which is unambiguous and needs no fragment.
