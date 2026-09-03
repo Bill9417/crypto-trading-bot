@@ -839,7 +839,7 @@ def sync_record_states_in_scan_data() -> None:
 # this ONE value whenever app.css / i18n.js change and every template busts its
 # cache — no more hunting down 10 hardcoded copies (which once shipped an
 # unstyled page to users). Templates reference it as ?v={{ asset_ver }}.
-ASSET_VER = "20260909"
+ASSET_VER = "20260910"
 
 
 @app.context_processor
@@ -5147,164 +5147,69 @@ def api_whale_3d():
     })
 
 
+def _s7_scan_state() -> dict:
+    """The daily sweep's state file. A named seam rather than an inline open()
+    so a test can substitute it without patching builtins.open for the whole
+    request — which is broad enough to reach Flask's own file access."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           "s7_scan_state.json"), encoding="utf-8") as f:
+        return json.load(f) or {}
+
+
 @app.route("/api/universe")
 @login_required
 def api_universe():
-    data = load_data()
-    pts = []
-    for s in data.get("signals", []):
-        if not isinstance(s, dict):
-            continue
-        rsi, score = _fnum(s.get("rsi")), _fnum(s.get("score"))
-        if rsi is None or score is None:
-            continue                      # can't place it without the base axes
-        smc = s.get("smc") or {}
-        entry, sl = _fnum(s.get("entry")), _fnum(s.get("sl"))
-        tp, price = _fnum(s.get("tp")), _fnum(s.get("current_price"))
-        rr = dent = None
-        if None not in (entry, sl, tp) and abs(entry - sl) > 0:
-            rr = abs(tp - entry) / abs(entry - sl)
-        if None not in (entry, price) and entry:
-            dent = (price - entry) / entry * 100.0
+    """Where every liquid coin sits against the ONE rule that measures positive.
 
-        conv = 0
-        label = str(s.get("conviction") or "")
-        for needle, rank in _CONVICTION_RANK:
-            if needle in label:
-                conv = rank
-                break
+    WHAT THIS REPLACED, and why. The old payload plotted 203 coins on RSI /
+    confluence score / lights-passed — all S1 metrics. S1 is switched off and
+    failed its walk-forward at -0.097R per trade, so the page was a chart of a
+    dead strategy's opinions, drawn in 3D where nothing can be read off an axis
+    anyway. Nobody could make a decision from it, which is the only thing a
+    universe view is for.
 
-        sym = str(s.get("symbol") or "")
-        pts.append({
-            "b": sym.split("/")[0],                     # base, for the label
-            "sym": sym,
-            "d": 1 if s.get("direction") == "LONG" else -1,
-            "rsi": round(rsi, 1),
-            "score": score,
-            "lights": _fnum(s.get("effective_lights")) or 0,
-            "dhigh": _fnum(smc.get("dist_to_high_pct")),
-            "dlow": _fnum(smc.get("dist_to_low_pct")),
-            "rr": None if rr is None else round(rr, 2),
-            "dent": None if dent is None else round(dent, 2),
-            "conv": conv,
-            "zone": smc.get("zone_label") or "",
-            "px": price,
-            "st": s.get("trade_status") or "",
-            "tv": s.get("tv_url") or "",
-        })
+    S7 is the exception in this project: +4.910% per trade, median +5.474%,
+    edge over a random-entry null of +3.908%, both walk-forward halves positive.
+    Its rule is two numbers per coin — how far above its own 200-day SMA, and
+    how stretched RSI(2) is — so the whole universe has a POSITION against it,
+    and the sweep already computes both for every symbol it checks once a day.
 
-    return jsonify({
-        "ok": True,
-        "points": pts,
-        "axes": UNIVERSE_AXES,
-        "last_update": data.get("last_update"),
-        "btc_regime": data.get("btc_regime", "neutral"),
-        "scanned": data.get("scanned_symbols", 0),
-    })
-
-
-@app.route("/api/liq_terrain")
-@login_required
-def api_liq_terrain():
-    """Liquidation terrain — a time × price grid of liquidated USD.
-
-    ONLY Binance events carry a real traded price: Bybit and OKX report the
-    BANKRUPTCY price, which sits beyond where the tape actually printed, so
-    plotting them would put mountains at prices that never traded. They are
-    excluded from the grid and reported separately, so an empty terrain reads
-    as "no Binance prints yet", not as "no liquidations".
+    Reads the sweep's stored readings. No exchange call, and none is possible
+    from here: if the sweep has not run, this says so rather than fetching 40
+    symbols on a page load.
     """
-    liquidations.start()
-    base = (request.args.get("symbol") or "BTC").strip().upper()
+    import strategy7 as S7
+    out = {"rsi_max": S7.RSI_MAX, "sma": S7.SMA_TREND,
+           "exit_sma": S7.SMA_EXIT, "max_hold": S7.MAX_HOLD_DAYS,
+           "points": [], "ts": None, "ok": False}
     try:
-        window = max(600, min(int(request.args.get("window", 21600)), 86400))
-    except (TypeError, ValueError):
-        window = 21600
-
-    now_ms = time.time() * 1000
-    cutoff = now_ms - window * 1000
-    priced, skipped = [], 0
-    for e in liquidations.events_copy():
-        if e.get("sym") != base or (e.get("ts") or 0) < cutoff:
-            continue
-        if e.get("px"):
-            priced.append(e)
-        else:
-            skipped += 1
-
-    NX, NZ = 40, 26                      # time buckets × price buckets
-    out = {
-        "ok": True, "symbol": base, "window_sec": window,
-        "nx": NX, "nz": NZ, "n_priced": len(priced), "n_unpriced": skipped,
-        "collecting_since": liquidations.snapshot(60).get("collecting_since"),
-        "grid": [], "price_domain": None, "time_domain": [cutoff, now_ms],
-        "max_usd": 0.0, "long_usd": 0.0, "short_usd": 0.0,
-    }
-    if not priced:
+        st = _s7_scan_state()
+    except Exception as exc:  # noqa: BLE001 — an unread map is not a 500
+        out["error"] = str(exc)[:120]
         return jsonify(out)
 
-    prices = sorted(e["px"] for e in priced)
-    plo, phi = prices[0], prices[-1]
-    if phi - plo < phi * 1e-6:           # single price level — give it air
-        pad = max(phi * 0.001, 1e-9)
-        plo, phi = plo - pad, phi + pad
+    pts = st.get("readings") or []
+    out["ts"] = st.get("readings_ts")
+    out["last_day"] = st.get("last_day")
+    out["ok"] = bool(pts)
+    if not pts:
+        # Distinguishable from "the market is empty": the sweep runs once a day
+        # after the UTC close, so before the first run there is nothing to draw
+        # and saying so is the honest state.
+        out["why_empty"] = "尚未跑過每日掃描"
+        return jsonify(out)
 
-    # grid[j][i] = {l: long usd, s: short usd}; j = price bucket, i = time
-    grid = [[[0.0, 0.0] for _ in range(NX)] for _ in range(NZ)]
-    for e in priced:
-        i = int((e["ts"] - cutoff) / (window * 1000) * NX)
-        j = int((e["px"] - plo) / (phi - plo) * NZ)
-        i = max(0, min(NX - 1, i))
-        j = max(0, min(NZ - 1, j))
-        usd = float(e.get("usd") or 0)
-        # "long" = long positions liquidated (forced sells into the bid)
-        if str(e.get("side", "")).lower().startswith("l"):
-            grid[j][i][0] += usd
-            out["long_usd"] += usd
-        else:
-            grid[j][i][1] += usd
-            out["short_usd"] += usd
-
-    out["grid"] = grid
-    out["price_domain"] = [plo, phi]
-    out["max_usd"] = max((c[0] + c[1]) for row in grid for c in row)
+    # Live price alongside the daily close the reading was taken at, so a map
+    # drawn at 00:20 UTC does not silently describe yesterday all day.
+    px, age = live_prices_for([p.get("sym") for p in pts])
+    for p in pts:
+        live = px.get(p.get("sym"))
+        p["live_px"] = live
+        c = p.get("close")
+        p["since_pct"] = round((live - c) / c * 100, 2) if live and c else None
+    out["points"] = pts
+    out["px_age"] = round(age, 1) if age is not None else None
     return jsonify(out)
-
-
-@app.route("/api/risk_bodies")
-@admin_required
-def api_risk_bodies():
-    """Live positions with their stop / liquidation geometry.
-
-    Admin-only: this is the owner's real money (see the admin gating tests).
-    Distances are signed toward loss, so 0 means "touching it now".
-    """
-    bodies = []
-    try:
-        raw = (strategy3_exec.account_snapshot() or {}).get("positions") or []
-    except Exception as e:  # noqa: BLE001 — never 500 a viewer
-        return jsonify({"ok": False, "error": str(e)[:160], "bodies": []}), 200
-
-    for p in raw:
-        mark = _fnum(p.get("mark")) or _fnum(p.get("entry"))
-        entry, liq, sl = _fnum(p.get("entry")), _fnum(p.get("liq")), _fnum(p.get("sl"))
-        if not mark or not entry:
-            continue
-        short = str(p.get("side", "")).upper() == "SHORT"
-        bodies.append({
-            "sym": (p.get("symbol") or p.get("sym") or "?").split("/")[0],
-            "side": "SHORT" if short else "LONG",
-            "engine": p.get("engine") or "manual",
-            "notional": _fnum(p.get("notional")) or 0.0,
-            "lev": _fnum(p.get("leverage")),
-            "entry": entry, "mark": mark, "sl": sl, "liq": liq,
-            "to_sl": None if sl is None else abs((sl - mark) / mark * 100.0),
-            "to_liq": None if liq is None else abs((liq - mark) / mark * 100.0),
-            "pnl_pct": None if not entry else
-                       ((entry - mark) / entry * 100.0 if short else (mark - entry) / entry * 100.0),
-        })
-    return jsonify({"ok": True, "bodies": bodies})
-
 
 @app.route("/reality")
 @login_required

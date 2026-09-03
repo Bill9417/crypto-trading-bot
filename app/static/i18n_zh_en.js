@@ -386,6 +386,7 @@ window.WOLF_ZH_EN = {
   "翻正 ": "turn ",
   "翻轉區": "flip zone",
   "觸發 ": "fired ",
+  "設定圖": "Setup Map",
   "警報後": "since alert",
   "買方 ": "buyers ",
   "資料 ": "data ",

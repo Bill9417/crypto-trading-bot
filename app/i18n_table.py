@@ -274,6 +274,7 @@ WORDS = {
         "Before you create an API key:",
     "務必關閉「提現 / 轉帳」": "and DISABLE withdraw / transfer",
     "⚪ 準備模式": "⚪ Dry-run mode",
+    "設定圖": "Setup Map",
     "預言機 / 基建": "Oracles / Infra",
     "迷因": "Memes", "隱私": "Privacy", "L1 公鏈": "L1 Chains",
     "L2 擴容": "L2 Scaling", "新幣 / 話題": "New / Narrative",

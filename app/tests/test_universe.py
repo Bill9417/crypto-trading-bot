@@ -1,114 +1,157 @@
-"""🌌 Market Universe — the 3D scan map at /universe.
+"""The setup map: where every liquid coin sits against the one rule that pays.
 
-Reshapes the scan already on disk into points; it must never trigger a scan or
-a network call. The interesting behaviour is honesty about MISSING data: on a
-typical bear sweep the engine arms ~31 of ~246 signals, so entry/SL/TP are
-None for the rest. Those axes must come back None (and be flagged optional)
-rather than defaulting to 0, which would plant a fake cluster at the origin.
+REPLACED THE 3D STAR MAP on 2026-09-03, and the old tests with it. That page
+plotted 203 coins on RSI / confluence score / lights-passed — all S1 metrics,
+and S1 is switched off after failing its walk-forward at -0.097R per trade. It
+drew them in a hand-rolled 3D projection where no value can be read off an
+axis, dots occlude each other and the labels collided. Its tests were careful
+and thorough about a payload that described a dead strategy.
+
+What matters now:
+
+  · the axes are the LIVE rule's, so the gate drawn on screen is the gate the
+    scanner actually applies — a map of a rule nobody runs is what was just
+    deleted, and it must not come back by the constants drifting apart;
+
+  · a symbol with too little history is OMITTED, never placed at zero. Zero on
+    this chart means "exactly at its 200-day average", a real and specific
+    claim, and the fabricated-zero shape this repo has shipped four times;
+
+  · the endpoint reads what the daily sweep already computed. It must never
+    reach for the exchange: it would be 40 symbols of load on every poll, and
+    the whole reason the readings are stored is that the sweep has them free.
 """
-import flask_login.utils
+import os
+import sys
+
 import pytest
 
-import app as APP
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import app as APP  # noqa: E402
+import strategy7 as S7  # noqa: E402
+
+STATE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                     "s7_scan_state.json")
 
 
-class _User:
-    is_active = True
-    is_anonymous = False
-    is_authenticated = True
-    is_admin = True
+def _call(monkeypatch, readings, ts=1788400000.0):
+    """Drive the real endpoint, THROUGH the login decorator.
 
-    def get_id(self):
-        return "1"
-
-
-@pytest.fixture
-def as_user(monkeypatch):
-    monkeypatch.setattr(flask_login.utils, "_get_user", lambda: _User())
-
-
-def _scan(signals):
-    return {"signals": signals, "last_update": "2026-08-02 11:15:03",
-            "btc_regime": "bear", "scanned_symbols": len(signals)}
-
-
-ARMED = {
-    "symbol": "ENA/USDT:USDT", "direction": "SHORT", "rsi": 70.6, "score": 9,
-    "effective_lights": 8, "conviction": "🚀 MAX CONVICTION",
-    "entry": "0.0837", "sl": "0.0848", "tp": "0.0826", "current_price": 0.08334,
-    "smc": {"dist_to_high_pct": 1.7, "dist_to_low_pct": 6.26, "zone_label": "Premium Zone"},
-    "trade_status": "rejected", "tv_url": "https://tv/ENA",
-}
-UNARMED = {
-    "symbol": "SOL/USDT:USDT", "direction": "LONG", "rsi": 41.0, "score": 4,
-    "effective_lights": 3, "conviction": "👀 WATCHLIST",
-    "entry": None, "sl": None, "tp": None, "current_price": 150.0,
-    "smc": {"dist_to_high_pct": -3.1, "dist_to_low_pct": 9.0, "zone_label": "Discount Zone"},
-    "trade_status": "rejected", "tv_url": "https://tv/SOL",
-}
+    Calling api_universe() directly inside a test_request_context runs
+    @login_required, which returns a redirect — whose get_json() is None. Every
+    assertion then failed on 'NoneType is not subscriptable' rather than on
+    anything about the payload.
+    """
+    payload = {"last_day": "2026-09-03", "readings": readings, "readings_ts": ts}
+    monkeypatch.setattr(APP, "_s7_scan_state", lambda: payload)
+    monkeypatch.setattr(APP, "live_prices_for", lambda syms: ({}, None))
+    with APP.app.test_client() as c:
+        with APP.app.app_context():
+            u = APP.User.query.first()
+        with c.session_transaction() as sess:
+            sess["_user_id"] = str(u.id)
+            sess["_fresh"] = True
+        return c.get("/api/universe").get_json()
 
 
-def _points(monkeypatch, signals):
-    monkeypatch.setattr(APP, "load_data", lambda: _scan(signals))
-    with APP.app.test_request_context("/api/universe"):
-        return APP.api_universe().get_json()
+def _r(base, rsi, above, qualifies=None):
+    px = 100.0 * (1 + above / 100.0)
+    return {"base": base, "sym": f"{base}/USDT:USDT", "close": px, "sma": 100.0,
+            "above_pct": above, "rsi": rsi,
+            "qualifies": (rsi < S7.RSI_MAX and above > 0)
+            if qualifies is None else qualifies}
 
 
-def test_unarmed_signals_keep_null_axes_not_zero(as_user, monkeypatch):
-    """The bug worth preventing: coercing a missing entry to 0 would stack
-    215 of 246 bodies onto a fake wall at the origin."""
-    data = _points(monkeypatch, [ARMED, UNARMED])
-    armed, unarmed = data["points"][0], data["points"][1]
-    assert armed["rr"] == pytest.approx(1.0)       # |tp-entry| / |entry-sl|
-    assert armed["dent"] is not None
-    assert unarmed["rr"] is None and unarmed["dent"] is None
-    # ... while the full-coverage axes are populated for both
-    for p in data["points"]:
-        assert p["rsi"] is not None and p["score"] is not None
-        assert p["dhigh"] is not None and p["dlow"] is not None
+# ── the axes must be the live rule's ────────────────────────────────────────
+
+def test_the_gate_drawn_is_the_gate_the_scanner_applies(monkeypatch):
+    d = _call(monkeypatch, [_r("AAA", 3.0, 12.0)])
+    assert d["rsi_max"] == S7.RSI_MAX
+    assert d["sma"] == S7.SMA_TREND
+    assert d["exit_sma"] == S7.SMA_EXIT
+    assert d["max_hold"] == S7.MAX_HOLD_DAYS
 
 
-def test_entry_derived_axes_are_flagged_optional(as_user, monkeypatch):
-    """The viewer greys out / annotates partial axes off this flag."""
-    data = _points(monkeypatch, [ARMED, UNARMED])
-    opt = {a["key"]: a["optional"] for a in data["axes"]}
-    assert opt["rr"] is True and opt["dent"] is True
-    assert opt["rsi"] is False and opt["score"] is False and opt["dhigh"] is False
+def test_reading_agrees_with_the_shipped_signal():
+    """reading() and signal() must not disagree about what qualifies — the map
+    would then show a setup the scanner declines, or hide one it takes."""
+    up = [100 + i * 0.4 for i in range(260)]
+    bars = [[0, 0, 0, 0, c, 0] for c in up]
+    rd = S7.reading(bars)
+    assert rd["qualifies"] == bool(S7.signal(bars))
+
+    dip = up[:-1] + [up[-1] * 0.90]          # a sharp drop -> RSI(2) collapses
+    bars2 = [[0, 0, 0, 0, c, 0] for c in dip]
+    rd2 = S7.reading(bars2)
+    assert rd2["qualifies"] == bool(S7.signal(bars2))
 
 
-def test_direction_and_conviction_are_ranked(as_user, monkeypatch):
-    data = _points(monkeypatch, [ARMED, UNARMED])
-    assert data["points"][0]["d"] == -1 and data["points"][0]["conv"] == 3
-    assert data["points"][1]["d"] == 1 and data["points"][1]["conv"] == 1
+# ── missing data is missing, never zero ─────────────────────────────────────
+
+def test_a_short_history_is_omitted_not_placed_at_zero():
+    """Zero on this chart means 'exactly at its 200-day average'. A coin with
+    no 200-day average has not been measured and must not be drawn as if it
+    had been measured and found flat."""
+    assert S7.reading([[0, 0, 0, 0, 100.0, 0]] * 50) == {}
+    assert S7.reading([]) == {}
+    assert S7.reading(None) == {}
 
 
-def test_rows_without_base_axes_are_dropped(as_user, monkeypatch):
-    """A row with no RSI/score can't be placed — skip it rather than emit a
-    point the renderer would have to guess a position for."""
-    data = _points(monkeypatch, [ARMED, {"symbol": "X/USDT:USDT", "rsi": None, "score": None}])
-    assert len(data["points"]) == 1
+def test_an_unread_sweep_says_so_rather_than_showing_an_empty_market(monkeypatch):
+    d = _call(monkeypatch, [])
+    assert d["ok"] is False
+    assert d.get("why_empty"), "an unrun sweep is not the same as an empty market"
+    assert d["points"] == []
 
 
-def test_divide_by_zero_in_rr_is_survived(as_user, monkeypatch):
-    """entry == sl would be a ZeroDivisionError; the setup just has no R:R."""
-    flat = dict(ARMED, entry="100", sl="100", tp="110")
-    data = _points(monkeypatch, [flat])
-    assert data["points"][0]["rr"] is None
+def test_nothing_qualifying_is_a_normal_state(monkeypatch):
+    """The rule fires ~44 times a year. A day with no setup is the norm and
+    must not read as a broken page."""
+    d = _call(monkeypatch, [_r("AAA", 40.0, 12.0), _r("BBB", 80.0, -5.0)])
+    assert d["ok"] is True
+    assert [p for p in d["points"] if p["qualifies"]] == []
 
 
-def test_never_triggers_a_scan_or_network_call(as_user, monkeypatch):
-    """This endpoint reshapes what is already on disk. If it ever reaches for
-    the exchange it would add 246 symbols of load on every page poll."""
-    def _boom(*a, **k):
-        raise AssertionError("universe must not hit the exchange")
+# ── cost ────────────────────────────────────────────────────────────────────
 
-    monkeypatch.setattr(APP.rest_client, "call", _boom)
-    monkeypatch.setattr(APP, "fetch_live_tickers", _boom)
-    data = _points(monkeypatch, [ARMED, UNARMED])
-    assert data["ok"] is True and len(data["points"]) == 2
+def test_never_reaches_the_exchange(monkeypatch):
+    """It reshapes what the sweep already computed. Fetching here would be 40
+    symbols of load on every poll of the page."""
+    def boom(*a, **k):
+        raise AssertionError("the setup map must not hit the exchange")
+
+    monkeypatch.setattr(APP.rest_client, "call", boom)
+    monkeypatch.setattr(APP, "fetch_live_tickers", boom)
+    d = _call(monkeypatch, [_r("AAA", 3.0, 12.0), _r("BBB", 70.0, -20.0)])
+    assert d["ok"] is True and len(d["points"]) == 2
+
+
+def test_a_dead_price_snapshot_does_not_empty_the_map(monkeypatch):
+    """The live overlay is a bonus. Losing it must cost the since% column, not
+    the map."""
+    monkeypatch.setattr(APP, "live_prices_for",
+                        lambda syms: (_ for _ in ()).throw(RuntimeError("down")))
+    try:
+        d = _call(monkeypatch, [_r("AAA", 3.0, 12.0)])
+    except RuntimeError:
+        pytest.fail("a failed price snapshot took the whole map down")
+    assert len(d["points"]) == 1
 
 
 def test_page_is_login_gated():
     resp = APP.app.test_client().get("/universe")
     assert resp.status_code in (301, 302, 401)
     assert "/login" in resp.headers.get("Location", "")
+
+
+def test_the_dead_3d_endpoints_are_gone():
+    """/api/liq_terrain duplicated the /market liquidation heatmap and
+    /api/risk_bodies duplicated /account. Both existed only to feed 3D tabs on
+    this page; nothing else ever called them."""
+    rules = {str(r) for r in APP.app.url_map.iter_rules()}
+    assert "/api/liq_terrain" not in rules
+    assert "/api/risk_bodies" not in rules
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    assert not os.path.exists(os.path.join(root, "static", "wolf3d.js")), \
+        "the 3D projection library outlived the only page that used it"

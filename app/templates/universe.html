@@ -5,10 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <!-- iOS Safari auto-links anything shaped like a phone number. A price
          such as 866.0700 is NNN.NNNN = a 7-digit US number, so Safari turned
-         it into a blue underlined tel: link that dialled when tapped. Prices,
-         R multiples and quantities are numbers, never numbers to call. -->
+         it into a blue underlined tel: link that dialled when tapped. -->
     <meta name="format-detection" content="telephone=no">
-    <title>Wolf Scanner — 3D Views</title>
+    <title>Wolf Scanner — 設定圖</title>
     <link rel="manifest" href="/manifest.webmanifest">
     <meta name="theme-color" content="#0a0b0f">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -20,10 +19,35 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/app.css?v={{ asset_ver }}">
     <style>
+        /* ════════════════════════════════════════════════════════════════
+           REPLACED THE 3D STAR MAP, 2026-09-03.
+
+           What was here: 203 coins in a hand-rolled 3D projection, on axes
+           labelled RSI / Confluence score / Lights passed. Two things were
+           wrong with it and neither was fixable by making it prettier.
+
+           1. THE AXES WERE A DEAD STRATEGY'S OPINIONS. Every one of them is
+              an S1 metric. S1 is switched off and failed its walk-forward at
+              -0.097R per trade. The gold rings marked "armed setups" from a
+              rule that does not run.
+
+           2. 3D ON A FLAT SCREEN HAS NO DEPTH CUE. You cannot read a value
+              off an axis, cannot compare two bodies, and the dots occlude
+              each other — live, the labels collided (MINA over LUT, ADA over
+              BNB over BTC) and 150 of the 203 sat in one clump. A view you
+              cannot make a decision from is not a view.
+
+           What is here now: the same universe, in 2D, on the two axes of the
+           ONLY rule in this project that measures positive out-of-sample —
+           S7, +4.910% per trade, median +5.474%, edge over a random-entry
+           null +3.908%. Its rule is exactly two numbers per coin, so every
+           coin HAS a position against it, and the question the page answers
+           is the one worth asking: which of these is at, or near, the setup
+           that pays.
+           ════════════════════════════════════════════════════════════════ */
         :root {
             --u-blue:#00d2ff; --u-gold:#ffcf4b; --u-slate:#0a0b0f;
-            --u-card:rgba(41,34,74,.86); --u-border:rgba(255,255,255,.10);
-            --u-border-hi:rgba(255,255,255,.16);
+            --u-border:rgba(255,255,255,.10); --u-border-hi:rgba(255,255,255,.18);
             --u-muted:#93a3b8; --u-dim:#64748b; --u-text:#f2f6fb;
             --u-long:#4ade80; --u-short:#f87171; --u-radius:16px;
         }
@@ -33,629 +57,298 @@
             color:var(--u-text); font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;
             -webkit-font-smoothing:antialiased; min-height:100vh;
         }
-        .wrap { max-width:var(--page-max); margin:0 auto; padding:12px clamp(12px,3vw,20px) calc(30px + env(safe-area-inset-bottom)); }
+        .wrap { max-width:var(--page-max); margin:0 auto;
+                padding:12px clamp(12px,3vw,20px) calc(30px + env(safe-area-inset-bottom)); }
 
-        .hero {
-            position:relative; overflow:hidden;
-            background:linear-gradient(135deg, rgba(0,210,255,.10), rgba(167,139,250,.07) 45%, rgba(26,31,48,.92));
-            border:1px solid var(--u-border); border-radius:var(--u-radius);
-            padding:16px clamp(16px,3vw,24px); margin-bottom:12px;
-        }
-        .hero::after { content:''; position:absolute; top:-70%; right:-6%; width:320px; height:320px;
-            border-radius:50%; background:radial-gradient(circle, rgba(0,210,255,.14), transparent 70%); pointer-events:none; }
-        .hero h1 { margin:0; font-size:clamp(1.15rem,3.4vw,1.5rem); font-weight:900; letter-spacing:-.6px; display:flex; align-items:center; gap:10px; }
-        .hero p { margin:6px 0 0; font-size:.79rem; color:var(--u-muted); max-width:78ch; line-height:1.55; }
+        .hero { position:relative; overflow:hidden; border-radius:var(--u-radius);
+                border:1px solid var(--u-border); padding:16px 18px; margin-bottom:14px;
+                background:linear-gradient(135deg, rgba(0,210,255,.10), rgba(167,139,250,.07) 45%, rgba(26,31,48,.92)); }
+        .hero h1 { margin:0 0 4px; font-size:clamp(1.15rem,2.6vw,1.5rem); font-weight:900; letter-spacing:-.02em; }
+        .hero p { margin:0; font-size:.78rem; line-height:1.65; color:var(--u-muted); max-width:70ch; }
 
-        .panel { background:var(--u-card); border:1px solid var(--u-border); border-radius:var(--u-radius); padding:14px; }
+        .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+                 gap:10px; margin-bottom:14px; }
+        .stat { border:1px solid var(--u-border); border-radius:14px; padding:11px 13px;
+                background:rgba(255,255,255,.03); }
+        .stat .k { font-size:.68rem; color:var(--u-muted); font-weight:700; }
+        .stat .v { font-size:1.4rem; font-weight:900; margin-top:2px; font-variant-numeric:tabular-nums; }
+        .stat .s { font-size:.68rem; color:var(--u-dim); margin-top:1px; }
 
-        /* ── view tabs ── */
-        .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:13px; }
-        .tabs button {
-            background:rgba(255,255,255,.04); border:1px solid var(--u-border); color:var(--u-muted);
-            border-radius:11px; padding:9px 15px; font:inherit; font-size:.79rem; font-weight:700;
-            cursor:pointer; transition:color .15s, border-color .15s, background .15s;
-        }
-        .tabs button:hover { color:var(--u-text); border-color:var(--u-border-hi); }
-        .tabs button.on { color:var(--u-blue); border-color:rgba(0,210,255,.45); background:rgba(0,210,255,.1); }
+        .board { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:14px; align-items:start; }
+        @media (max-width:900px){ .board { grid-template-columns:minmax(0,1fr); } }
 
-        /* ── controls ── */
-        .ctl { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:12px; }
-        .ctl.hide { display:none; }
-        .cg { display:flex; flex-direction:column; gap:5px; min-width:0; }
-        .cg > span { font-size:0.68rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--u-dim); }
-        select, input[type=number], .seg {
-            background:rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.12);
-            border-radius:10px; color:var(--u-text); padding:8px 10px; font:inherit;
-            font-size:.79rem; font-weight:600; transition:border-color .15s;
-        }
-        select { cursor:pointer; }
-        input[type=number] { width:86px; font-variant-numeric:tabular-nums; }
-        select:focus, input:focus { outline:none; border-color:rgba(0,210,255,.55); box-shadow:0 0 0 3px rgba(0,210,255,.12); }
-        select option { background:#171a26; color:var(--u-text); }
-        .seg { display:flex; padding:3px; gap:3px; }
-        /* 32px touch floor — these were 24px. */
-        .seg button {
-            min-height: 32px;
-            background:transparent; border:0; color:var(--u-muted); font:inherit; font-size:.74rem;
-            font-weight:700; padding:5px 11px; border-radius:7px; cursor:pointer; transition:background .15s,color .15s;
-        }
-        .seg button.on { background:rgba(0,210,255,.16); color:var(--u-blue); }
-        .btn {
-            background:rgba(255,255,255,.045); border:1px solid var(--u-border); color:var(--u-muted);
-            border-radius:10px; padding:8px 14px; font:inherit; font-size:.76rem; font-weight:700; cursor:pointer;
-            transition:color .15s,border-color .15s;
-        }
-        .btn:hover { color:var(--u-text); border-color:var(--u-border-hi); }
-        .btn.on { color:var(--u-blue); border-color:rgba(0,210,255,.45); background:rgba(0,210,255,.1); }
+        .panel { border:1px solid var(--u-border); border-radius:var(--u-radius);
+                 background:rgba(255,255,255,.025); padding:14px; }
+        .panel h2 { margin:0 0 2px; font-size:.86rem; font-weight:800; }
+        .panel .sub { font-size:.68rem; color:var(--u-muted); line-height:1.6; margin-bottom:10px; }
 
-        /* ── stage ── */
-        .stage { position:relative; border-radius:14px; overflow:hidden;
-            background:radial-gradient(ellipse at 50% 45%, rgba(0,210,255,.05), transparent 62%), rgba(8,10,17,.72);
-            border:1px solid var(--u-border); }
-        #sky { display:block; width:100%; height:clamp(400px,62vh,760px); cursor:grab; touch-action:none; }
-        #sky.drag { cursor:grabbing; }
+        /* SVG, not canvas: crisp at any DPR, text is real text, and a dot is a
+           DOM node so it can carry a title and a link without hit-testing maths. */
+        svg.map { width:100%; height:auto; display:block; overflow:visible; }
+        .dot { cursor:pointer; transition:r .12s ease, opacity .12s ease; }
+        .dot:hover { opacity:1 !important; }
+        .lbl { font-size:11px; font-weight:800; fill:var(--u-text); pointer-events:none; }
+        .axl { font-size:12px; font-weight:700; fill:var(--u-muted); }
+        .tick { font-size:11px; fill:var(--u-dim); font-variant-numeric:tabular-nums; }
 
-        .tip {
-            position:absolute; pointer-events:none; opacity:0; transform:translate(-50%,-125%);
-            background:rgba(10,13,22,.96); border:1px solid var(--u-border-hi); border-radius:11px;
-            padding:9px 12px; font-size:.76rem; line-height:1.5; white-space:nowrap; z-index:5;
-            box-shadow:0 12px 30px rgba(0,0,0,.55); transition:opacity .12s;
-        }
-        .tip.on { opacity:1; }
-        .tip .ts { font-weight:900; font-size:.86rem; }
-        .tip .tr { color:var(--u-muted); font-size:.7rem; }
-        .tip .tr b { color:var(--u-text); font-weight:700; font-variant-numeric:tabular-nums; }
-        .tip .tgo { color:var(--u-blue); font-size:0.68rem; margin-top:3px; }
-
-        .legend {
-            position:absolute; left:12px; bottom:12px; display:flex; flex-direction:column; gap:5px;
-            background:rgba(10,13,22,.7); border:1px solid var(--u-border); border-radius:11px;
-            padding:9px 11px; font-size:.68rem; color:var(--u-muted); backdrop-filter:blur(8px); pointer-events:none;
-        }
-        .legend .lr { display:flex; align-items:center; gap:7px; }
-        .legend .dot { width:9px; height:9px; border-radius:50%; flex:0 0 auto; }
-        .hud {
-            position:absolute; right:12px; top:12px; text-align:right; font-size:0.68rem;
-            color:var(--u-dim); background:rgba(10,13,22,.7); border:1px solid var(--u-border);
-            border-radius:11px; padding:8px 11px; backdrop-filter:blur(8px); pointer-events:none;
-        }
-        .hud b { color:var(--u-text); font-variant-numeric:tabular-nums; }
-        .empty {
-            position:absolute; inset:0; display:none; place-items:center; text-align:center; padding:24px;
-            font-size:.82rem; color:var(--u-muted); line-height:1.6;
-        }
-        .empty.on { display:grid; }
-        .empty b { color:var(--u-text); }
-
-        .foot { margin-top:12px; padding-top:11px; border-top:1px solid rgba(255,255,255,.05);
-            font-size:.68rem; color:var(--u-dim); line-height:1.65; }
+        .list { display:flex; flex-direction:column; gap:6px; }
+        .row { display:grid; grid-template-columns:1fr auto auto; gap:8px; align-items:baseline;
+               padding:7px 9px; border-radius:10px; background:rgba(255,255,255,.03);
+               border:1px solid var(--u-border); text-decoration:none; color:inherit; }
+        .row:hover { border-color:var(--u-border-hi); }
+        .row b { font-weight:800; font-size:.82rem; }
+        .row .n { font-size:.74rem; font-variant-numeric:tabular-nums; color:var(--u-muted); }
+        .row .need { font-size:.68rem; font-weight:700; }
+        .empty { font-size:.74rem; color:var(--u-muted); line-height:1.7;
+                 border:1px dashed var(--u-border); border-radius:12px; padding:12px; }
+        .foot { font-size:.68rem; color:var(--u-dim); line-height:1.7; margin-top:12px; }
         .foot b { color:var(--u-muted); }
-        @media (max-width:640px) { .legend { display:none; } }
     </style>
 </head>
 <body>
-<div class="wrap">
-
-    <div class="hero">
-        <h1><span>🌌</span> <span id="hero-t">Market Universe</span></h1>
-        <p id="hero-p">Every symbol from the latest scan, placed in space instead of stacked in a table.</p>
-    </div>
-
     <div class="nav-standalone">{% include '_nav.html' %}</div>
-
-    <div class="panel">
-        <div class="tabs" id="tabs">
-            <button data-v="universe" class="on">🌌 Market Universe</button>
-            <button data-v="liq">🌋 Liquidation Terrain</button>
-            <button data-v="edge">📐 Edge Surface</button>
-            {% if current_user.is_admin %}<button data-v="risk">🛰️ Position Risk</button>{% endif %}
+    <div class="wrap">
+        <div class="hero">
+            <h1>🎯 <span data-i18n="uTitle">設定圖</span></h1>
+            <p data-i18n="uLead">每一檔流動性夠的幣，畫在「唯一實測為正的規則」的兩條軸上。</p>
         </div>
 
-        <!-- universe controls -->
-        <div class="ctl" id="c-universe">
-            <label class="cg"><span>X axis</span><select id="ax-x"></select></label>
-            <label class="cg"><span>Y axis (up)</span><select id="ax-y"></select></label>
-            <label class="cg"><span>Z axis (depth)</span><select id="ax-z"></select></label>
-            <div class="cg"><span>Direction</span>
-                <div class="seg" id="f-dir">
-                    <button data-v="0" class="on">All</button><button data-v="1">Long</button><button data-v="-1">Short</button>
-                </div>
+        <div class="stats" id="stats"></div>
+
+        <div class="board">
+            <div class="panel">
+                <h2 data-i18n="uMapH">設定圖</h2>
+                <div class="sub" id="mapsub"></div>
+                <div id="map"></div>
             </div>
-            <label class="cg"><span>Min conviction</span><select id="f-conv">
-                <option value="0">Everything</option><option value="1">👀 Watchlist +</option>
-                <option value="2">🔥 High +</option><option value="3">🚀 Max only</option>
-            </select></label>
+            <div class="panel">
+                <h2 data-i18n="uNearH">最接近的</h2>
+                <div class="sub" data-i18n="uNearS"></div>
+                <div class="list" id="near"></div>
+            </div>
         </div>
 
-        <!-- liquidation controls -->
-        <div class="ctl hide" id="c-liq">
-            <label class="cg"><span>Symbol</span><select id="lq-sym">
-                <option>BTC</option><option>ETH</option><option>SOL</option><option>XRP</option><option>DOGE</option>
-            </select></label>
-            <label class="cg"><span>Window</span><select id="lq-win">
-                <option value="3600">1 hour</option><option value="21600" selected>6 hours</option>
-                <option value="43200">12 hours</option><option value="86400">24 hours</option>
-            </select></label>
-            <button class="btn" id="lq-go" type="button">Reload</button>
-        </div>
-
-        <!-- edge-surface controls -->
-        <div class="ctl hide" id="c-edge">
-            <label class="cg"><span>Your win rate %</span><input id="eg-wr" type="number" step="any" min="1" max="99" value="55"></label>
-            <label class="cg"><span>Your payoff (W:L)</span><input id="eg-rr" type="number" step="any" min="0.1" max="10" value="1"></label>
-            <label class="cg"><span>Fees (R)</span><input id="eg-fee" type="number" step="any" min="0" value="0"></label>
-        </div>
-
-        <div class="ctl hide" id="c-risk"></div>
-
-        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
-            <button class="btn on" id="b-spin" type="button">⟳ Auto-rotate</button>
-            <button class="btn" id="b-reset" type="button">Reset view</button>
-        </div>
-
-        <div class="stage">
-            <canvas id="sky"></canvas>
-            <div class="hud" id="hud">—</div>
-            <div class="legend" id="legend"></div>
-            <div class="empty" id="empty"></div>
-            <div class="tip" id="tip"></div>
-        </div>
-
-        <div class="foot" id="foot">Loading…</div>
+        <div class="foot" id="foot"></div>
     </div>
-</div>
 
-<script src="/static/wolf3d.js?v={{ asset_ver }}"></script>
+<script src="/static/i18n_zh_en.js?v={{ asset_ver }}"></script>
+<script src="/static/i18n.js?v={{ asset_ver }}"></script>
 <script>
 (function () {
-    "use strict";
-    var LONG = '#4ade80', SHORT = '#f87171', GOLD = '#ffcf4b';
-    var cv = document.getElementById('sky');
-    var tip = document.getElementById('tip'), hud = document.getElementById('hud');
-    var legend = document.getElementById('legend'), empty = document.getElementById('empty');
-    var foot = document.getElementById('foot');
-    var IS_ADMIN = {{ 'true' if current_user.is_admin else 'false' }};
-
-    var scene = new Wolf3D(cv, { spin: true });
-    var VIEW = 'universe';
-
-    function fmt(v, d) { return (v == null || isNaN(v)) ? '—' : Number(v).toFixed(d == null ? 2 : d); }
-    function money(v) {
-        if (v == null) return '—';
-        var a = Math.abs(v);
-        return a >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : a >= 1e3 ? (v / 1e3).toFixed(1) + 'k' : v.toFixed(0);
-    }
-    function esc(s) { return String(s).replace(/[&<>"]/g, function (c) {
-        return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
-    function showEmpty(html) { empty.innerHTML = '<div>' + html + '</div>'; empty.classList.add('on'); }
-    function hideEmpty() { empty.classList.remove('on'); }
-
-    /* ════════════ VIEW 1 — MARKET UNIVERSE ════════════ */
-    var U = { pts: [], axes: [], ax: { x: 'rsi', y: 'score', z: 'dhigh' },
-              filt: { dir: 0, conv: 0 }, meta: null };
-
-    function uLabel(k) {
-        for (var i = 0; i < U.axes.length; i++)
-            if (U.axes[i].key === k) return U.axes[i].label + (U.axes[i].unit ? ' (' + U.axes[i].unit + ')' : '');
-        return k;
-    }
-    function uDomain(k) {
-        if (k === 'rsi') return [0, 100];
-        return Wolf3D.domain(U.pts.map(function (p) { return p[k]; }));
-    }
-    function uVisible(p) {
-        if (U.filt.dir && p.d !== U.filt.dir) return false;
-        if (p.conv < U.filt.conv) return false;
-        return p[U.ax.x] != null && p[U.ax.y] != null && p[U.ax.z] != null;
-    }
-    function drawUniverse(s) {
-        var ctx = s.ctx;
-        if (!U.pts.length) return;
-        var dx = uDomain(U.ax.x), dy = uDomain(U.ax.y), dz = uDomain(U.ax.z);
-        s.drawBox([{ name: uLabel(U.ax.x), domain: dx },
-                   { name: uLabel(U.ax.y), domain: dy },
-                   { name: uLabel(U.ax.z), domain: dz }]);
-        var list = [];
-        U.pts.forEach(function (p) {
-            if (!uVisible(p)) return;
-            var q = s.project(Wolf3D.norm(p[U.ax.x], dx), Wolf3D.norm(p[U.ax.y], dy), Wolf3D.norm(p[U.ax.z], dz));
-            if (q) list.push({ p: p, q: q });
-        });
-        list.sort(function (a, b) { return b.q.z - a.q.z; });
-        list.forEach(function (o) {
-            var p = o.p, q = o.q, col = p.d > 0 ? LONG : SHORT;
-            var r = Math.max(2, Math.min((2.6 + p.conv * 1.9) * (q.f / 260), 16));
-            var a = Math.max(0.16, Math.min(1, 1.5 - (q.z - s.view.dist + 1.6) * 0.42));
-            var hot = s.hover === p;
-            if (p.conv >= 3 || hot) { ctx.shadowColor = col; ctx.shadowBlur = hot ? 18 : 10; }
-            ctx.globalAlpha = hot ? 1 : a; ctx.fillStyle = col;
-            ctx.beginPath(); ctx.arc(q.x, q.y, hot ? r * 1.5 : r, 0, 6.2832); ctx.fill();
-            ctx.shadowBlur = 0;
-            if (p.rr != null) {                       // gold ring = armed setup
-                ctx.globalAlpha = Math.min(1, a + .25);
-                ctx.strokeStyle = GOLD; ctx.lineWidth = 1.4;
-                ctx.beginPath(); ctx.arc(q.x, q.y, r + 3.4, 0, 6.2832); ctx.stroke();
-            }
-            s.hit.push({ x: q.x, y: q.y, r: Math.max(r, 6), data: p });
-        });
-        ctx.globalAlpha = 1;
-        ctx.font = '800 10px Inter, sans-serif';
-        ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-        ctx.fillStyle = 'rgba(241,245,249,.88)';
-        var place = s.labelPlacer(16);
-        list.slice().sort(function (a, b) { return (b.p.conv - a.p.conv) || (a.q.z - b.q.z); })
-            .forEach(function (o) {
-                if (o.p.conv < 3 || s.hover === o.p) return;
-                if (place(o.p.b, o.q.x, o.q.y - 9)) ctx.fillText(o.p.b, o.q.x, o.q.y - 9);
-            });
-        hud.innerHTML = '<b>' + list.length + '</b> / ' + U.pts.length + ' bodies' +
-            (U.meta && U.meta.last_update ? '<br>scan ' + U.meta.last_update.slice(11, 16) : '');
-    }
-    function tipUniverse(p) {
-        return '<div class="ts" style="color:' + (p.d > 0 ? LONG : SHORT) + '">' + esc(p.b) +
-            ' <span style="font-size:.68rem;opacity:.8">' + (p.d > 0 ? 'LONG' : 'SHORT') + '</span></div>' +
-            '<div class="tr">' + uLabel(U.ax.x) + ' <b>' + fmt(p[U.ax.x], 1) + '</b></div>' +
-            '<div class="tr">' + uLabel(U.ax.y) + ' <b>' + fmt(p[U.ax.y], 1) + '</b></div>' +
-            '<div class="tr">' + uLabel(U.ax.z) + ' <b>' + fmt(p[U.ax.z], 1) + '</b></div>' +
-            '<div class="tr">' + esc(p.zone || '—') + (p.px != null ? ' · <b>' + p.px + '</b>' : '') + '</div>' +
-            '<div class="tgo">click → TradingView</div>';
-    }
-
-    /* ════════════ VIEW 2 — LIQUIDATION TERRAIN ════════════ */
-    var L = { d: null };
-    function drawLiq(s) {
-        var d = L.d, ctx = s.ctx;
-        if (!d || !d.grid.length || !d.max_usd) return;
-        var pd = d.price_domain;
-        s.drawBox([
-            { name: 'time →', domain: [0, d.window_sec / 3600], fmt: function (v) { return '-' + (d.window_sec/3600 - v).toFixed(1) + 'h'; } },
-            { name: 'liquidated USD', domain: [0, d.max_usd], fmt: function (v) { return money(v); } },
-            { name: 'price', domain: pd }
-        ]);
-        var NX = d.nx, NZ = d.nz;
-        function cell(i, j) {
-            if (j < 0 || j >= NZ || i < 0 || i >= NX) return [0, 0];
-            return d.grid[j][i];
-        }
-        // height = total USD in the cell, on a log scale: one 95k print would
-        // otherwise flatten every ordinary liquidation to the floor
-        function h(i, j) {
-            var c = cell(i, j), t = c[0] + c[1];
-            if (t <= 0) return -1;
-            return -1 + 2 * (Math.log1p(t) / Math.log1p(d.max_usd));
-        }
-        s.drawSurface(NX, NZ, h, function (i, j, hh) {
-            var c = cell(i, j), t = c[0] + c[1];
-            if (t <= 0) return 'rgba(255,255,255,.022)';
-            // Take the DOMINANT side's colour rather than blending the two —
-            // a 50/50 cell blended to a muddy tan that read as its own thing.
-            // Alpha rises steeply so the ordinary chatter stays dark and only
-            // real cascades light up.
-            var col = c[0] >= c[1] ? '248,113,113' : '74,222,128';
-            var inten = 0.05 + 0.9 * Math.pow((hh + 1) / 2, 2.4);
-            return 'rgba(' + col + ',' + inten.toFixed(3) + ')';
-        }, 'rgba(255,255,255,.04)');
-        hud.innerHTML = '<b>' + money(d.long_usd + d.short_usd) + '</b> liquidated<br>' +
-            d.n_priced + ' Binance prints';
-    }
-
-    /* ════════════ VIEW 3 — EDGE SURFACE ════════════
-       z = expectancy over (win rate × payoff). The breakeven ridge is where
-       the surface crosses zero; your own strategy is pinned to it. */
-    var E = { wr: 55, rr: 1, fee: 0 };
-    function expectancy(p, R, fee) { return p * R - (1 - p) * 1 - fee; }
-    function drawEdge(s) {
-        var ctx = s.ctx;
-        var WR = [0.05, 0.95], RR = [0.2, 4.0];
-        var lo = expectancy(WR[0], RR[0], E.fee), hi = expectancy(WR[1], RR[1], E.fee);
-        s.drawBox([
-            { name: 'win rate (%)', domain: [WR[0] * 100, WR[1] * 100] },
-            { name: 'expectancy (R)', domain: [lo, hi] },
-            { name: 'payoff (win : loss)', domain: RR }
-        ]);
-        var N = 26;
-        function ev(i, j) {
-            var p = WR[0] + (WR[1] - WR[0]) * (i / N);
-            var R = RR[0] + (RR[1] - RR[0]) * (j / N);
-            return expectancy(p, R, E.fee);
-        }
-        function h(i, j) { return Wolf3D.norm(ev(i, j), [lo, hi]); }
-        s.drawSurface(N, N, h, function (i, j) {
-            var e = ev(i, j);
-            if (Math.abs(e) < 0.02) return 'rgba(255,207,75,.55)';        // breakeven ridge
-            return e > 0 ? 'rgba(74,222,128,' + (0.16 + Math.min(e, 1.5) * 0.4).toFixed(3) + ')'
-                         : 'rgba(248,113,113,' + (0.16 + Math.min(-e, 1.5) * 0.4).toFixed(3) + ')';
-        }, 'rgba(255,255,255,.05)');
-
-        // your strategy, pinned to the surface with a drop line
-        var p = Math.max(WR[0], Math.min(WR[1], E.wr / 100));
-        var R = Math.max(RR[0], Math.min(RR[1], E.rr));
-        var myE = expectancy(p, R, E.fee);
-        var nx = (p - WR[0]) / (WR[1] - WR[0]) * 2 - 1;
-        var nz = (R - RR[0]) / (RR[1] - RR[0]) * 2 - 1;
-        var ny = Wolf3D.norm(myE, [lo, hi]);
-        var top = s.project(nx, ny, nz), foot2 = s.project(nx, -1, nz);
-        if (top && foot2) {
-            ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1.2; ctx.setLineDash([3, 3]);
-            ctx.beginPath(); ctx.moveTo(foot2.x, foot2.y); ctx.lineTo(top.x, top.y); ctx.stroke();
-            ctx.setLineDash([]);
-            var col = myE > 0.001 ? LONG : myE < -0.001 ? SHORT : GOLD;
-            ctx.shadowColor = col; ctx.shadowBlur = 16;
-            ctx.fillStyle = col;
-            ctx.beginPath(); ctx.arc(top.x, top.y, 7, 0, 6.2832); ctx.fill();
-            ctx.shadowBlur = 0;
-            ctx.font = '800 11px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-            ctx.fillStyle = '#fff';
-            ctx.fillText('you · ' + (myE >= 0 ? '+' : '') + myE.toFixed(3) + 'R', top.x, top.y - 12);
-            s.hit.push({ x: top.x, y: top.y, r: 10, data: { _edge: true, e: myE, p: p, R: R } });
-        }
-        hud.innerHTML = '<b>' + (myE >= 0 ? '+' : '') + myE.toFixed(3) + 'R</b> per trade<br>' +
-            'breakeven WR ' + (100 / (1 + R)).toFixed(1) + '%';
-    }
-
-    /* ════════════ VIEW 4 — POSITION RISK (admin) ════════════
-       Each open position orbits the centre. Radius = how far price must move
-       AGAINST you to hit liquidation; the gold ring is your stop. A body
-       close to the middle is a position close to being taken out. */
-    var K = { bodies: [], err: null };
-    function drawRisk(s) {
-        var ctx = s.ctx, n = K.bodies.length;
-        if (!n) return;
-        s.drawBox(null);
-        // the danger core
-        var c0 = s.project(0, 0, 0);
-        if (c0) {
-            var g = ctx.createRadialGradient(c0.x, c0.y, 0, c0.x, c0.y, 46);
-            g.addColorStop(0, 'rgba(248,113,113,.5)'); g.addColorStop(1, 'rgba(248,113,113,0)');
-            ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c0.x, c0.y, 46, 0, 6.2832); ctx.fill();
-            ctx.font = '800 10px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-            ctx.fillStyle = 'rgba(248,113,113,.9)'; ctx.fillText('LIQUIDATION', c0.x, c0.y);
-        }
-        var maxN = Math.max.apply(null, K.bodies.map(function (b) { return b.notional || 1; }));
-        var items = K.bodies.map(function (b, idx) {
-            // 20% adverse move = the outer wall; nearer the core = nearer death
-            var far = Math.min(1, (b.to_liq == null ? 20 : b.to_liq) / 20);
-            var rad = 0.18 + far * 0.82;
-            var ang = (idx / n) * Math.PI * 2;
-            var y = n === 1 ? 0 : -0.5 + (idx / Math.max(1, n - 1));
-            return { b: b, q: s.project(Math.cos(ang) * rad, y * 0.6, Math.sin(ang) * rad), rad: rad, ang: ang, y: y * 0.6 };
-        }).filter(function (o) { return o.q; });
-        items.sort(function (a, b) { return b.q.z - a.q.z; });
-        items.forEach(function (o) {
-            var b = o.b, q = o.q;
-            // orbit path
-            ctx.strokeStyle = 'rgba(255,255,255,.06)'; ctx.lineWidth = 1;
-            ctx.beginPath();
-            for (var t = 0; t <= 64; t++) {
-                var a2 = t / 64 * Math.PI * 2;
-                var pp = s.project(Math.cos(a2) * o.rad, o.y, Math.sin(a2) * o.rad);
-                if (!pp) continue;
-                t === 0 ? ctx.moveTo(pp.x, pp.y) : ctx.lineTo(pp.x, pp.y);
-            }
-            ctx.stroke();
-            var col = (b.pnl_pct || 0) >= 0 ? LONG : SHORT;
-            var r = 6 + 14 * Math.sqrt((b.notional || 1) / maxN);
-            var hot = s.hover === b;
-            ctx.shadowColor = col; ctx.shadowBlur = hot ? 20 : 12;
-            ctx.fillStyle = col; ctx.globalAlpha = 1;
-            ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, 6.2832); ctx.fill();
-            ctx.shadowBlur = 0;
-            if (b.to_sl != null) {                       // stop ring
-                ctx.strokeStyle = GOLD; ctx.lineWidth = 1.6;
-                ctx.beginPath(); ctx.arc(q.x, q.y, r + 5, 0, 6.2832); ctx.stroke();
-            }
-            ctx.font = '800 11px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-            ctx.fillStyle = '#f1f5f9';
-            ctx.fillText(b.sym + ' ' + b.side, q.x, q.y - r - 7);
-            s.hit.push({ x: q.x, y: q.y, r: r + 4, data: b });
-        });
-        var tot = K.bodies.reduce(function (a, b) { return a + (b.notional || 0); }, 0);
-        hud.innerHTML = '<b>' + n + '</b> position' + (n > 1 ? 's' : '') + '<br>' + money(tot) + ' USDT notional';
-    }
-
-    /* ════════════ tabs / wiring ════════════ */
-    var VIEWS = {
-        universe: {
-            title: 'Market Universe', icon: '🌌',
-            blurb: 'Every symbol from the latest scan, placed in space instead of stacked in a table. Each axis is a metric you choose — the shape of the cloud is the market\'s shape. Drag to orbit, scroll to zoom, click a body to open its chart.',
-            draw: drawUniverse, tip: tipUniverse,
-            legend: '<div class="lr"><span class="dot" style="background:#4ade80"></span> LONG bias</div>' +
-                    '<div class="lr"><span class="dot" style="background:#f87171"></span> SHORT bias</div>' +
-                    '<div class="lr" style="opacity:.75">size = conviction</div>' +
-                    '<div class="lr" style="opacity:.75">gold ring = armed setup</div>',
-            click: function (p) { if (p && p.tv) window.open(p.tv, '_blank', 'noopener'); },
-            load: loadUniverse, view: { yaw: -0.62, pitch: 0.42, dist: 3.5 }
-        },
-        liq: {
-            title: 'Liquidation Terrain', icon: '🌋',
-            blurb: 'Where stops actually got run. Time runs left to right, price runs into the screen, and height is the USD liquidated at that price and moment — so a cascade shows up as a mountain. Built from the live liquidation feed as it collects.',
-            draw: drawLiq, tip: null,
-            legend: '<div class="lr"><span class="dot" style="background:#f87171"></span> longs wiped out</div>' +
-                    '<div class="lr"><span class="dot" style="background:#4ade80"></span> shorts wiped out</div>' +
-                    '<div class="lr" style="opacity:.75">height = USD (log scale)</div>',
-            click: null, load: loadLiq, view: { yaw: -0.72, pitch: 0.55, dist: 4.9 }
-        },
-        edge: {
-            title: 'Edge Surface', icon: '📐',
-            blurb: 'The reason a high win rate is not an edge, as a shape. The surface is expectancy over every combination of win rate and payoff ratio; the gold ridge is break-even. Your own numbers are pinned to it — above the ridge you make money, below it you do not, however often you win.',
-            draw: drawEdge, tip: null,
-            legend: '<div class="lr"><span class="dot" style="background:#4ade80"></span> positive expectancy</div>' +
-                    '<div class="lr"><span class="dot" style="background:#f87171"></span> negative expectancy</div>' +
-                    '<div class="lr"><span class="dot" style="background:#ffcf4b"></span> break-even ridge</div>',
-            click: null, load: function () { drawFoot(); scene.dirty(); }, view: { yaw: -0.78, pitch: 0.5, dist: 4.5 }
-        },
-        risk: {
-            title: 'Position Risk', icon: '🛰️',
-            blurb: 'Your live positions as bodies orbiting a liquidation core. The closer a body sits to the middle, the less room price has to move against it before the exchange closes it. The gold ring is where your stop sits.',
-            draw: drawRisk, tip: function (b) {
-                return '<div class="ts" style="color:' + ((b.pnl_pct||0) >= 0 ? LONG : SHORT) + '">' + esc(b.sym) +
-                    ' <span style="font-size:.68rem;opacity:.8">' + esc(b.side) + ' · ' + esc(b.engine) + '</span></div>' +
-                    '<div class="tr">notional <b>' + money(b.notional) + '</b>' + (b.lev ? ' @ ' + fmt(b.lev,0) + 'x' : '') + '</div>' +
-                    '<div class="tr">unrealised <b>' + fmt(b.pnl_pct, 2) + '%</b></div>' +
-                    '<div class="tr">to stop <b>' + (b.to_sl == null ? 'none set' : fmt(b.to_sl, 2) + '%') + '</b></div>' +
-                    '<div class="tr">to liquidation <b>' + (b.to_liq == null ? '—' : fmt(b.to_liq, 2) + '%') + '</b></div>';
-            },
-            legend: '<div class="lr"><span class="dot" style="background:#4ade80"></span> in profit</div>' +
-                    '<div class="lr"><span class="dot" style="background:#f87171"></span> in loss</div>' +
-                    '<div class="lr" style="opacity:.75">size = notional</div>' +
-                    '<div class="lr" style="opacity:.75">gold ring = stop set</div>',
-            click: null, load: loadRisk, view: { yaw: -0.5, pitch: 0.5, dist: 3.6 }
-        }
+    var ZH = function () { return !(window.wolfLang && window.wolfLang() === 'en'); };
+    var T = {
+        uTitle:  ['設定圖', 'Setup Map'],
+        uLead:   ['每一檔流動性夠的幣，畫在「唯一實測為正的規則」的兩條軸上：離自己的 200 日均多遠（趨勢），以及 RSI(2) 有多超賣（回檔深度）。左上角那塊就是進場條件。',
+                  'Every liquid coin placed on the two axes of the only rule here that measures positive: how far it sits above its own 200-day SMA (trend), and how oversold RSI(2) is (pullback depth). The shaded corner is the entry condition.'],
+        uMapH:   ['設定圖', 'Setup Map'],
+        uNearH:  ['最接近的', 'Closest to a setup'],
+        uNearS:  ['只列出站上 200 日均的（規則只做多頭），依 RSI(2) 由低到高。',
+                  'Only coins above their 200-day SMA — the rule is long-only — sorted by RSI(2).'],
+        need:    ['還差', 'needs'],
+        qual:    ['符合', 'qualifies'],
+        above:   ['站上 200 日均', 'above 200d SMA'],
+        below:   ['跌破 200 日均', 'below 200d SMA'],
+        scanned: ['掃描檔數', 'coins scanned'],
+        qualN:   ['目前符合', 'qualifying now'],
+        rsiAx:   ['RSI(2) — 越左邊越超賣', 'RSI(2) — oversold to the left'],
+        smaAx:   ['距 200 日均 %', '% from 200d SMA'],
+        zone:    ['進場區', 'entry zone'],
+        none:    ['今天沒有任何一檔符合。這條規則一年只出手約 44 次，空的是常態 —— 空手也是一種部位。',
+                  'Nothing qualifies today. This rule fires about 44 times a year; empty is the normal state, and holding nothing is a position.'],
+        noscan:  ['每日掃描還沒跑過（UTC 收盤後才跑），所以還沒有圖可以畫。',
+                  'The daily sweep has not run yet (it runs after the UTC close), so there is nothing to draw.'],
     };
+    function t(k) { return T[k][ZH() ? 0 : 1]; }
+    function esc(s) { return String(s == null ? '' : s)
+        .replace(/[&<>"]/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]); }); }
 
-    function drawFoot() {
-        if (VIEW === 'universe') {
-            if (!U.meta) { foot.textContent = 'Loading the latest scan…'; return; }
-            var armed = U.pts.filter(function (p) { return p.rr != null; }).length;
-            foot.innerHTML = '<b>' + U.pts.length + '</b> symbols from the scan at <b>' + esc(U.meta.last_update || '—') +
-                '</b> · BTC regime <b>' + esc((U.meta.btc_regime || '—').toUpperCase()) + '</b>. Gold rings mark the <b>' +
-                armed + '</b> setups the engine actually armed with levels — the rest were scanned but rejected, so ' +
-                'entry-based axes are blank for them. Nothing here places or changes an order.';
-        } else if (VIEW === 'liq') {
-            var d = L.d;
-            if (!d) { foot.textContent = 'Loading the liquidation feed…'; return; }
-            var since = d.collecting_since ? new Date(d.collecting_since * 1000).toLocaleTimeString() : '—';
-            foot.innerHTML = 'Only <b>Binance</b> liquidations carry a real traded price. Bybit and OKX report the ' +
-                '<b>bankruptcy</b> price, which sits beyond where the tape actually printed, so including them would ' +
-                'build mountains at prices that never traded — they are excluded (<b>' + d.n_unpriced + '</b> skipped ' +
-                'for ' + esc(d.symbol) + ' in this window). There is no free historical source, so the feed only holds ' +
-                'what it has seen since it started at <b>' + since + '</b> and fills as it runs.';
-        } else if (VIEW === 'edge') {
-            var p = E.wr / 100, R = E.rr, e = expectancy(p, R, E.fee), be = 1 / (1 + R);
-            foot.innerHTML = 'At <b>' + fmt(E.wr, 1) + '%</b> wins with a <b>' + fmt(R, 2) + ':1</b> payoff you need ' +
-                '<b>' + fmt(be * 100, 1) + '%</b> just to break even, so this is <b>' + (e >= 0 ? '+' : '') + fmt(e, 3) +
-                'R</b> per trade. Slide the win rate up and watch how little the surface moves compared with sliding ' +
-                'the payoff — that gap is the whole point. Pure maths, no account data.';
-        } else {
-            if (K.err) { foot.innerHTML = 'Could not read positions: <b>' + esc(K.err) + '</b>'; return; }
-            foot.innerHTML = '<b>' + K.bodies.length + '</b> live position' + (K.bodies.length === 1 ? '' : 's') +
-                ' on the Bybit account. Distance from the core is how far price must move against you to reach ' +
-                'liquidation, capped at a 20% move for the outer wall. Read-only — closing is on the Bybit page. ' +
-                'This view says most when several positions are open at once.';
+    document.querySelectorAll('[data-i18n]').forEach(function (el) {
+        var k = el.getAttribute('data-i18n'); if (T[k]) el.textContent = t(k);
+    });
+
+    // VIEWBOX MATCHES THE CONTAINER, so one user unit is one CSS pixel and the
+    // sizes below are the sizes on screen. With a fixed 720-unit viewBox the
+    // SVG scaled to fit — on a 390px phone that is 0.54x, turning 9px axis
+    // labels into 5px. The type floor test caught it; the honest fix is to
+    // stop lying about the unit rather than to exempt the chart.
+    var PAD = { l: 48, r: 16, t: 16, b: 38 };
+    function dims() {
+        var host = document.getElementById('map');
+        var w = Math.max(320, Math.min(1000, host.clientWidth || 720));
+        return { W: w, H: Math.max(300, Math.min(440, Math.round(w * 0.58))) };
+    }
+
+    function draw(d) {
+        var pts = d.points || [];
+        var dm = dims(), W = dm.W, H = dm.H;
+        var host = document.getElementById('map');
+        if (!pts.length) {
+            host.innerHTML = '<div class="empty">' + esc(d.ok === false ? t('noscan') : t('none')) + '</div>';
+            return;
         }
-    }
+        // Y DOMAIN FROM THE DATA, and ASYMMETRIC on purpose. Forcing it
+        // symmetric around zero looked tidier and threw away half the canvas:
+        // in an uptrending market almost everything sits ABOVE its own average,
+        // so the bottom half was empty while the cloud was squashed into a
+        // band. Bounds come from the 2nd/98th percentile — an outlier at +400%
+        // must not flatten everyone else onto one pixel — with at least 10%
+        // either side so the trend line never sits on the frame.
+        var ys = pts.map(function (p) { return p.above_pct; });
+        var lo = Math.min(-10, Math.floor(pctl(ys, 2) / 10) * 10);
+        var hi = Math.max(10, Math.ceil(pctl(ys, 98) / 10) * 10);
+        var X = function (r) { return PAD.l + (Math.max(0, Math.min(100, r)) / 100) * (W - PAD.l - PAD.r); };
+        var Y = function (a) { return PAD.t + (1 - (Math.max(lo, Math.min(hi, a)) - lo) / (hi - lo)) * (H - PAD.t - PAD.b); };
 
-    function setView(name) {
-        if (name === 'risk' && !IS_ADMIN) return;
-        VIEW = name;
-        var v = VIEWS[name];
-        document.getElementById('hero-t').textContent = v.title;
-        document.getElementById('hero-p').textContent = v.blurb;
-        document.querySelector('.hero h1 span').textContent = v.icon;
-        document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === name); });
-        ['universe','liq','edge','risk'].forEach(function (k) {
-            var el = document.getElementById('c-' + k);
-            if (el) el.classList.toggle('hide', k !== name);
+        var gate = d.rsi_max || 5;
+        var s = ['<svg class="map" viewBox="0 0 ' + W + ' ' + H + '" role="img">'];
+
+        // the entry zone: RSI below the gate AND above the 200d SMA
+        s.push('<rect x="' + X(0) + '" y="' + Y(hi) + '" width="' + (X(gate) - X(0)) +
+               '" height="' + (Y(0) - Y(hi)) + '" fill="rgba(255,207,75,.13)" ' +
+               'stroke="rgba(255,207,75,.45)" stroke-dasharray="3 3"/>');
+        s.push('<text class="axl" x="' + (X(gate) + 6) + '" y="' + (Y(hi) + 13) +
+               '" fill="var(--u-gold)">' + esc(t('zone')) + ' · RSI&lt;' + gate + '</text>');
+
+        // the trend line is the rule's own boundary, not a gridline
+        s.push('<line x1="' + PAD.l + '" y1="' + Y(0) + '" x2="' + (W - PAD.r) + '" y2="' + Y(0) +
+               '" stroke="rgba(255,255,255,.35)" stroke-width="1"/>');
+        s.push('<text class="tick" x="' + (PAD.l + 4) + '" y="' + (Y(0) - 5) + '">200d SMA</text>');
+
+        [0, 25, 50, 75, 100].forEach(function (r) {
+            s.push('<line x1="' + X(r) + '" y1="' + PAD.t + '" x2="' + X(r) + '" y2="' + (H - PAD.b) +
+                   '" stroke="rgba(255,255,255,.06)"/>');
+            s.push('<text class="tick" x="' + X(r) + '" y="' + (H - PAD.b + 14) + '" text-anchor="middle">' + r + '</text>');
         });
-        legend.innerHTML = v.legend || '';
-        hideEmpty(); hud.textContent = '—';
-        scene.onDraw = v.draw;
-        scene.onClick = v.click;
-        scene.onHover = function (data, mx, my) {
-            if (!data || !v.tip) { tip.classList.remove('on'); return; }
-            tip.innerHTML = v.tip(data);
-            tip.classList.add('on');
-            var tw = tip.offsetWidth || 180;
-            tip.style.left = Math.max(tw / 2 + 4, Math.min(scene.W - tw / 2 - 4, mx)) + 'px';
-            tip.style.top = Math.max(tip.offsetHeight + 6, my) + 'px';
-        };
-        scene.reset(v.view);
-        drawFoot();
-        v.load();
+        [hi, hi / 2, 0, lo / 2, lo].forEach(function (a) {
+            s.push('<text class="tick" x="' + (PAD.l - 6) + '" y="' + (Y(a) + 3) + '" text-anchor="end">' +
+                   (a > 0 ? '+' : '') + Math.round(a) + '%</text>');
+        });
+        s.push('<text class="axl" x="' + (W / 2) + '" y="' + (H - 2) + '" text-anchor="middle">' + esc(t('rsiAx')) + '</text>');
+        s.push('<text class="axl" transform="translate(11,' + (H / 2) + ') rotate(-90)" text-anchor="middle">' + esc(t('smaAx')) + '</text>');
+
+        // Dots last so they sit above the guides. Labelled ONLY when they are
+        // in or near the zone — labelling all 37 is what made the old view
+        // unreadable, and a name nobody can act on is not information.
+        var placed = [];
+        pts.slice().sort(function (a, b) { return a.rsi - b.rsi; }).forEach(function (p) {
+            var inZone = p.qualifies;
+            var near = !inZone && p.above_pct > 0 && p.rsi < 25;
+            var col = inZone ? 'var(--u-gold)' : p.above_pct > 0 ? 'var(--u-long)' : 'var(--u-short)';
+            var r = inZone ? 7 : near ? 5 : 3.5;
+            var op = inZone ? 1 : near ? .9 : .38;
+            var title = p.base + ' · RSI(2) ' + p.rsi + ' · ' +
+                (p.above_pct >= 0 ? '+' : '') + p.above_pct + '% ' + (ZH() ? '距 200 日均' : 'from 200d SMA');
+            var cx = X(p.rsi).toFixed(1), cy = Y(p.above_pct).toFixed(1);
+            // The visible dot is 3-7px because the cloud has to stay readable;
+            // the TAP TARGET is a transparent 17px disc over it, so a thumb
+            // has something to hit without the chart turning into blobs.
+            s.push('<a href="/coin/' + encodeURIComponent(p.base) + '">' +
+                   '<circle cx="' + cx + '" cy="' + cy + '" r="17" fill="transparent"/>' +
+                   '<circle class="dot" cx="' + cx + '" cy="' + cy + '" r="' + r +
+                   '" fill="' + col + '" opacity="' + op + '" pointer-events="none"/>' +
+                   '<title>' + esc(title) + '</title></a>');
+            if (inZone || near) {
+                // Nudge off any label already placed within 11px vertically at
+                // a similar x. Overlapping names are what made the old view
+                // unreadable (MINA over LUT, ADA over BNB over BTC), and a
+                // name you cannot read is worse than no name.
+                // Width-aware: a fixed x-window cannot work when "ETH" and
+                // "1000PEPE" are the same test. At 9px bold, ~5.4 units per
+                // character is close enough to reserve the right box.
+                var lx = X(p.rsi) + r + 3, ly = Y(p.above_pct) + 3;
+                var lw = p.base.length * 6.6;
+                for (var g = 0, guard = 0; g < placed.length && guard < 200; g++, guard++) {
+                    var q = placed[g];
+                    // 13 user units, not 10: the SVG renders at ~0.9 scale, so
+                    // a 10px label box is ~11 units tall and a 10-unit gap left
+                    // the boxes overlapping by exactly one pixel. The
+                    // separation has to EXCEED the box height, not match it.
+                    if (lx < q[0] + q[2] && lx + lw > q[0] &&
+                        Math.abs(q[1] - ly) < 14) {
+                        ly = q[1] + 14;
+                        g = -1;                      // re-check against all
+                    }
+                }
+                placed.push([lx, ly, lw]);
+                s.push('<text class="lbl" x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) +
+                       '">' + esc(p.base) + '</text>');
+            }
+        });
+        s.push('</svg>');
+        host.innerHTML = s.join('');
     }
 
-    /* ── loaders ── */
-    function loadUniverse() {
-        fetch('/api/universe').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-            if (!d || !d.ok) return;
-            U.pts = d.points || []; U.axes = d.axes || [];
-            U.meta = { last_update: d.last_update, btc_regime: d.btc_regime };
-            fillAxisSelects();
-            if (VIEW === 'universe') { drawFoot(); scene.dirty(); }
-        }).catch(function () {});
+    function pctl(a, q) {
+        var v = a.slice().sort(function (x, y) { return x - y; });
+        if (!v.length) return 0;
+        return v[Math.min(v.length - 1, Math.floor(q / 100 * v.length))];
     }
-    function loadLiq() {
-        var sym = document.getElementById('lq-sym').value;
-        var win = document.getElementById('lq-win').value;
-        hud.textContent = 'loading…';
-        fetch('/api/liq_terrain?symbol=' + encodeURIComponent(sym) + '&window=' + win)
+
+    function paint(d) {
+        LAST = d;
+        var pts = d.points || [];
+        var above = pts.filter(function (p) { return p.above_pct > 0; });
+        var qual = pts.filter(function (p) { return p.qualifies; });
+        document.getElementById('stats').innerHTML =
+            card(t('scanned'), pts.length, d.last_day ? ('scan ' + esc(d.last_day)) : '') +
+            card(t('above'), above.length + ' / ' + pts.length,
+                 pts.length ? Math.round(100 * above.length / pts.length) + '%' : '') +
+            card(t('qualN'), qual.length, 'RSI(2) &lt; ' + (d.rsi_max || 5)) +
+            card(ZH() ? '出場' : 'exit', 'SMA' + (d.exit_sma || 20),
+                 (ZH() ? '最多抱 ' : 'max ') + (d.max_hold || 20) + (ZH() ? ' 天' : 'd'));
+
+        document.getElementById('mapsub').textContent = t('uLead');
+        draw(d);
+
+        // The near list: above the trend, closest to the gate first. A coin
+        // BELOW its 200d SMA is not "far from a setup", it is a different
+        // situation the rule has nothing to say about — so it is not ranked.
+        var near = above.slice().sort(function (a, b) { return a.rsi - b.rsi; }).slice(0, 12);
+        document.getElementById('near').innerHTML = near.length
+            ? near.map(function (p) {
+                var gap = Math.max(0, p.rsi - (d.rsi_max || 5));
+                return '<a class="row" href="/coin/' + encodeURIComponent(p.base) + '">' +
+                    '<b>' + esc(p.base) + '</b>' +
+                    '<span class="n">RSI ' + p.rsi.toFixed(1) + ' · ' +
+                    (p.above_pct >= 0 ? '+' : '') + p.above_pct.toFixed(1) + '%</span>' +
+                    '<span class="need" style="color:' + (p.qualifies ? 'var(--u-gold)' : 'var(--u-muted)') + '">' +
+                    (p.qualifies ? esc(t('qual')) : esc(t('need')) + ' ' + gap.toFixed(1)) + '</span></a>';
+              }).join('')
+            : '<div class="empty">' + esc(t('none')) + '</div>';
+
+        var ts = d.ts ? new Date(d.ts * 1000) : null;
+        document.getElementById('foot').innerHTML = ZH()
+            ? '這張圖畫的是 <b>S7 大幣波段</b>：日線收盤站上 200 日均（趨勢），且 RSI(2) &lt; ' +
+              (d.rsi_max || 5) + '（深度回檔）。實測 +4.910%／筆、中位數 +5.474%，' +
+              '對照隨機進場的 +1.003%，前後兩半都為正。<br>' +
+              '⚠️ 這是<b>觀察圖，不是進場訊號</b>：真正的進場由每日掃描在 UTC 收盤後決定，' +
+              '這裡畫的是<b>收盤當下</b>的位置' + (ts ? '（' + ts.toLocaleString() + '）' : '') + '。'
+            : 'This maps <b>S7 Large-cap Swing</b>: daily close above the 200-day SMA (trend) with ' +
+              'RSI(2) &lt; ' + (d.rsi_max || 5) + ' (a deep pullback). Measured +4.910% per trade, median ' +
+              '+5.474%, against +1.003% for random entries, with both walk-forward halves positive.<br>' +
+              '⚠️ This is a <b>map, not a signal</b>: entries are decided by the daily sweep after the ' +
+              'UTC close, and these are positions as of that close' +
+              (ts ? ' (' + ts.toLocaleString() + ')' : '') + '.';
+    }
+    function card(k, v, s) {
+        return '<div class="stat"><div class="k">' + esc(k) + '</div><div class="v">' + v +
+               '</div><div class="s">' + (s || '') + '</div></div>';
+    }
+
+    function load() {
+        fetch('/api/universe')
             .then(function (r) { return r.ok ? r.json() : null; })
-            .then(function (d) {
-                if (!d) return;
-                L.d = d;
-                if (VIEW !== 'liq') return;
-                drawFoot();
-                if (!d.n_priced) {
-                    hud.textContent = 'no data';
-                    showEmpty('<b>No Binance-priced liquidations for ' + esc(d.symbol) + ' yet.</b><br>' +
-                        'The feed holds ' + d.n_unpriced + ' event(s) for this symbol from Bybit/OKX, but those report ' +
-                        'the bankruptcy price rather than a traded one, so they cannot be placed on a price axis.<br>' +
-                        'This fills in as Binance liquidations print — try a longer window, a busier symbol, or come back later.');
-                } else { hideEmpty(); }
-                scene.dirty();
-            }).catch(function () {});
+            .then(function (d) { if (d) paint(d); })
+            .catch(function (e) { console.error('[universe]', e); });
     }
-    function loadRisk() {
-        fetch('/api/risk_bodies').then(function (r) { return r.json(); }).then(function (d) {
-            K.bodies = (d && d.bodies) || []; K.err = d && d.ok === false ? (d.error || 'unavailable') : null;
-            if (VIEW !== 'risk') return;
-            drawFoot();
-            if (!K.bodies.length) {
-                hud.textContent = 'flat';
-                showEmpty(K.err ? '<b>Could not read positions.</b><br>' + esc(K.err)
-                                : '<b>No open positions.</b><br>Nothing to plot — the account is flat right now.');
-            } else { hideEmpty(); }
-            scene.dirty();
-        }).catch(function () {});
-    }
-
-    function fillAxisSelects() {
-        [['ax-x','x'],['ax-y','y'],['ax-z','z']].forEach(function (pair) {
-            var el = document.getElementById(pair[0]);
-            if (el.dataset.built) return;
-            el.innerHTML = U.axes.map(function (a) {
-                var n = U.pts.filter(function (p) { return p[a.key] != null; }).length;
-                var thin = a.optional && n < U.pts.length;
-                return '<option value="' + a.key + '"' + (U.ax[pair[1]] === a.key ? ' selected' : '') + '>' +
-                    esc(a.label) + (thin ? ' (' + n + ' of ' + U.pts.length + ')' : '') + '</option>';
-            }).join('');
-            el.dataset.built = '1';
-            el.addEventListener('change', function () { U.ax[pair[1]] = el.value; drawFoot(); scene.dirty(); });
-        });
-    }
-
-    document.getElementById('tabs').addEventListener('click', function (e) {
-        var b = e.target.closest('button'); if (b) setView(b.dataset.v);
+    var LAST = null;
+    var _rt;
+    addEventListener('resize', function () {
+        clearTimeout(_rt);
+        _rt = setTimeout(function () { if (LAST) draw(LAST); }, 150);
     });
-    document.getElementById('f-dir').addEventListener('click', function (e) {
-        var b = e.target.closest('button'); if (!b) return;
-        this.querySelectorAll('button').forEach(function (x) { x.classList.remove('on'); });
-        b.classList.add('on'); U.filt.dir = +b.dataset.v; scene.dirty();
-    });
-    document.getElementById('f-conv').addEventListener('change', function () { U.filt.conv = +this.value; scene.dirty(); });
-    document.getElementById('lq-go').addEventListener('click', loadLiq);
-    document.getElementById('lq-sym').addEventListener('change', loadLiq);
-    document.getElementById('lq-win').addEventListener('change', loadLiq);
-    ['eg-wr','eg-rr','eg-fee'].forEach(function (id) {
-        document.getElementById(id).addEventListener('input', function () {
-            E.wr = parseFloat(document.getElementById('eg-wr').value) || 0;
-            E.rr = parseFloat(document.getElementById('eg-rr').value) || 0.1;
-            E.fee = parseFloat(document.getElementById('eg-fee').value) || 0;
-            drawFoot(); scene.dirty();
-        });
-    });
-    document.getElementById('b-spin').addEventListener('click', function () {
-        scene.spin = !scene.spin; this.classList.toggle('on', scene.spin); scene.dirty();
-    });
-    document.getElementById('b-reset').addEventListener('click', function () { scene.reset(VIEWS[VIEW].view); });
-
-    setView('universe');
-    loadUniverse();
-    if (window.wolfPoll) wolfPoll(function () {
-        if (VIEW === 'universe') loadUniverse();
-        else if (VIEW === 'liq') loadLiq();
-        else if (VIEW === 'risk') loadRisk();
-    }, 120000);
+    load();
+    if (window.wolfPoll) wolfPoll(load, 60000); else setInterval(load, 60000);
 })();
 </script>
 </body>

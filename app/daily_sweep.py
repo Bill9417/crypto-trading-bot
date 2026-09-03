@@ -103,6 +103,7 @@ class DailySweep:
         held = {r["ticker"] for r in store["rows"]
                 if r.get("exit_price") is None}
         out = {"scanned": 0, "fired": 0, "errors": 0, "held": len(held)}
+        readings = []
         for sym in self.universe(client):
             base = sym.split("/")[0]
             if base in held:                       # one position per coin
@@ -115,6 +116,22 @@ class DailySweep:
             finally:
                 time.sleep(self.pace_sec)
             out["scanned"] += 1
+            # KEEP WHERE EVERY SYMBOL SITS, not only the ones that fire. The
+            # bars are already fetched and the detector already computes both
+            # numbers; discarding them meant the only view of the whole
+            # universe against the only rule that pays had to be rebuilt from
+            # scratch, at 40 more exchange calls, by whoever wanted it.
+            # Optional: a detector without reading() simply contributes none.
+            read = getattr(self.detector, "reading", None)
+            if read is not None:
+                try:
+                    r = read(daily)
+                    if r:
+                        r["base"] = base
+                        r["sym"] = sym
+                        readings.append(r)
+                except Exception:  # noqa: BLE001 — a reading never breaks a sweep
+                    pass
             try:
                 sig = self.detector.signal(daily)
             except Exception as exc:  # noqa: BLE001
@@ -139,6 +156,10 @@ class DailySweep:
                     print(f"[{self.tag}] exec error {base}: {exc}")
         if out["fired"]:
             self.book.save(store)
+        # Handed back rather than written here: tick() already owns the one
+        # atomic write of this file, and a second writer racing it is how a
+        # state file loses whichever update lost.
+        out["readings"] = readings
         return out
 
     def describe(self, sig: dict, base: str) -> str:
@@ -157,6 +178,14 @@ class DailySweep:
         res = self.sweep(client, now_ts)
         state["last_day"] = dt.datetime.fromtimestamp(
             now_ts, dt.timezone.utc).strftime("%Y-%m-%d")
+        # Stored whether or not anything fired. "Nothing qualified today" is a
+        # real state for the universe view, and a stale map left over from the
+        # last day something DID fire would be worse than an empty one.
+        readings = res.pop("readings", None)
+        if readings is not None:
+            state["readings"] = readings
+            state["readings_ts"] = now_ts
+        res["readings"] = len(readings or ())
         tmp = f"{self.state_file}.{os.getpid()}.tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(state, f)

@@ -34,7 +34,7 @@
     // ── Sidebar nav + Market Pulse board (2026-08-09 redesign) ────────────
     "Overview": "總覽",
     "Market Pulse": "市場脈動",
-    "3D Universe": "3D 星圖",
+    "Setup Map": "設定圖",
     "Signal Funnel": "訊號漏斗",
     "S4 Radar": "S4 雷達",
     "Reality Check": "真實檢驗",
