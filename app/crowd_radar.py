@@ -623,7 +623,7 @@ ALERT_CHANNEL = os.getenv("CROWD_CHANNEL", "signals")
 
 
 def _send(msg: str) -> None:
-    telegram_utils.send_message(msg, parse_mode="HTML", channel=ALERT_CHANNEL)
+    telegram_utils.send_message(msg, parse_mode="HTML", channel=ALERT_CHANNEL, kind="crowd")
 
 
 def tick(now: float = None, force: bool = False) -> dict:

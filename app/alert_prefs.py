@@ -24,10 +24,11 @@ STORE_FILE = os.path.join(os.path.dirname(__file__), "alert_prefs.json")
 # The registry is what /mute lists, so an unregistered kind cannot be muted by
 # a typo that silently matches nothing.
 KINDS = {
+    "rsi":    "📊 RSI 極端值（1h RSI ≥90／≤10）",
     "mover":  "🚀 急拉 / 急殺 MOVER（幣價一小時異動）",
     "crowd":  "🐋 OI 異常（未平倉異常堆積）",
     "flip":   "🚀 壓力翻支撐",
-    "s4":     "📊 S4 掃描設定",
+    "s2":     "🎯 S2 信心量表訊號",
     "liq":    "💥 清算瀑布",
     "whale":  "🐳 巨鯨動向",
     "event":  "🌍 大事件雷達",
@@ -35,9 +36,35 @@ KINDS = {
     "price":  "🔔 價格提醒",
 }
 
+# MUTED UNLESS YOU TURN THEM ON, because they were the volume and the
+# measurement says they are not worth it:
+#
+#   rsi   10-33 messages a DAY to the group, each listing up to 20 coins, on
+#         1h RSI >=90/<=10 and labelled 可能反彈 / 可能回落. That is the
+#         mean-reversion family this project tested 48 configurations of, of
+#         which 46 lost money — the single biggest source of noise, suggesting
+#         the single most thoroughly disproven idea here.
+#   flip  -0.180R per trade, CI [-0.350, -0.010] — interval clear of zero.
+#   s2    gross +0.164 ATR against a 0.772 ATR round trip; net negative.
+#
+# S4 掃描 was removed from this list on 2026-09-03: there is no strategy4
+# scanner any more and nothing passes kind="s4", so the switch could never do
+# anything. If it comes back, the sender and the entry come back together —
+# tests/test_alert_kinds.py fails on either one alone.
+#
+# 供需區 is NOT here: it only ever posts to the private trades channel, so
+# registering it would put a switch in /mute attached to nothing — which is the
+# exact bug this change exists to fix.
+#
+# Nothing stops collecting. The scans still run, the boards still fill and the
+# forward records still accrue — only the Telegram message is skipped, and
+# /unmute <kind> turns any of them back on.
+MUTED_BY_DEFAULT = ("rsi", "flip", "s2")
+_DEFAULTS_V = 1
+
 
 def _blank() -> dict:
-    return {"muted": [], "changed": None}
+    return {"muted": list(MUTED_BY_DEFAULT), "changed": None}
 
 
 def load(path: str = None) -> dict:
@@ -45,9 +72,29 @@ def load(path: str = None) -> dict:
         with open(path or STORE_FILE, encoding="utf-8") as f:
             d = json.load(f) or {}
     except (OSError, ValueError):
-        return _blank()
+        # NOT an early return. Returning _blank() here skipped the stamp below,
+        # so the first store ever written had no defaults_v — and the next
+        # load() re-ran the migration and silently re-muted a kind the user had
+        # just turned back on. A default the user cannot overrule is not a
+        # default, it is a policy.
+        d = {}
     for k, v in _blank().items():
         d.setdefault(k, v)
+    # ONE-TIME migration, and only once. An existing store already has
+    # muted: [], so setdefault above would never apply a new default — the
+    # noisy kinds would keep sending on every install that predates them.
+    # Stamped so a later /unmute is never undone by this running again: the
+    # defaults are a starting point, not a policy the user has to keep
+    # fighting.
+    if d.get("defaults_v") != _DEFAULTS_V:
+        for k in MUTED_BY_DEFAULT:
+            if k not in d["muted"]:
+                d["muted"].append(k)
+        d["defaults_v"] = _DEFAULTS_V
+        try:
+            save(d, path)
+        except Exception:  # noqa: BLE001 — a read must not fail on a bad write
+            pass
     d["muted"] = [k for k in d["muted"] if k in KINDS]
     return d
 

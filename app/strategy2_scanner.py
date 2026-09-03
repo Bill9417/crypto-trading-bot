@@ -384,7 +384,8 @@ def _send_digest(sigs: list) -> str:
         return "suppressed"
     try:
         ok = telegram_utils.send_message(_digest_text(rows),
-                                         parse_mode="HTML", channel="signals")
+                                         parse_mode="HTML", channel="signals",
+                                         kind="s2")
         return "sent" if ok else "failed"
     except Exception as exc:  # noqa: BLE001 — a failed alert must never kill the loop
         print(f"[strategy2] digest send failed: {telegram_utils.redact(exc)}")
@@ -532,7 +533,8 @@ def scan_once(client, recent: list, last_alert: dict, pending: list) -> list:
                     print(f"[tradelog] flip record failed: {exc}")
                 telegram_utils.send_message(
                     breakout_flip.format_alert(sym, _bf, _bf["plan"]),
-                    parse_mode="HTML", force=True, channel="signals")
+                    parse_mode="HTML", force=True, channel="signals",
+                    kind="flip")
                 print(f"[flip] {sym} zone {_bf['zone_top']:.6g} held · "
                       f"{'blue sky' if _bf['blue_sky'] else 'room %.1f%%' % (_bf['room_pct'] or 0)}"
                       + (" · ⭐ 完整型態 (三角→翻轉→無壓)" if _bf.get("full_setup") else ""))
@@ -696,7 +698,8 @@ def scan_once(client, recent: list, last_alert: dict, pending: list) -> list:
                     premium_alerts_sent += 1
                     try:
                         telegram_utils.send_message(
-                            premium_alert_text(sig), force=True, channel="signals")
+                            premium_alert_text(sig), force=True,
+                            channel="signals", kind="s2")
                     except Exception as exc:  # noqa: BLE001 — alert must never kill the sweep
                         print(f"[strategy2] premium alert failed {sym}: {exc}")
                 elif HC_ALERT and sig["premium"]:

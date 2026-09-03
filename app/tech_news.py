@@ -135,7 +135,7 @@ def tick() -> bool:
     sent = False
     if msg:
         try:
-            sent = bool(telegram_utils.send_message(msg, force=True, channel="tech"))
+            sent = bool(telegram_utils.send_message(msg, force=True, channel="tech", kind="tech"))
             print(f"[tech] digest sent ({len(msg)} chars)" if sent else "[tech] digest send failed")
         except Exception as exc:  # noqa: BLE001 — digest must never kill the loop
             print(f"[tech] digest send error: {exc}")

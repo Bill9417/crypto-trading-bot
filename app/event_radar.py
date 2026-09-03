@@ -236,7 +236,7 @@ def tick(client) -> int:
     sent = 0
     for msg in alerts:
         try:
-            if telegram_utils.send_message(msg, force=True, channel="events"):
+            if telegram_utils.send_message(msg, force=True, channel="events", kind="event"):
                 sent += 1
             print(f"[events] {msg.splitlines()[0]}")
         except Exception as exc:  # noqa: BLE001 — an alert must never kill the loop

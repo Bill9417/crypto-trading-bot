@@ -368,7 +368,7 @@ def tick(client) -> int:
             pass
         msg = build_alert(base, stats, side, day, ticker, liqmap=liqmap)
         import telegram_utils
-        if telegram_utils.send_message(msg, force=True, channel="liq"):
+        if telegram_utils.send_message(msg, force=True, channel="liq", kind="liq"):
             sent += 1
             print(f"[liq] {base} cascade alert: {_usd(stats['total_usd'])} ({side})")
         _last_alert[base] = {"ts": now, "usd": stats["total_usd"]}

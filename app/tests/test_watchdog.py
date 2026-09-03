@@ -226,7 +226,12 @@ def test_only_registered_kinds_can_be_muted(monkeypatch, tmp_path):
     import alert_prefs as P
     monkeypatch.setattr(P, "STORE_FILE", str(tmp_path / "prefs.json"))
     assert P.mute("mvoer") is False
-    assert P.load()["muted"] == []
+    # The typo must add NOTHING. Not "muted is empty" — three kinds are muted
+    # by default now (rsi / flip / s2, the measured losers), and asserting an
+    # empty list would pin the absence of that policy rather than the thing
+    # this test is about.
+    assert "mvoer" not in P.load()["muted"]
+    assert set(P.load()["muted"]) == set(P.MUTED_BY_DEFAULT)
 
 
 def test_mute_survives_a_restart(monkeypatch, tmp_path):
@@ -245,8 +250,12 @@ def test_a_corrupt_prefs_file_does_not_silence_everything(monkeypatch, tmp_path)
     f = tmp_path / "prefs.json"
     f.write_text("{ not json")
     monkeypatch.setattr(P, "STORE_FILE", str(f))
-    assert P.load()["muted"] == []
+    # Falls back to the DEFAULTS, not to everything-muted and not to
+    # everything-on: a corrupt file must not silence the board, and must not
+    # resurrect the noise the defaults exist to stop.
+    assert set(P.load()["muted"]) == set(P.MUTED_BY_DEFAULT)
     assert P.is_muted("mover") is False
+    assert P.is_muted("liq") is False
 
 
 def test_a_prefs_failure_never_eats_an_alert(monkeypatch):

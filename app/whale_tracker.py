@@ -426,7 +426,8 @@ def tick(client=None) -> int:
                 break
             msg = build_alert(label, addr, ev, pos, acct)
             if telegram_utils.send_message(msg, parse_mode="HTML",
-                                           force=True, channel="liq"):
+                                           force=True, channel="liq",
+                                           kind="whale"):
                 sent += 1
                 print(f"[whale] {label} {ev['kind']} {ev.get('side','')} {ev['coin']}")
         state[addr] = cur                     # advance baseline whether or not we alerted
