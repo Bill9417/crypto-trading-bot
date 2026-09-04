@@ -81,7 +81,7 @@ OWNER_IDS = {str(c) for c in (config.CHAT_ID, config.ALERTS_CHAT_ID) if c}
 # to move S1/S3/S4 out of the public group and then let any member type /s3 and
 # read the same state back.
 OWNER_ONLY_COMMANDS = {"report", "positions", "pos", "winrate", "stats", "wr",
-                       "restart", "reboot", "s3", "xaut", "s4", "stockperp"}
+                       "restart", "reboot", "s3", "xaut"}
 PRIVATE_REPLY_COMMANDS = set(OWNER_ONLY_COMMANDS)
 ADMIN_CACHE_SEC = 300
 
@@ -91,7 +91,7 @@ ADMIN_CACHE_SEC = 300
 # attached to a reply DO stay tappable indefinitely (they're part of that
 # specific message, not a suggestion bar), which is the closer fit here.
 REFRESHABLE_CMDS = {"positions", "price", "signals", "watch", "winrate", "alerts",
-                    "liq", "whale", "whaletop", "twnow", "paper", "us", "s4",
+                    "liq", "whale", "whaletop", "twnow", "paper", "us",
                     "s3", "xaut"}
 _admin_cache = {"ts": 0.0, "ids": set()}
 
@@ -440,7 +440,6 @@ HELP = ("🤖 指令列表\n"
         "/whaleadd <0x地址> [名稱] · /whalerm <地址> — 管理追蹤清單（限管理員）\n"
         "/whalesync [dry] — 自動加入排行榜前段的新巨鯨（限管理員）\n"
         "/s3 [標的] — S3 目前為什麼有／沒有部位（擁有者專用, 只私訊回覆）\n"
-        "/s4 — S4 永續掃描目前的設定（擁有者專用, 只私訊回覆）\n"
         "/outcomes — 訊號成績單: 每個訊號 48h 後的真實結果\n"
         "/mom — ETH 14 日動能紙上前測戰績\n"
         "/paper — S1 前測戰績（紙上模擬, 無真實下單）: 完整版 vs 只做多版\n"
@@ -449,7 +448,7 @@ HELP = ("🤖 指令列表\n"
         "/cleanall — 一次清掉記錄功能上線前的全部舊訊息（限管理員, 需確認）\n"
         "/help — 顯示這份清單\n"
         "\n💡 /positions /price /signals /watch /winrate /alerts /liq /whale /twnow /paper "
-        "/s3 /s4 的回覆下方有 🔄 按鈕，點一下就能直接更新，不用重打指令")
+        "/s3 的回覆下方有 🔄 按鈕，點一下就能直接更新，不用重打指令")
 
 
 # ── /price — quick quotes (Binance spot public REST, no key) ────────────────
@@ -543,12 +542,6 @@ def handle(cmd: str, args: str = "", owner: bool = False) -> str:
     if cmd in ("twbuy", "usbuy", "buy"):
         import stock_picks
         return stock_picks.as_text({"twbuy": "tw", "usbuy": "us"}.get(cmd))
-    if cmd in ("s4unblock", "unblock"):
-        import strategy4_exec
-        n = strategy4_exec.unblock(args.strip().upper() + "/USDT:USDT"
-                                   if args.strip() else None)
-        return (f"✅ 已解鎖 {n} 檔，S4 下次遇到會重新嘗試下單。"
-                if n else "沒有被停用的幣種。")
     if cmd in ("picks", "top", "top3"):
         import top_picks
         return top_picks.as_text()
@@ -656,9 +649,6 @@ def handle(cmd: str, args: str = "", owner: bool = False) -> str:
     if cmd == "paper":
         import paper_tracker
         return paper_tracker.report_tg()
-    if cmd in ("s4", "stockperp"):
-        import strategy4
-        return strategy4.report_tg()
     if cmd in ("s3", "xaut"):
         # "why is S3 not in a position right now" — the question that needed a
         # throwaway diagnostic script on 2026-08-08.

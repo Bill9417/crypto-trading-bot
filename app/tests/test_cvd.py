@@ -1,0 +1,229 @@
+"""CVD: the aggressor side when it is known, and never two measurements spliced.
+
+The failure this file mostly exists to prevent is not a wrong number — it is a
+series that changes DEFINITION halfway along with nothing marking the join.
+Real delta (taker-buy volume) and the close-position estimate are different
+measurements: on a doji the estimate is ~0 by construction while real delta can
+be large either way. Glue them together and any level read across the join is
+meaningless, while the line still looks perfectly smooth.
+
+Parity with pine/indicators/CVD_Divergence_PRO.pine is asserted against the
+.pine FILE, because this repo has twice shipped a Python mirror that drifted
+from the chart it claimed to reproduce.
+"""
+import os
+import re
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import cvd as C  # noqa: E402
+
+PINE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__)))), "pine", "indicators", "CVD_Divergence_PRO.pine")
+
+
+def _pine():
+    with open(PINE, encoding="utf-8") as f:
+        return f.read()
+
+
+# ── the aggressor side is used whenever it is known ─────────────────────────
+
+def _bar(o, h, lo, c, v, taker=None):
+    row = [0, o, h, lo, c, v, 0, 0, 0]
+    if taker is not None:
+        row.append(taker)
+    return row
+
+
+def test_real_delta_is_buy_minus_sell_not_an_inference():
+    """75 of 100 lifted the offer -> +50, whatever the bar looked like."""
+    assert C.bar_delta(_bar(1, 2, 0, 1, 100, taker=75)) == pytest.approx(50.0)
+    assert C.bar_delta(_bar(1, 2, 0, 1, 100, taker=25)) == pytest.approx(-50.0)
+    assert C.bar_delta(_bar(1, 2, 0, 1, 100, taker=50)) == pytest.approx(0.0)
+
+
+def test_a_doji_is_where_the_two_methods_disagree_most():
+    """The estimate CANNOT see this and that is the whole argument for real
+    delta: same bar, one says flat, the other says heavily bought."""
+    doji_real = _bar(1.0, 1.2, 0.8, 1.0, 100, taker=90)      # +80
+    doji_est = _bar(1.0, 1.2, 0.8, 1.0, 100)                 # ~0
+    assert C.bar_delta(doji_real) == pytest.approx(80.0)
+    assert abs(C.bar_delta(doji_est)) < 1e-9
+
+
+def test_the_estimate_matches_the_formula_the_pine_draws():
+    """volume × (2·(c−l)/(h−l) − 1), the old strategy4.cvd_series()."""
+    b = _bar(1.0, 4.0, 0.0, 3.0, 100)
+    assert C.bar_delta(b) == pytest.approx(100 * (2 * (3.0 - 0.0) / 4.0 - 1))
+
+
+def test_a_bar_with_no_range_and_no_taker_field_is_zero_not_a_crash():
+    assert C.bar_delta(_bar(1, 1, 1, 1, 100)) == 0.0
+
+
+def test_zero_volume_carries_no_flow():
+    assert C.bar_delta(_bar(1, 2, 0, 1, 0, taker=0)) == 0.0
+
+
+# ── never splice two measurements ───────────────────────────────────────────
+
+def test_one_missing_taker_field_downgrades_the_WHOLE_series():
+    """All-or-nothing. A series real for the recent half and estimated for the
+    older half is two measurements glued together, and the join is invisible."""
+    bars = [_bar(1, 2, 0, 1, 100, taker=75)] * 3 + [_bar(1, 2, 0, 1, 100)] * 2
+    _, src = C.series(bars)
+    assert src == C.ESTIMATE, "a partly-real series was reported as real"
+
+
+def test_a_downgraded_series_uses_the_estimate_for_every_bar(): 
+    """Not just reported as estimate — actually computed that way throughout,
+    or the label lies about the numbers underneath it."""
+    bars = [_bar(1, 2, 0, 2, 100, taker=75)] * 3 + [_bar(1, 2, 0, 2, 100)] * 2
+    vals, src = C.series(bars)
+    assert src == C.ESTIMATE
+    # close at the high -> +volume on every bar under the estimate
+    assert vals[-1] == pytest.approx(500.0)
+
+
+def test_an_impossible_taker_value_is_not_trusted():
+    """buy > volume is a broken feed, not a huge buy."""
+    bars = [_bar(1, 2, 0, 1, 100, taker=500)] * 3
+    _, src = C.series(bars)
+    assert src == C.ESTIMATE
+
+
+def test_the_source_travels_with_the_numbers():
+    """A caller must not have to guess which measurement it is holding."""
+    vals, src = C.series([_bar(1, 2, 0, 1, 100, taker=75)] * 3)
+    assert src in (C.REAL, C.ESTIMATE) and len(vals) == 3
+    assert C.reading([_bar(1, 2, 0, 1, 100, taker=75)] * 300)["source"] == C.REAL
+
+
+# ── detrending, because a running sum diverges with itself ──────────────────
+
+def test_detrending_removes_the_drift_that_manufactures_divergences():
+    """A steadily-rising CVD prints a higher low at every pivot for free. The
+    raw sum climbs without bound; the detrended series must not."""
+    bars = [_bar(1, 2, 0, 2, 100)] * 600          # every bar maximally bought
+    raw, _ = C.series(bars)
+    det = C.detrended(raw, 200)
+
+    # The raw sum climbs without bound, so each pivot low sits above the last
+    # one for free — a "higher low" that is arithmetic, not flow.
+    assert raw[-1] > raw[-100] > raw[-200], "the raw sum should drift"
+
+    # An EMA detrend of a linear ramp settles to a CONSTANT lag, not to zero.
+    # Converged is the property that matters: once it stops growing, a higher
+    # low has to be earned. Asserting det[-1] is small would be asserting the
+    # wrong thing — the first version of this test did, and failed the code
+    # for behaving correctly.
+    late_growth = abs(det[-1] - det[-100])
+    raw_growth = abs(raw[-1] - raw[-100])
+    assert late_growth < raw_growth / 100, (
+        f"the detrended series is still climbing ({late_growth:.1f} over 100 "
+        f"bars vs {raw_growth:.1f} raw) — divergences are still free")
+
+
+def test_a_short_history_reads_as_absent_not_as_flat():
+    """0 means 'flow is exactly at its own baseline' — a real claim. Returning
+    it for a series too short to have a baseline is the fabricated-zero shape
+    this repo has shipped five times."""
+    assert C.reading([_bar(1, 2, 0, 1, 100)] * 5) == {}
+    assert C.reading([]) == {}
+    assert C.reading(None) == {}
+
+
+def test_a_flat_series_reports_no_percentile_rather_than_fifty():
+    """With no range there is no position within it. 50 would be an answer."""
+    r = C.reading([_bar(1, 1, 1, 1, 100)] * 300)
+    assert r == {} or r["pctile"] is None
+
+
+# ── parity with the chart ───────────────────────────────────────────────────
+
+def test_the_detrend_length_matches_the_pine_default():
+    m = re.search(r'detrendLen\s*=\s*input\.int\((\d+)', _pine())
+    assert m, "the .pine no longer declares detrendLen — parity cannot be checked"
+    assert int(m.group(1)) == C.DETREND_LEN, (
+        f"chart detrends over {m.group(1)} bars, Python over {C.DETREND_LEN}")
+
+
+def test_the_pine_states_the_source_and_refuses_to_splice():
+    """The chart must carry the same all-or-nothing rule, or the two disagree
+    about what the line even is."""
+    p = _pine()
+    assert "usingReal" in p and "haveReal" in p
+    assert "blank" in p, "the .pine has no blank state when intrabar data ends"
+    assert re.search(r"blank\s*=\s*useReal and not haveReal", p), \
+        "the .pine falls back to the estimate instead of blanking"
+
+
+def test_the_pine_measures_divergence_on_the_detrended_series():
+    p = _pine()
+    assert re.search(r"osc\s*=\s*cvd\s*-\s*cvdBase", p), \
+        "the chart is measuring divergence on the raw cumulative sum"
+
+
+def test_the_negative_measurement_is_stated_on_the_chart():
+    """CVD as a directional gate measured -0.171R per trade here. A chart that
+    draws the signal without that number invites it to be traded."""
+    p = _pine()
+    assert "-0.171R" in p or "−0.171R" in p, \
+        "the .pine no longer states what CVD measured as a gate"
+
+
+# ── on the page, CVD observes and does not vote ─────────────────────────────
+
+def test_cvd_never_leans_on_the_coin_page():
+    """The composite on /coin is a COUNT of factors leaning long or short, so
+    any read other than neutral enrols CVD as a vote. It was tested as exactly
+    that against the real trade book and measured -0.171R per trade, with the
+    split confounded by meter score. It is shown because it is the only reading
+    there that is not a function of close — and shown without a vote for the
+    same reason."""
+    import coin_analysis as CA
+
+    for bars in ([_bar(1, 2, 0, 2, 100, taker=99)] * 400,      # relentless buying
+                 [_bar(2, 2, 0, 0, 100, taker=1)] * 400,       # relentless selling
+                 [_bar(1, 2, 0, 1, 100)] * 400,                # estimate path
+                 [_bar(1, 2, 0, 1, 100)] * 5,                  # too short
+                 []):
+        r = CA.read_cvd(bars)
+        assert r["read"] == CA.NEUTRAL, (
+            f"CVD voted {r['read']!r} — it would join the long/short count")
+
+
+def test_the_coin_page_states_what_cvd_measured():
+    """A flow reading with no number beside it invites being traded."""
+    import coin_analysis as CA
+
+    r = CA.read_cvd([_bar(1, 2, 0, 2, 100, taker=90)] * 400)
+    assert "-0.171R" in r["note"] or "−0.171R" in r["note"]
+
+
+def test_the_coin_page_says_which_measurement_it_is_showing():
+    import coin_analysis as CA
+
+    real = CA.read_cvd([_bar(1, 2, 0, 2, 100, taker=90)] * 400)
+    est = CA.read_cvd([_bar(1, 2, 0, 2, 100)] * 400)
+    assert real["source"] == C.REAL and est["source"] == C.ESTIMATE
+    assert "真實" in real["note"] and "估算" in est["note"], \
+        "the page does not distinguish measured delta from an inference"
+
+
+def test_cvd_costs_no_extra_request():
+    """It reads the 15m series coin_analysis already fetches. A second fetch
+    for a non-voting panel would be paying for nothing."""
+    import inspect
+
+    import coin_analysis as CA
+
+    src = inspect.getsource(CA.analyse) + inspect.getsource(CA.read_cvd)
+    assert "read_cvd(k15)" in inspect.getsource(CA) or "read_cvd(k15)" in src, \
+        "CVD is not reading the already-fetched 15m series"
+    assert "_get(" not in inspect.getsource(CA.read_cvd), \
+        "read_cvd makes its own request"

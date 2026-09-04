@@ -128,6 +128,36 @@ def read_funding(current: float, history: list) -> dict:
             "note": "空單付錢給多單且異常高 —— 擁擠的空方"}
 
 
+def read_cvd(k15: list) -> dict:
+    """Cumulative volume delta, detrended — flow, NOT a direction.
+
+    `read` is ALWAYS NEUTRAL, deliberately. The composite on this page is a
+    COUNT of factors leaning long or short, so any read other than neutral
+    enrols CVD as a vote. It was tested as exactly that against this project's
+    real trade book (n=136 live closes) and did not survive:
+
+        CVD rising at entry   -0.171R (n=62)   vs   +0.326R not-rising
+        Spearman(slope, R)    rho -0.037, permutation p = 0.77
+
+    and the split is confounded with meter score (56.0 rising vs 37.2 not), so
+    "CVD rising" largely restates "high score", separately measured as negative
+    expectancy. It is shown because it is the one reading here that is not a
+    function of close, and it is shown WITHOUT a vote for the same reason.
+    """
+    import cvd as _cvd
+    r = _cvd.reading(k15)
+    if not r:
+        return {"read": NEUTRAL, "note": "K 線不足，無法算出基準"}
+    src = "真實主動買賣" if r["source"] == _cvd.REAL else "收盤位置估算"
+    where = "基準之上" if r["detrended"] > 0 else "基準之下"
+    pct = r.get("pctile")
+    band = "" if pct is None else f"（近 200 根的第 {pct:.0f} 百分位）"
+    return {"read": NEUTRAL, "value": r["detrended"], "pctile": pct,
+            "source": r["source"],
+            "note": f"資金流在{where}{band} · 來源：{src}"
+                    f" —— 只看不投票：當方向濾網實測每筆 -0.171R"}
+
+
 def read_taker(buy_vol: float, sell_vol: float) -> dict:
     """Taker buy vs sell volume — who was the AGGRESSOR.
 
@@ -262,6 +292,11 @@ def _build(sym: str) -> dict:
     total = sum(float(c[5]) for c in k1h[-5:-1])
     taker = read_taker(buy, max(0.0, total - buy))
 
+    # CVD off the 15m series that is ALREADY fetched above — 400 bars, which is
+    # what a 200-bar detrend needs and the 48-bar 1h series cannot give. No
+    # extra request.
+    cvd_r = read_cvd(k15)
+
     # OI: 1h change, plus notional and its share of market cap
     oi_amt = [float(r["sumOpenInterest"]) for r in oih]
     oi_val = [float(r["sumOpenInterestValue"]) for r in oih]
@@ -286,6 +321,9 @@ def _build(sym: str) -> dict:
         _factor("oi", "市場結構 · 未平倉", f"{oi_pct:+.2f}% (1h)", oi),
         _factor("taker", "主動買賣 · 誰在追價",
                 f"買 {taker.get('share') or 0:.1f}%", taker),
+        _factor("cvd", "資金流 CVD · 主動買賣累積",
+                "—" if cvd_r.get("pctile") is None
+                else f"第 {cvd_r['pctile']:.0f} 百分位", cvd_r),
         _factor("structure", "價格結構", struct.get("note", ""), struct),
         _factor("m1", "動能 1H", f"{m1:+.2f}%" if m1 is not None else "—",
                 {"read": m1r, "note": "近一小時價格方向"}),
