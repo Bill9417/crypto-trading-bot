@@ -1,1 +1,1 @@
-{"rows": [{"key": "s6|AAA|1700777600", "ticker": "AAA", "side": "long", "signal_close": 95.0, "bar_ts": 1700777600, "fired_ts": 1.0, "entry": null, "entry_ts": null, "exit_price": null, "exit_ts": null, "held_days": null, "exit_reason": null, "gross_pct": null, "net_pct": null, "cost_pct": 0.06, "rsi": 5.0}], "since": 1.0, "settled_ts": 2000003601.0}
+{"rows": [], "since": null}

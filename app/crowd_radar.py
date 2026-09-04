@@ -619,7 +619,11 @@ def scan(symbols: list = None, now: float = None, store: dict = None,
 # carries public market data and no balance, size, leverage or margin. There is
 # a test asserting exactly that — see telegram_utils' note on channel defaults,
 # which is the mistake this repo has already made once.
-ALERT_CHANNEL = os.getenv("CROWD_CHANNEL", "signals")
+# Its own topic since 2026-09-04. It shared 訊號 with S2 signals, flips and
+# movers, where an OI build read as one more signal among many — and it is not
+# a signal, it is a position change. Falls back to signals if the topic id is
+# ever missing, so a bad config loses the topic rather than the alert.
+ALERT_CHANNEL = os.getenv("CROWD_CHANNEL", "oi")
 
 
 def _send(msg: str) -> None:

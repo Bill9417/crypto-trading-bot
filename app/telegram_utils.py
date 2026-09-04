@@ -15,6 +15,7 @@ from config import (
     TELEGRAM_EVENTS_THREAD_ID,
     TELEGRAM_GROUP_CHAT_ID,
     TELEGRAM_LIQ_THREAD_ID,
+    TELEGRAM_OI_THREAD_ID,
     TELEGRAM_QUIET,
     TELEGRAM_REPORT_THREAD_ID,
     TELEGRAM_SIGNALS_THREAD_ID,
@@ -46,6 +47,7 @@ _TOPIC_THREAD = {
     "report": TELEGRAM_REPORT_THREAD_ID or TELEGRAM_ALERTS_THREAD_ID,
     "twstocks": TELEGRAM_TWSTOCKS_THREAD_ID or TELEGRAM_ALERTS_THREAD_ID,
     "liq": TELEGRAM_LIQ_THREAD_ID or TELEGRAM_ALERTS_THREAD_ID,
+    "oi": TELEGRAM_OI_THREAD_ID or TELEGRAM_SIGNALS_THREAD_ID,
 }
 
 # Telegram hard limits (observed live 2026-07-12): ~20 messages/minute to the
@@ -466,8 +468,19 @@ def redact(text) -> str:
     return _TOKEN_RE.sub(r"\1***", str(text))
 
 
-def send_message(message, parse_mode=None, *, force=False, retries=2, channel="alerts",
-                 reply_markup=None, kind=None):
+# THE DEFAULT FAILS SAFE, and it did not always. It was "alerts", a topic in
+# the JOINABLE group, so any call site that simply forgot `channel=` published
+# to everyone holding the invite link. That is not hypothetical: daily_risk
+# broadcast the account's realised P&L to the whole group on the worst day of
+# the month, and three other modules carry comments explaining that they pass
+# channel="private" specifically to escape this default.
+#
+# "private" is the owner's DM. A forgotten channel now costs the owner one
+# message they did not need, instead of publishing something they did not mean
+# to publish. tests/test_telegram_channels.py pins it, because the safety here
+# is entirely in which way the mistake falls.
+def send_message(message, parse_mode=None, *, force=False, retries=2,
+                 channel="private", reply_markup=None, kind=None):
     """Long messages are split on line boundaries and sent as in-order
     chunks; returns True only when EVERY chunk was delivered. See _route()
     for the channel routing rules.

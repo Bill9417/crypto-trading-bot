@@ -34,6 +34,12 @@ import statistics
 import time
 
 
+# Nothing in this project was recorded before it existed. A stamp older than
+# this is a fixture or a corrupted read, never history — and a book claiming to
+# have been tracking since 1970 overstates its own evidence by 56 years.
+PROJECT_EPOCH = 1735689600.0        # 2025-01-01 UTC
+
+
 class Book:
     """One strategy's forward record. Percent per trade, entry to exit.
 
@@ -111,7 +117,13 @@ class Book:
             if sig.get(f) is not None:
                 row[f] = sig[f]
         store["rows"].append(row)
-        if store.get("since") is None:
+        # `since` is the page's "tracking since" claim, so an impossible value
+        # is a false statement about how long this has been measured — S6's
+        # book said 1970 because a fixture wrote fired_ts=1.0. Only clearly
+        # impossible stamps are replaced; a merely surprising one is left
+        # alone, because silently rewriting real history is the worse failure.
+        _since = store.get("since")
+        if not isinstance(_since, (int, float)) or not (PROJECT_EPOCH < _since <= now_ts):
             store["since"] = now_ts
         return True
 
@@ -156,7 +168,23 @@ class Book:
         waiting = [r for r in store["rows"] if r.get("exit_price") is None]
         if not waiting:
             return {"settled": 0, "open": 0, "rows": len(store["rows"])}
-        if now_ts - float(store.get("settled_ts") or 0) < self.settle_every_sec:
+        # CLAMPED TO NOW. A stamp AHEAD of the clock makes this difference
+        # negative, which is < settle_every_sec, so the book stops settling —
+        # silently, and for as long as the stamp says. S6's book carried
+        # settled_ts = 2033-05-18 (a test fixture written into the production
+        # file before the isolation guard existed) and had therefore recorded
+        # nothing for months, on the strategy with the best evidence behind it.
+        #
+        # A stored timestamp is data, not a fact about time. Bounding it here
+        # makes the whole class impossible rather than repairing one file:
+        # a clock jump, a bad restore, or another stray write can no longer
+        # switch a book off.
+        # A future stamp means UNKNOWN, not "just settled". Clamping it to
+        # now would read as a settle that had happened this instant and skip
+        # the pass anyway — the same freeze with a shorter fuse.
+        _stamp = float(store.get("settled_ts") or 0)
+        last_settle = _stamp if _stamp <= now_ts else 0.0
+        if now_ts - last_settle < self.settle_every_sec:
             return {"settled": 0, "open": len(waiting),
                     "rows": len(store["rows"])}
         n = self.settle(store, client, now_ts)

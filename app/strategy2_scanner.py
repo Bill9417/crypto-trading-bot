@@ -643,6 +643,9 @@ def scan_once(client, recent: list, last_alert: dict, pending: list) -> list:
                 try:
                     by_line = bybit_data.price_line(base_, fallback_price=mv["price"])
                     telegram_utils.send_message(
+                        # A mover is market news, so it goes to 訊號 rather
+                        # than to the general 警報 topic, which is retired.
+                        channel="signals",
                         kind="mover",
                         message=f"{arrow} {zh} MOVER · {base_} 一小時 {mv['chg_1h']:+.1f}%\n"
                         f"成交量 {mv['vol_mult']:.1f}× 平常 · 24h {mv['chg_24h']:+.1f}%"

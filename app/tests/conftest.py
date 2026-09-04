@@ -9,6 +9,8 @@ Donchian breakout + ATR buffer, EMA200 side, ADX≥25 & rising, volume gate.
 import math
 import os
 
+import importlib
+
 import pytest
 
 # ── One working directory, whichever way pytest was invoked ─────────────────
@@ -163,6 +165,32 @@ def _no_live_side_effects(request, monkeypatch, tmp_path):
     # test that thread would outlive the case that spawned it and reach for the
     # real TWSE/Yahoo endpoints after the guard has been torn down, so the
     # whole mechanism is switched off and the fetch stays inline.
+    # ── THE FORWARD RECORD IS THE DELIVERABLE, so no test may touch it ────
+    # tests/test_paper_settle.py called S6O.save()/S6O.tick() on the real
+    # module, which wrote the PRODUCTION book. run_all.sh runs this suite as
+    # its pre-flight gate, so EVERY RESTART wiped S6's record and left
+    # settled_ts = 2033-05-18 behind — and paper_book.tick() then returned
+    # early forever, because now - settled_ts was negative. S6 had fired 3
+    # signals on 09-02 and 3 more on 09-03; none of them survived. It is the
+    # best-evidenced rule in the project and it had been recording nothing.
+    #
+    # Redirected per BOOK, not per test: a module-level STORE_FILE plus the
+    # Book instance that captured its value at import time. Patching only the
+    # module constant leaves the Book still pointing at the real file, which
+    # is exactly how this got through.
+    for _name in ("strategy5_outcomes", "strategy6_outcomes",
+                  "strategy7_outcomes", "strategy8_outcomes"):
+        try:
+            _mod = importlib.import_module(_name)
+        except Exception:                       # noqa: BLE001 — absent is fine
+            continue
+        _tmp = str(tmp_path / f"{_name}.json")
+        if hasattr(_mod, "STORE_FILE"):
+            monkeypatch.setattr(_mod, "STORE_FILE", _tmp)
+        _bk = getattr(_mod, "_BOOK", None)
+        if _bk is not None:
+            monkeypatch.setattr(_bk, "store_file", _tmp)
+
     import stocks_data
     monkeypatch.setattr(stocks_data, "BACKGROUND_REFRESH", False)
     monkeypatch.setattr(copy_engine, "STATUS_FILE", str(tmp_path / "copy_status.json"))

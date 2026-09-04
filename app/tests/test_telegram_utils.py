@@ -114,7 +114,11 @@ def test_send_message_records_message_id(monkeypatch, tmp_path):
           [FakeResp(200, {"ok": True, "result": {"message_id": 55}})],
           calls, sleeps)
     monkeypatch.setattr(T, "SENT_LOG", str(tmp_path / "ledger.json"))
-    assert T.send_message("hi", force=True) is True
+    # channel="signals" is stated, not inherited. This case is about the
+    # LEDGER, and it used to lean on send_message()'s default being a group
+    # topic — which is precisely the reliance the default was changed to end,
+    # so leaving it implicit would have quietly re-tested the wrong thing.
+    assert T.send_message("hi", force=True, channel="signals") is True
     log = T._load_sent()
     assert len(log) == 1
     assert log[0]["mid"] == 55 and log[0]["chat"] == "-100123"
@@ -394,3 +398,73 @@ def test_run_clean_async_skips_when_already_running(monkeypatch):
         T._ac_thread_lock.release()
     T._run_clean_async(24)                                # lock free now → runs
     assert calls == [24]
+
+
+# ── the default must fail toward the owner, never toward the group ──────────
+
+def test_the_default_channel_is_the_owner_dm():
+    """It was "alerts", a topic in the JOINABLE group, so any call site that
+    simply forgot channel= published to everyone holding the invite link.
+    daily_risk broadcast the account's realised P&L that way on the worst day
+    of the month, and three modules still carry comments explaining that they
+    pass channel="private" specifically to escape this default.
+
+    The safety here is entirely in which way the mistake falls, so it is the
+    DEFAULT that is pinned, not any one call site.
+    """
+    import inspect
+
+    import telegram_utils as T
+
+    assert inspect.signature(T.send_message).parameters["channel"].default \
+        == "private", "a forgotten channel= publishes to the joinable group"
+
+
+def test_no_module_still_relies_on_the_old_public_default():
+    """A call site written before the default changed reads the same either
+    way, so the grep is on what is ABSENT: any send with no channel at all."""
+    import os
+    import re
+
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    offenders = []
+    for name in sorted(os.listdir(root)):
+        if not name.endswith(".py") or name in ("telegram_utils.py", "executor.py"):
+            continue                      # executor.py wraps its own default
+        with open(os.path.join(root, name), encoding="utf-8") as f:
+            src = f.read()
+        if "send_message" not in src:
+            continue
+        # strip comments so prose about the default is not read as a call
+        code = "\n".join(re.sub(r"#.*$", "", ln) for ln in src.split("\n"))
+        for m in re.finditer(r"(?<!def )send_message\(", code):
+            seg, depth, end = code[m.start():m.start() + 900], 0, None
+            for i, ch in enumerate(seg):
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                    if depth == 0:
+                        end = i
+                        break
+            call = seg[:end] if end else seg
+            if "channel" not in call:
+                offenders.append(f"{name}:{code[:m.start()].count(chr(10)) + 1}")
+    assert not offenders, (
+        "these sends state no channel, so they inherit the default: "
+        + ", ".join(offenders))
+
+
+def test_the_oi_topic_is_wired_and_falls_back_to_signals():
+    """🐋 OI 異常 has its own topic. If its thread id is ever missing the alert
+    must still be delivered — a bad config should cost the topic, not the
+    alert."""
+    import telegram_utils as T
+
+    assert "oi" in T._TOPIC_THREAD, "the OI topic is not registered"
+    assert T._TOPIC_THREAD["oi"], "the OI topic resolves to no thread at all"
+
+    import crowd_radar as CR
+
+    assert CR.ALERT_CHANNEL == "oi", \
+        f"the OI radar posts to {CR.ALERT_CHANNEL!r}, not its own topic"

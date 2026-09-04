@@ -113,3 +113,166 @@ def test_note_keeps_what_the_detector_measured():
            "UNI", store=store, now_ts=1)
     r = store["rows"][0]
     assert (r["rsi"], r["k"], r["hist"]) == (62.1, 80.3, 0.09)
+
+
+# ── a stored timestamp is data, not a fact about time ───────────────────────
+
+def _book(PB, tmp_path):
+    """Keyword-only constructor; bars_for is a FACTORY, not a function."""
+    return PB.Book(prefix="t", store_file=str(tmp_path / "b.json"),
+                   cost_pct=0.1, should_exit=lambda bars, held: "",
+                   bars_for=lambda now_ts, client: {})
+
+
+def test_a_settled_stamp_from_the_future_cannot_switch_a_book_off(tmp_path):
+    """S6's book carried settled_ts = 2033-05-18 — a test fixture written into
+    the production file before the isolation guard existed. now - settled_ts
+    was NEGATIVE, which is < settle_every_sec, so tick() returned early every
+    time. The book with the best evidence behind it recorded nothing for
+    months, silently, and would not have resumed until 2033.
+
+    The gate is clamped to now, so a future stamp costs one wasted settle pass
+    instead of switching the book off.
+    """
+    import time
+
+    import paper_book as PB
+
+    b = _book(PB, tmp_path)
+    store = {"rows": [{"key": "k", "entry": 1.0, "exit_price": None}],
+             "settled_ts": time.time() + 86400 * 3000}      # ~2033
+    b.save(store)
+    calls = []
+    b.settle = lambda st, cl, nt: (calls.append(nt) or 0)
+    b.tick()
+    assert calls, "a future settled_ts still disables settling"
+
+
+def test_an_ordinary_recent_settle_is_still_rate_limited(tmp_path):
+    """The clamp must not turn the hourly gate off — that would re-fetch bars
+    on every sweep for every book."""
+    import time
+
+    import paper_book as PB
+
+    b = _book(PB, tmp_path)
+    b.save({"rows": [{"key": "k", "entry": 1.0, "exit_price": None}],
+            "settled_ts": time.time() - 5})
+    calls = []
+    b.settle = lambda st, cl, nt: (calls.append(nt) or 0)
+    b.tick()
+    assert not calls, "the hourly gate is gone; every sweep would re-fetch bars"
+
+
+def test_an_impossible_since_is_not_reported_as_history(tmp_path):
+    """"Tracking since 1970" overstates the evidence by 56 years. Only clearly
+    impossible stamps are replaced — rewriting real history would be worse."""
+    import time
+
+    import paper_book as PB
+
+    now = time.time()
+    b = _book(PB, tmp_path)
+    for bad in (1.0, 0, None, "x", now + 86400 * 400):
+        store = {"rows": [], "since": bad}
+        b.note({"key": f"k{bad}", "side": "long", "close": 1.0, "ts": 1}, "T", store, now_ts=now)
+        assert store["since"] == now, f"{bad!r} survived as a tracking date"
+
+    real = now - 86400 * 30
+    store = {"rows": [], "since": real}
+    b.note({"key": "k2", "side": "long", "close": 1.0, "ts": 2}, "T", store, now_ts=now)
+    assert store["since"] == real, "a real tracking date was overwritten"
+
+
+def test_no_shipped_book_carries_an_impossible_stamp():
+    """The repair, pinned. A fixture in a production book is not a test
+    problem once it is written — it is a book that stops working."""
+    import glob
+    import json
+    import os
+    import time
+
+    import paper_book as PB
+
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    now = time.time()
+    bad = []
+    for f in sorted(glob.glob(os.path.join(root, "s?_outcomes.json"))):
+        with open(f, encoding="utf-8") as fh:
+            d = json.load(fh)
+        name = os.path.basename(f)
+        for k in ("settled_ts", "since"):
+            v = d.get(k)
+            if v is None:
+                continue
+            if not isinstance(v, (int, float)) or v > now + 86400:
+                bad.append(f"{name}:{k}={v} is in the future")
+            elif v <= PB.PROJECT_EPOCH:
+                bad.append(f"{name}:{k}={v} predates the project")
+        for r in d.get("rows") or []:
+            if str(r.get("ticker") or "") in ("AAA", "BBB", "TEST"):
+                bad.append(f"{name}: fixture row {r.get('key')!r}")
+    assert not bad, "poisoned books: " + "; ".join(bad)
+
+
+# ── no test may write the forward record ────────────────────────────────────
+
+@pytest.mark.parametrize("name", ["strategy5_outcomes", "strategy6_outcomes",
+                                  "strategy7_outcomes", "strategy8_outcomes"])
+def test_the_production_book_is_unreachable_from_a_test(name):
+    """The forward record IS the deliverable here — every engine is paper by
+    decision, so the book is the only thing that can ever settle whether a rule
+    pays. tests/test_paper_settle.py called S6O.save()/S6O.tick() on the real
+    module, and run_all.sh runs this suite as its restart gate, so EVERY
+    RESTART wiped S6's record and left settled_ts = 2033 behind, which froze
+    the book permanently. S6 had fired 3 signals on 09-02 and 3 on 09-03;
+    none survived.
+
+    Both seams are checked. The module constant is what a test patches by
+    hand; the Book instance captured that value at IMPORT time, so patching
+    only the constant leaves the writer still aimed at the real file — which
+    is precisely how this got through.
+    """
+    import importlib
+    import os
+
+    mod = importlib.import_module(name)
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    real = os.path.join(root, os.path.basename(
+        getattr(mod, "STORE_FILE", "x.json")))
+    assert os.path.abspath(mod.STORE_FILE) != os.path.abspath(real), \
+        f"{name}.STORE_FILE still points at the production book"
+
+    book = getattr(mod, "_BOOK", None)
+    if book is not None:
+        assert os.path.abspath(book.store_file) != os.path.abspath(real), \
+            f"{name}._BOOK.store_file still points at the production book"
+
+
+def test_writing_through_the_module_lands_in_the_sandbox():
+    """Behavioural, not a path comparison: prove a real save() cannot reach
+    the repo. A redirect that only fools a string check is not a redirect."""
+    import os
+
+    import strategy6_outcomes as S6O
+
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    prod = os.path.join(root, "s6_outcomes.json")
+    keep = None
+    if os.path.exists(prod):
+        with open(prod, encoding="utf-8") as fh:
+            keep = fh.read()
+    before = os.path.getmtime(prod) if os.path.exists(prod) else None
+    try:
+        S6O.save({"rows": [{"key": "s6|SENTINEL|1", "ticker": "SENTINEL"}],
+                  "since": 1.0})
+        after = os.path.getmtime(prod) if os.path.exists(prod) else None
+        assert before == after, "save() reached the production book"
+    finally:
+        # If the guard IS broken this probe has just overwritten the real
+        # record, so put it back. A test that proves the book is unprotected
+        # must not be the thing that destroys it.
+        if keep is not None:
+            with open(prod, "w", encoding="utf-8") as fh:
+                fh.write(keep)

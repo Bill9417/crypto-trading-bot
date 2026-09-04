@@ -562,12 +562,21 @@ def test_a_symbol_already_over_the_gate_still_gets_a_fresh_reading():
 
 
 # ── where the alert lands (2026-08-13) ──────────────────────────────────────
-def test_alerts_go_to_the_topic_the_scanner_posts_to():
+def test_alerts_go_to_a_topic_that_actually_resolves():
     """It shipped to 💥 清算, on the reasoning that positioning belongs beside
-    liquidations. Tidy and wrong: the owner reads scanner output in 訊號, so
-    the alerts were technically delivered and effectively invisible."""
-    import strategy2_scanner  # noqa: F401 — the module that owns that topic
-    assert C.ALERT_CHANNEL == "signals"
+    liquidations. Tidy and wrong: the owner reads scanner output elsewhere, so
+    the alerts were technically delivered and effectively invisible. It then
+    moved to 訊號, and on 2026-09-04 to its OWN topic at the owner's request —
+    an OI build is a position change, not one more signal among many.
+
+    The durable assertion is not WHICH topic but that the topic RESOLVES: a
+    channel name with no thread behind it is the same invisibility in a new
+    place.
+    """
+    import telegram_utils as T
+    assert C.ALERT_CHANNEL == "oi"
+    assert T._TOPIC_THREAD.get(C.ALERT_CHANNEL), \
+        f"{C.ALERT_CHANNEL!r} resolves to no thread — the alerts vanish"
 
 
 def test_the_alert_channel_is_never_a_private_one(monkeypatch):

@@ -139,7 +139,10 @@ def tick(client) -> int:
     fired = 0
     for msg in msgs:
         try:
-            if telegram_utils.send_message(msg, force=True, channel="alerts", kind="price"):
+            # channel="private": a price level is something a person set for
+            # themselves, not a scanner finding the group asked for.
+            if telegram_utils.send_message(msg, force=True,
+                                           channel="private", kind="price"):
                 fired += 1
             print(f"[alerts] {msg.splitlines()[0]}")
         except Exception as exc:  # noqa: BLE001 — one send must not kill the tick

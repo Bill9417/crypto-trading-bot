@@ -1705,7 +1705,8 @@ def send_batch_alerts(alerts, chunk_size=20):
         header = (f"📊 RSI 極端值 Extremes — {len(alerts)} 幣{part}  ·  {tw_time} 台北\n"
                   f"🟢 = 超賣(可能反彈) · 🔴 = 超買(可能回落)")
         message = "\n".join([header, ""] + [_rsi_alert_line(a) for a in chunk])
-        sent = send_message(message, parse_mode="HTML", kind="rsi")
+        sent = send_message(message, parse_mode="HTML", kind="rsi",
+                            channel="signals")
         if sent:
             total_sent += len(chunk)
             print(f"Batch RSI-extreme alert sent ({i+1}-{i+len(chunk)}/{len(alerts)}): {len(chunk)} coins.")
@@ -1723,7 +1724,7 @@ def send_compact_alert(symbol, timeframe, rsi, candle_close_price, trigger, cand
     })
     message = f"📊 RSI Extreme · {state_label}  ·  {tw_time} TW\n\n{line}"
 
-    sent = send_message(message, parse_mode="HTML")
+    sent = send_message(message, parse_mode="HTML", channel="signals")
     if sent:
         print(f"Alert sent for {symbol}: {state_label} RSI {rsi:.2f}")
     else:

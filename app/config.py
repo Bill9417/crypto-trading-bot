@@ -141,6 +141,12 @@ TELEGRAM_TWSTOCKS_THREAD_ID = os.getenv("TELEGRAM_TWSTOCKS_THREAD_ID", "")
 # Seventh topic thread: "💥 清算" — BTC/ETH liquidation-cascade (stop-run)
 # alerts from liq_alerts.py. Empty = falls back into Alerts.
 TELEGRAM_LIQ_THREAD_ID = os.getenv("TELEGRAM_LIQ_THREAD_ID", "")
+
+# 🐋 OI 異常 gets its OWN topic. It used to share 訊號 with S2 signals, flips
+# and movers, where a build in open interest read as one more signal among
+# many — and it is not a signal, it is a position change. Created 2026-09-04
+# at the owner's request, replacing the general 警報 topic.
+TELEGRAM_OI_THREAD_ID = os.getenv("TELEGRAM_OI_THREAD_ID", "")
 # Eighth topic thread: "📈 S1 交易訊號" — the Strategy-1 copy-trade feed. The
 # full live trade lifecycle (掛單 → 進場成交 → TP1/停損/止盈/保本 → 取消) in
 # 中文 with Bybit prices/links, so followers can mirror the trades. Empty =

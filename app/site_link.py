@@ -87,7 +87,8 @@ def tick() -> bool:
     changed = False
     if state.get("tg") != url:
         import telegram_utils
-        if telegram_utils.send_message(announce_text(url), force=True):
+        if telegram_utils.send_message(announce_text(url), force=True,
+                                       channel="private"):
             state["tg"] = url
             changed = True
     if line_push.enabled() and state.get("line") != url:
