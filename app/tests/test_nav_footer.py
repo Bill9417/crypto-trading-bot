@@ -130,10 +130,32 @@ def test_the_fade_does_not_paint_over_the_hairline_it_sits_above(page):
         "document.querySelector('.wsb-foot').getBoundingClientRect().top")
 
     def rule_row():
-        buf = page.screenshot(clip={"x": 40, "y": top - 3, "width": 4,
-                                    "height": 8})
+        """The border row, found by POSITION.
+
+        This sampled an 8px strip from top-3 and took the brightest row, on the
+        assumption that nothing brighter than the hairline could be in it. That
+        held when the strip was empty above the footer. It is not true any
+        more: the sidebar has grown past its scroll height (the docstring above
+        says 1036; it is 1195 now), so a .wsb-group label now sits at top-3,
+        and the fade dims it — which is the fade's entire job.
+
+        Measured, that is exactly what the old sampling reported:
+
+            row         0             1            2           3 <- hairline
+            with fade   (31,35,42)    (23,26,32)   (10,11,15)  (31,32,35)
+            without     (91,100,115)  (70,78,90)   (11,12,16)  (31,32,35)
+
+        The hairline is IDENTICAL either way — the rule this test exists to
+        protect was never broken. max() was reading the nav label above it and
+        reporting the fade doing its job as the fade doing damage.
+
+        A three-pixel window centred on the border keeps the brightest-row
+        trick (which is what makes this robust to a half-pixel top) while
+        excluding whatever happens to be scrolled above the footer.
+        """
+        buf = page.screenshot(clip={"x": 40, "y": top - 1, "width": 4,
+                                    "height": 3})
         img = Image.open(BytesIO(buf)).convert("RGB")
-        # the border is the brightest row in the strip
         rows = [img.getpixel((2, y)) for y in range(img.height)]
         return max(rows, key=sum)
 
