@@ -2359,19 +2359,62 @@
             '</div>';
     };
 
-    window.wolfMoreTile = function (n, href) {
+    // Rows the reader has expanded. Kept OUTSIDE the render because every one
+    // of these strips repaints on a 120-180s poll — without this the row would
+    // collapse again under the reader's cursor, the same problem the evidence
+    // drawer had to solve.
+    window.WOLF_SHOWN_ALL = {};
+
+    window.wolfMoreTile = function (n, rowId) {
         if (!n || n < 1) return '';
-        return '<a href="' + (href || '#') + '" class="sig-card" style="' +
+        // A BUTTON, not <a href="#">. It was a link with no destination — all
+        // three call sites passed only the count — so tapping "+16" did
+        // nothing, and the sixteen cards it counted had been sliced away and
+        // never built in the first place.
+        return '<button type="button" class="sig-card sig-more" ' +
+            'data-more="' + String(rowId || '').replace(/"/g, '') + '" style="' +
             'width:118px; display:flex; flex-direction:column; align-items:center;' +
-            'justify-content:center; --sig-c:rgba(255,255,255,.18);">' +
+            'justify-content:center; --sig-c:rgba(255,255,255,.18); cursor:pointer;' +
+            'font-family:inherit; color:inherit; text-align:center;">' +
             '<div style="font-size:1.35rem; font-weight:900;">+' + n + '</div>' +
             // One phrase, not "還有 " + n + " 檔未顯示": the leading fragment
             // sits inside 順勢那半邊還有 elsewhere on this page and the
-            // substring translator would have corrupted it.
-            '<div class="sig-dim" style="text-align:center;">+' + n + '<br>' +
-            (window.wolfLang && window.wolfLang() === 'zh' ? '未顯示' : 'not shown') +
-            '</div></a>';
+            // substring translator would have corrupted it. The count is NOT
+            // repeated here — it is the big number above, and printing it
+            // twice read as two different figures.
+            '<div class="sig-dim">' +
+            (window.wolfLang && window.wolfLang() === 'zh' ? '點開看全部' : 'show all') +
+            '</div></button>';
     };
+
+    // Build a capped strip. EVERYTHING is rendered; the overflow is hidden and
+    // the tile reveals it. Slicing threw the extra cards away, so there was
+    // nothing for the tile to show even once it became clickable.
+    window.wolfCapped = function (list, cap, rowId) {
+        list = list || [];
+        if (window.WOLF_SHOWN_ALL[rowId] || list.length <= cap) {
+            return list.join('');
+        }
+        var hidden = list.slice(cap).map(function (h) {
+            return h.replace('class="sig-card"', 'class="sig-card sig-hid"');
+        });
+        return list.slice(0, cap).concat(hidden).join('') +
+               window.wolfMoreTile(list.length - cap, rowId);
+    };
+
+    document.addEventListener('click', function (ev) {
+        var b = ev.target && ev.target.closest && ev.target.closest('.sig-more');
+        if (!b) return;
+        ev.preventDefault();
+        window.WOLF_SHOWN_ALL[b.getAttribute('data-more') || ''] = true;
+        var row = b.parentNode;
+        if (row) {
+            row.querySelectorAll('.sig-hid').forEach(function (el) {
+                el.classList.remove('sig-hid');
+            });
+        }
+        b.remove();
+    });
     window.wolfSigCard = function (c) {
         function esc(t) {
             return String(t == null ? '' : t).replace(/[&<>"]/g, function (x) {
@@ -3826,7 +3869,11 @@
                     if(r.symbol && !seen[r.symbol]){ seen[r.symbol]=1; rows.push(r); }
                 });
                 if (rows.length){
-                    row.innerHTML = rows.slice(0,14).map(tile).join('');
+                    // Was rows.slice(0,14) with NO tile at all — anything past
+                    // the fourteenth vanished with nothing on screen to say so.
+                    // The other strips at least printed a "+N" (which did not
+                    // work either); this one said nothing.
+                    row.innerHTML = wolfCapped(rows.map(tile), 14, 'vegas-row');
                 } else if (!d || !d.ran_ts){
                     row.innerHTML='<div style="font-size:.7rem;color:var(--wolf-muted,#8a99ad);line-height:1.6;padding:2px 0;">掃描器還沒跑第一輪（每小時一次）</div>';
                 } else {
@@ -3892,7 +3939,7 @@
                 live = live.slice().sort(function(a,b){
                     return (b.tf5==='agree') - (a.tf5==='agree');
                 });
-                row.innerHTML = live.length ? live.slice(0,14).map(function(z){
+                var _z = live.map(function(z){
                     var sell = z.side==='short';
                     var col = sell ? '#f87171' : '#4ade80';
                     var stop = Number(z.stop_pct)||0;
@@ -3948,7 +3995,9 @@
                             [z.blue_sky?'上方無壓':'', !!z.blue_sky]
                         ].filter(function(t){return t[0];})
                     });
-                }).join('') + wolfMoreTile(live.length - 14)
+                });
+                row.innerHTML = live.length
+                    ? wolfCapped(_z, 14, 'zone-row')
                     : '<div class="analytics-subtitle">目前沒有價格回到區間'
                        + (d && d.lifetime_n===0 ? '（掃描器剛重啟，等下一輪）' : '') + '</div>';
 
@@ -4154,8 +4203,7 @@
                 var rows = d.shorts || [], m = d.short_measured || {};
                 if (!rows.length) { wrap.hidden = true; return; }
                 wrap.hidden = false;
-                document.getElementById('flip-short-row').innerHTML =
-                    rows.slice(0, 12).map(function (f) {
+                var _s = rows.map(function (f) {
                         var clear = f.blue_sky;
                         return wolfSigCard({
                             id: 'S' + (f.symbol || f.base), base: f.base,
@@ -4176,7 +4224,9 @@
                             since: (f.live_px && f.price)
                                 ? (f.live_px - f.price) / f.price * 100 : null
                         });
-                    }).join('') + wolfMoreTile(rows.length - 12);
+                });
+                document.getElementById('flip-short-row').innerHTML =
+                    wolfCapped(_s, 12, 'flip-short-row');
                 // The same verdict strip the long side gets, so "no edge" and
                 // "negative" are stated in one visual language rather than one
                 // being a coloured box and the other a paragraph.
@@ -4273,8 +4323,7 @@
                         var seen = {}, uniq = [];
                         live.forEach(function(f){ if(!seen[f.key]){seen[f.key]=1;uniq.push(f);} });
                         row.innerHTML = uniq.length
-                            ? uniq.slice(0,12).map(chip).join('') +
-                              wolfMoreTile(uniq.length - 12)
+                            ? wolfCapped(uniq.map(chip), 12, 'flip-row')
                             : '<div class="analytics-subtitle">目前沒有翻轉形態 —— ' +
                               '四個條件（壓力區／站上／回踩不破／上方無壓）要全部成立。空的是常態。</div>';
                         // The headline is the LIVE record, not a backtest:

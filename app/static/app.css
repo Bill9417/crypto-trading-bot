@@ -779,3 +779,11 @@ body.has-sidebar { padding-left: var(--wsb-w); }
     .wg-h { display: none; }   /* a header row cannot reflow; once stacked the
                                   row labels carry the meaning instead */
 }
+
+/* Cards past a strip's cap. Rendered but hidden, so the "+N" tile has
+   something to reveal — it used to be a link with no destination sitting next
+   to cards that had been sliced away and never built. */
+.sig-hid { display: none !important; }
+.sig-more { border: 1px solid var(--wolf-border); border-radius: 14px;
+            background: transparent; }
+.sig-more:hover { border-color: var(--wolf-border-hi); }
