@@ -18,12 +18,16 @@
 //  says nothing about whether that something predicts.
 //
 //  ── THE TWO CVDs, AND WHY THE DIFFERENCE MATTERS ──────────────────────────
-//  REAL delta needs to know, within each bar, how much volume traded at the
-//  ask versus the bid. Pine can get this from lower-timeframe intrabars via
-//  ta.requestVolumeDelta(). That is the "PRO" in the title and it is the
-//  default here.
+//  INTRABAR delta signs each lower-timeframe bar's volume by that bar's OWN
+//  close-vs-open and sums them — the same f_delta() Divergence_Radar_PRO.pine
+//  has always used, so the two charts agree. That is the "PRO" in the title.
 //
-//  The ESTIMATE infers it from where the bar closed in its own range:
+//  IT IS NOT BID/ASK. TradingView does not publish which side lifted, so this
+//  is a finer-grained inference, not the aggressor. app/cvd.py HAS the real
+//  thing — Binance klines carry taker-buy volume in field 9 — so the Python
+//  side is better measured than this chart. Stated rather than implied away.
+//
+//  The whole-bar ESTIMATE infers it from where the bar closed in its range:
 //        delta ≈ volume × (2·(close − low)/(high − low) − 1)
 //  which is exactly app/strategy4.py's cvd_series() — the fallback this
 //  project uses server-side, where no intrabar data exists.
@@ -124,15 +128,22 @@ atr    = ta.atr(atrLen)
 // reading there, not a fabricated one.
 estDelta = high == low ? 0.0 : volume * (2 * (close - low) / (high - low) - 1)
 
-ltf = ltfMode == "Auto" ? "" : ltfMode
-[_o, _h, _l, realDelta] = ta.requestVolumeDelta(ltf == "" ? timeframe.period : ltf)
-// requestVolumeDelta returns na once intrabar history runs out. That is the
-// moment the series would silently change definition, so it is caught here and
-// the panel blanks instead.
-haveReal = not na(realDelta)
+// Signed volume for ONE bar. Identical to Divergence_Radar_PRO.pine's f_delta
+// so the two charts cannot disagree about what a delta is. A flat bar inherits
+// the previous close's direction rather than counting as zero, which is that
+// file's convention and is kept for parity.
+f_delta() =>
+    close > open ? volume : close < open ? -volume : close >= nz(close[1], close) ? volume : -volume
+
+ltf = ltfMode == "Auto" ? "1" : ltfMode
+deltaArr = request.security_lower_tf(syminfo.tickerid, ltf, f_delta())
+// The array is EMPTY once intrabar history runs out. That is the moment the
+// series would silently change definition, so it is caught here and the panel
+// blanks instead.
+haveReal = deltaArr.size() > 0
 usingReal = useReal and haveReal
 
-delta = usingReal ? realDelta : estDelta
+delta = usingReal ? deltaArr.sum() : estDelta
 // When real delta is asked for and unavailable, show NOTHING. Falling back to
 // the estimate mid-chart would splice two different measurements into one
 // line, with no mark where the definition changed.

@@ -1,0 +1,393 @@
+// ════════════════════════════════════════════════════════════════════════════
+//  RSI + CVD DIVERGENCE PRO — 兩個獨立來源，同一套規則
+//
+//  RSI_Divergence_PRO and CVD_Divergence_PRO in one pane, sharing ONE
+//  divergence function rather than two copies of it. That is the whole point of
+//  combining them: if the two ever disagreed about what a divergence is, one of
+//  them would be wrong, and this project has already been bitten by a Python
+//  mirror drifting from the .pine it claimed to reproduce.
+//
+//  ── WHY THESE TWO, AND NOT ANY OTHER PAIR ─────────────────────────────────
+//  RSI, MACD, KD and Fisher are all functions of CLOSE — one number, so they
+//  agree with each other by construction and "three oscillators confirm" is
+//  mostly one reading counted three times. CVD carries VOLUME, which none of
+//  them do.
+//
+//  It is not bid/ask data. TradingView does not publish which side lifted, so
+//  the chart signs each lower-timeframe bar's volume by that bar's own
+//  close-vs-open. That is finer-grained than the whole-bar estimate and it is
+//  still an inference. app/cvd.py has the real thing — Binance's taker-buy
+//  volume — so the Python side is better measured than this pane.
+//
+//  Measured as Jaccard overlap of bullish-divergence bars, 25,454 bars × 22
+//  crypto perps:
+//        KD  vs FISH  0.625   ← both already in the scanner's set
+//        KD  vs RSI   0.340
+//        MACD vs RSI  0.339
+//        FISH vs RSI  0.277
+//        CVD vs RSI   0.171   ← THE LEAST REDUNDANT PAIR MEASURED
+//
+//  So when these two agree, it is closer to two independent readings agreeing
+//  than any other pair available here. That is a statement about INDEPENDENCE
+//  and nothing else.
+//
+//  ── WHAT AGREEMENT IS NOT ─────────────────────────────────────────────────
+//  It is not evidence of edge. Neither source has demonstrated one:
+//
+//    RSI divergence — never measured in this project as a standalone entry.
+//    CVD as a directional gate — measured against the real trade book (n=136
+//    live closes, 2026-08-10→19) and it did NOT survive:
+//        CVD rising at entry   −0.171R (n=62)   vs   +0.326R not-rising
+//        binary lift           −0.475R ± 0.233
+//        Spearman(slope, R)    rho −0.037, permutation p = 0.77
+//    and that split is CONFOUNDED — mean meter score is 56.0 when CVD is
+//    rising versus 37.2 when it is not, so "CVD rising" largely restates "high
+//    score", separately measured as negative expectancy.
+//
+//  TWO DETECTORS WITH NO EDGE AGREEING IS NOT EDGE. This project's own
+//  watchlist headline is "N 個引擎" and the note under it says the same thing:
+//  none of these engines has a positive measured expectancy, so agreement
+//  counts detectors, not evidence. The ⭐ marker below means "both saw it",
+//  never "take it".
+//
+//  ── HOW THE TWO SHARE A PANE ──────────────────────────────────────────────
+//  RSI is natively 0-100. Detrended CVD is in volume units and has no natural
+//  scale, so it is AFFINE-mapped onto 0-100 for DISPLAY ONLY, using its own
+//  recent range. Divergence is always detected on the RAW detrended series.
+//
+//  That separation matters. A percentile-rank mapping would be the obvious way
+//  to normalise, and it would corrupt the detection: rank is not monotonic
+//  across time, so two lows could swap order under it and a "higher low" would
+//  appear or vanish because of the display transform. A linear map cannot do
+//  that, and the detector never sees it either way.
+//
+//  ── THE FOUR HOLES BOTH SOURCES CLOSE ─────────────────────────────────────
+//  TradingView's built-in divergence is the textbook definition and nothing
+//  else: price lower-low AND oscillator higher-low. It filters only the bar
+//  gap between pivots. Added here, to both sources equally:
+//    1. MIN MOMENTUM GAP — as a fraction of the oscillator's OWN range, so one
+//       setting means the same thing to RSI (0-100) and CVD (volume units).
+//       Without it, higher by 1e-9 counts.
+//    2. SWING PROMINENCE — the PRICE pivot must stand `Min Swing Size` ATR
+//       clear of its neighbourhood, measured at the pivot bar.
+//    3. PIVOT AGE — 5…60 bars. Two lows 300 bars apart are not one structure.
+//    4. RSI ZONE (optional) — a bullish divergence with RSI at 55 is not
+//       exhaustion; it is noise wearing the shape.
+//
+//  ── 軋空 / SQUEEZE PANEL ───────────────────────────────────────────────────
+//  Neither oscillator can see a short squeeze. RSI is computed from close
+//  alone, and CVD measures aggression, not positioning — a rally on NEW BUYERS
+//  and a rally on SHORTS BEING FORCED OUT can look identical to both. Open
+//  interest separates them: price UP while OI FALLS means positions are being
+//  CLOSED.
+//
+//  MEASURED — 30 perps, 15m bars, forward 4h after a ≥3% 2h OI move:
+//    state             n    mean     med   >+2%   >+5%  >+10%   <−5%
+//    shorts_closing  207   +1.34   −0.23  35.3%  24.2%  19.3%  30.0%  ← 軋空
+//    longs_opening   419   +1.92   +0.79  43.4%  29.6%  16.0%  18.9%
+//    shorts_opening  312   −0.73   −0.55  33.0%  25.0%  12.5%  31.4%
+//    longs_closing   257   −0.15   −0.73  36.6%  26.5%  16.0%  33.9%
+//
+//  The squeeze has the FATTEST TAIL and a slightly NEGATIVE median, with 30%
+//  falling more than 5%. It is a VOLATILITY condition, not a direction. The
+//  state that actually leans up is longs_opening — new money entering, the
+//  opposite of the intuition the panel was requested to confirm.
+//
+//  Lottery-ticket version, path-dependent with costs, 軋空 n=391: ALL ELEVEN
+//  stop/target cells NEGATIVE (PF 0.87–0.92). 新多單 n=1148: every cell
+//  positive, nine of eleven with an interval excluding zero. The structure
+//  works — on the other state.
+//
+//  ── PARITY ────────────────────────────────────────────────────────────────
+//  Filters and defaults mirror app/cvd.py (DETREND_LEN) and the divergence
+//  parameters of the deleted app/strategy4.py bullish_divergence(): pivot 5,
+//  gap 5…60, min osc gap 0.05 × own range, min swing 0.8 ATR, range window 200.
+//  strategy4.py was DELETED 2026-08-26 and survives only under app/backups/,
+//  so only the CVD half has a live parity test (app/tests/test_cvd.py). Said
+//  here rather than left for someone to discover.
+// ════════════════════════════════════════════════════════════════════════════
+//@version=6
+indicator("RSI + CVD Divergence PRO", shorttitle="RSI+CVD PRO", overlay=false,
+          format=format.price, precision=2, max_labels_count=300)
+
+// ── shared divergence settings ─────────────────────────────────────────────
+gDiv = "Divergence (both sources)"
+divLen    = input.int(5,  "Pivot Lookback (each side)", minval=1, group=gDiv,
+     tooltip="A pivot needs this many bars EITHER side, so it is only confirmed this many bars later. Nothing here can be acted on at the pivot bar itself.")
+rangeLo   = input.int(5,  "Min bars between pivots", minval=1, group=gDiv)
+rangeHi   = input.int(60, "Max bars between pivots", minval=2, group=gDiv,
+     tooltip="Two lows 300 bars apart are not one swing structure.")
+minOscGap = input.float(0.05, "Min Momentum Gap (× source's own range)", minval=0.0, maxval=1.0, step=0.01, group=gDiv,
+     tooltip="Expressed as a fraction of each source's OWN recent range, which is what lets one number mean the same thing to RSI (0-100) and to CVD (volume units).")
+normLen   = input.int(200, "Range window", minval=20, group=gDiv)
+minSwing  = input.float(0.8, "Min Swing Size (ATR at pivot)", minval=0.0, step=0.1, group=gDiv,
+     tooltip="The PRICE pivot must stand out from its neighbourhood by this much ATR, measured at the pivot bar. A dip inside a flat drift is not a swing.")
+atrLen    = input.int(14, "ATR Length", minval=1, group=gDiv)
+
+// ── RSI ─────────────────────────────────────────────────────────────────────
+gRsi = "RSI"
+rsiLen  = input.int(14, "RSI Length", minval=1, group=gRsi)
+rsiSrc  = input.source(close, "Source", group=gRsi)
+useZone = input.bool(false, "Require RSI extreme at the pivot", group=gRsi)
+osLevel = input.int(30, "Oversold", minval=1, maxval=50, group=gRsi)
+obLevel = input.int(70, "Overbought", minval=50, maxval=99, group=gRsi)
+showRsi = input.bool(true, "Show RSI", group=gRsi)
+
+// ── CVD ─────────────────────────────────────────────────────────────────────
+gCvd = "CVD"
+showCvd    = input.bool(true, "Show CVD", group=gCvd)
+useReal    = input.bool(true, "Use real intrabar delta", group=gCvd,
+     tooltip="ON: delta measured from lower-timeframe intrabars.\n\nOFF: the close-position estimate volume×(2·(c−l)/(h−l)−1), which is what app/cvd.py falls back to when the aggressor side is unknown.\n\nOn a doji the estimate is ~0 BY CONSTRUCTION while real delta can be large either way. They are not interchangeable.")
+ltfMode    = input.string("Auto", "Intrabar timeframe", options=["Auto", "1", "5", "15", "60"], group=gCvd)
+detrendLen = input.int(200, "Detrend EMA", minval=2, group=gCvd,
+     tooltip="Divergence is taken on CVD minus this EMA, never on the raw sum. A running sum prints a higher low at every pivot for free while it drifts: 231 hits raw versus 120 detrended, measured.")
+
+// Signed volume for ONE bar. Identical to Divergence_Radar_PRO.pine's f_delta
+// so the two charts cannot disagree about what a delta is. A flat bar inherits
+// the previous close's direction rather than counting as zero, which is that
+// file's convention and is kept for parity.
+f_delta() =>
+    close > open ? volume : close < open ? -volume : close >= nz(close[1], close) ? volume : -volume
+
+
+// ── the shared rule ────────────────────────────────────────────────────────
+atr = ta.atr(atrLen)
+
+// Values AT the pivot bar. Confirmed late, never repainting.
+ph = ta.pivothigh(high, divLen, divLen)
+pl = ta.pivotlow(low,  divLen, divLen)
+hiPv = high[divLen]
+loPv = low[divLen]
+atrPv = atr[divLen]
+
+legUp = hiPv - math.min(ta.lowest(low, divLen * 2 + 1)[0], loPv)
+legDn = math.max(ta.highest(high, divLen * 2 + 1)[0], hiPv) - loPv
+legOkH = atrPv > 0 and legUp >= minSwing * atrPv
+legOkL = atrPv > 0 and legDn >= minSwing * atrPv
+
+// ONE function, called once per source. Pine gives each CALL SITE its own
+// instance of the `var` state below, which is what makes "the same rule, twice"
+// literally true here instead of a claim in a comment above two copies.
+//
+// `zoneLo`/`zoneHi` carry the optional RSI-extreme test. CVD passes na for both
+// and the test is skipped — an oversold CVD is not a defined idea, and
+// inventing a threshold for it would be a number with nothing behind it.
+f_div(float osc, bool gate, float zoneLo, float zoneHi) =>
+    oscPv = osc[divLen]
+    oscRng = ta.highest(osc, normLen) - ta.lowest(osc, normLen)
+    var float pLowP = na
+    var float pLowO = na
+    var int   pLowB = na
+    var float pHiP  = na
+    var float pHiO  = na
+    var int   pHiB  = na
+    bull = false
+    bear = false
+    if not na(pl) and gate
+        gap = na(pLowB) ? na : bar_index - divLen - pLowB
+        zOk = na(zoneLo) ? true : (pLowO <= zoneLo or oscPv <= zoneLo)
+        if not na(pLowB) and gap >= rangeLo and gap <= rangeHi and legOkL and zOk
+            big = oscRng > 0 and (oscPv - pLowO) >= minOscGap * oscRng
+            bull := loPv < pLowP and oscPv > pLowO and big
+        pLowP := loPv
+        pLowO := oscPv
+        pLowB := bar_index - divLen
+    if not na(ph) and gate
+        gapH = na(pHiB) ? na : bar_index - divLen - pHiB
+        zOkH = na(zoneHi) ? true : (pHiO >= zoneHi or oscPv >= zoneHi)
+        if not na(pHiB) and gapH >= rangeLo and gapH <= rangeHi and legOkH and zOkH
+            bigH = oscRng > 0 and (pHiO - oscPv) >= minOscGap * oscRng
+            bear := hiPv > pHiP and oscPv < pHiO and bigH
+        pHiP := hiPv
+        pHiO := oscPv
+        pHiB := bar_index - divLen
+    [bull, bear, oscPv]
+
+// ── source 1: RSI (Wilder — ta.rma, not an EMA) ────────────────────────────
+chg  = ta.change(rsiSrc)
+upM  = ta.rma(math.max(chg, 0), rsiLen)
+dnM  = ta.rma(-math.min(chg, 0), rsiLen)
+rsi  = dnM == 0 ? 100 : upM == 0 ? 0 : 100 - (100 / (1 + upM / dnM))
+
+[rsiBull, rsiBear, rsiPv] = f_div(rsi, true,
+     useZone ? osLevel : na, useZone ? obLevel : na)
+
+// ── source 2: CVD ──────────────────────────────────────────────────────────
+// TWO MEASUREMENTS, AND NEITHER IS BID/ASK.
+//
+// INTRABAR: each lower-timeframe bar is classified up or down by its OWN
+// close-vs-open and its volume signed accordingly, then summed. This is the
+// same f_delta() Divergence_Radar_PRO.pine has always used, so the two agree.
+// It is finer-grained than the bar estimate and it is NOT aggressor data —
+// TradingView does not publish which side lifted. app/cvd.py DOES have that,
+// from Binance's taker-buy volume, so the Python side is strictly better
+// measured than this chart. Said plainly rather than implied away.
+//
+// ESTIMATE: inferred from where the whole bar closed in its own range. On a
+// doji it is ~0 by construction, whatever happened inside.
+estDelta = high == low ? 0.0 : nz(volume) * (2 * (close - low) / (high - low) - 1)
+ltf = ltfMode == "Auto" ? "" : ltfMode
+deltaArr = request.security_lower_tf(syminfo.tickerid, ltf == "" ? "1" : ltf, f_delta())
+haveReal  = deltaArr.size() > 0
+usingReal = useReal and haveReal
+// Blank rather than splice. Divergence_Radar_PRO falls back to the estimate
+// here and discloses it; this one refuses, because the series is CUMULATIVE
+// and a level read across a definition change is meaningless. Turn the
+// intrabar switch off to get one estimated series end to end.
+cvdBlank = useReal and not haveReal
+delta = usingReal ? deltaArr.sum() : estDelta
+
+var float cvdRun = 0.0
+cvdRun := (na(cvdRun) ? 0.0 : cvdRun) + (na(delta) or cvdBlank ? 0.0 : delta)
+cvdBase = ta.ema(cvdRun, detrendLen)
+cvdOsc  = cvdRun - cvdBase                 // what divergence is measured on
+
+[cvdBull, cvdBear, cvdPv] = f_div(cvdOsc, not cvdBlank, na, na)
+
+// AFFINE map to 0-100 for DISPLAY ONLY. Linear, so it cannot reorder two lows
+// the way a percentile rank would — and the detector above never sees it.
+cvdLo   = ta.lowest(cvdOsc, normLen)
+cvdHi   = ta.highest(cvdOsc, normLen)
+cvdSpan = cvdHi - cvdLo
+cvdPlot = cvdSpan > 0 ? (cvdOsc - cvdLo) / cvdSpan * 100 : na
+
+// ── agreement ──────────────────────────────────────────────────────────────
+gCon = "Agreement"
+conBars = input.int(5, "Both must fire within (bars)", minval=1, group=gCon,
+     tooltip="Each source confirms its pivot independently and they need not land on the same bar. This is the window in which the second one still counts as agreeing with the first.")
+
+var int lastRsiBull = na
+var int lastCvdBull = na
+var int lastRsiBear = na
+var int lastCvdBear = na
+if rsiBull
+    lastRsiBull := bar_index
+if cvdBull
+    lastCvdBull := bar_index
+if rsiBear
+    lastRsiBear := bar_index
+if cvdBear
+    lastCvdBear := bar_index
+
+bothBull = (rsiBull or cvdBull) and not na(lastRsiBull) and not na(lastCvdBull) and
+     math.abs(lastRsiBull - lastCvdBull) <= conBars
+bothBear = (rsiBear or cvdBear) and not na(lastRsiBear) and not na(lastCvdBear) and
+     math.abs(lastRsiBear - lastCvdBear) <= conBars
+
+// ── 軋空: open interest, which is where positioning shows ──────────────────
+gSq = "Squeeze (OI)"
+showSq  = input.bool(true, "Show OI squeeze state", group=gSq)
+sqSpan  = input.int(8, "OI window (bars)", minval=2, group=gSq,
+     tooltip="8 bars = 2h on a 15m chart, the window the scanner ranks OI over.")
+sqMinOi = input.float(5.0, "Min |OI change| %", minval=0.0, step=0.5, group=gSq,
+     tooltip="Mirrors crowd_radar.MIN_OI_PCT, the floor the scanner actually alerts on, so the chart shades the same events Telegram messages you about.\n\nThe measurement quoted in the header used a LOWER 3% floor. Set 3 to reproduce it exactly.")
+
+oiTicker = syminfo.prefix + ":" + syminfo.ticker + "_OI"
+oiRaw = request.security(oiTicker, timeframe.period, close, ignore_invalid_symbol=true)
+haveOi = not na(oiRaw)
+oiOk = haveOi and not na(oiRaw[sqSpan]) and oiRaw[sqSpan] != 0
+pxOk = not na(close[sqSpan]) and close[sqSpan] != 0
+oiPct = oiOk ? (oiRaw - oiRaw[sqSpan]) / math.abs(oiRaw[sqSpan]) * 100 : na
+pxPct = pxOk ? (close - close[sqSpan]) / math.abs(close[sqSpan]) * 100 : na
+
+bigOi    = not na(oiPct) and math.abs(oiPct) >= sqMinOi
+squeeze  = bigOi and oiPct < 0 and pxPct > 0      // shorts closing — 軋空
+newLong  = bigOi and oiPct > 0 and pxPct > 0
+newShort = bigOi and oiPct > 0 and pxPct < 0
+longOut  = bigOi and oiPct < 0 and pxPct < 0
+
+// Marks the CONDITION, never a direction. Amber for the squeeze, deliberately
+// not green: its median is slightly negative and 30% of them fall >5%.
+bgcolor(showSq and squeeze  ? color.new(color.orange, 88) : na, title="軋空 shorts closing")
+bgcolor(showSq and newLong  ? color.new(color.green,  91) : na, title="新多單進場 longs opening")
+bgcolor(showSq and newShort ? color.new(color.red,    93) : na, title="新空單進場 shorts opening")
+
+// ── plots ───────────────────────────────────────────────────────────────────
+rsiCol = rsi >= obLevel ? #ff4d6d : rsi <= osLevel ? #2ee88a : #a78bfa
+plot(showRsi ? rsi : na, "RSI", color=rsiCol, linewidth=2)
+plot(showCvd and not cvdBlank ? cvdPlot : na, "CVD (scaled 0-100)",
+     color=color.new(#29ddff, 15), linewidth=2)
+
+obBand  = hline(obLevel, "Overbought", color=color.new(#ff4d6d, 50), linestyle=hline.style_dashed)
+midBand = hline(50, "Middle", color=color.new(#787B86, 70), linestyle=hline.style_dotted)
+osBand  = hline(osLevel, "Oversold", color=color.new(#2ee88a, 50), linestyle=hline.style_dashed)
+topBand = hline(100, "Top", color=na, display=display.none)
+botBand = hline(0, "Bottom", color=na, display=display.none)
+fill(obBand, osBand, color=color.new(#a78bfa, 95), title="中性區")
+fill(obBand, topBand, color=color.new(#ff4d6d, 90), title="超買區")
+fill(osBand, botBand, color=color.new(#2ee88a, 90), title="超賣區")
+
+// Divergence labels, one row per source so it is always clear WHICH saw it.
+plotshape(rsiBull ? 4 : na, title="RSI Bullish", offset=-divLen,
+          location=location.absolute, style=shape.labelup, text="R",
+          color=color.new(#2ee88a, 10), textcolor=#0b1020, size=size.tiny)
+plotshape(rsiBear ? 96 : na, title="RSI Bearish", offset=-divLen,
+          location=location.absolute, style=shape.labeldown, text="R",
+          color=color.new(#ff4d6d, 10), textcolor=color.white, size=size.tiny)
+plotshape(cvdBull ? 10 : na, title="CVD Bullish", offset=-divLen,
+          location=location.absolute, style=shape.labelup, text="C",
+          color=color.new(#29ddff, 10), textcolor=#0b1020, size=size.tiny)
+plotshape(cvdBear ? 90 : na, title="CVD Bearish", offset=-divLen,
+          location=location.absolute, style=shape.labeldown, text="C",
+          color=color.new(#29ddff, 10), textcolor=#0b1020, size=size.tiny)
+
+// ⭐ = both saw it. NOT a stronger signal — see the header. It is marked
+// because it is the one pair here whose agreement is close to independent.
+plotshape(bothBull ? 50 : na, title="⭐ 兩個來源都看到（多）", offset=-divLen,
+          location=location.absolute, style=shape.diamond,
+          color=color.new(#ffd257, 0), size=size.tiny)
+plotshape(bothBear ? 50 : na, title="⭐ 兩個來源都看到（空）", offset=-divLen,
+          location=location.absolute, style=shape.diamond,
+          color=color.new(#ffd257, 0), size=size.tiny)
+
+// ── the read, in words ─────────────────────────────────────────────────────
+// if/else, never a stacked ternary: Pine treats a continuation line indented by
+// a MULTIPLE OF FOUR as a new block, so an aligned ternary chain compiles as
+// CE10013 "expecting ':'".
+srcTxt = cvdBlank ? "盤中資料已用完" : usingReal ? "真實盤中委買賣差" : "收盤位置估算"
+zoneTxt = "中性偏空"
+if rsi >= obLevel
+    zoneTxt := "超買"
+else if rsi <= osLevel
+    zoneTxt := "超賣"
+else if rsi >= 50
+    zoneTxt := "中性偏多"
+
+sqTxt = ""
+if squeeze
+    sqTxt := "\n軋空中 —— 波動事件，不是方向"
+else if newLong
+    sqTxt := "\n新多單進場 —— 四種狀態裡唯一區間不含 0 的"
+else if newShort
+    sqTxt := "\n新空單進場"
+else if longOut
+    sqTxt := "\n多單平倉"
+
+var label lab = na
+if barstate.islast
+    label.delete(lab)
+    lab := label.new(bar_index + 3, rsi,
+         "RSI " + str.tostring(rsi, "#.#") + " · " + zoneTxt +
+         "\nCVD " + (cvdBlank ? "—" : str.tostring(cvdPlot, "#")) +
+         "（" + srcTxt + "）" + sqTxt +
+         "\n背離只是形態，兩個來源都看到也一樣",
+         style=label.style_label_left, color=color.new(rsiCol, 25),
+         textcolor=#0b1020, size=size.small, textalign=text.align_left)
+
+// ── alerts ─────────────────────────────────────────────────────────────────
+// Every message says what the shape is and what it is not. "背離" reads as an
+// entry, and neither source has a demonstrated edge here.
+alertcondition(rsiBull, "RSI Bullish Divergence (confirmed)",
+     "RSI 多頭背離已確認 — 樞紐在 5 根之前，現在才成立。這是形態，不是進場訊號。")
+alertcondition(rsiBear, "RSI Bearish Divergence (confirmed)",
+     "RSI 空頭背離已確認 — 樞紐在 5 根之前，現在才成立。這是形態，不是進場訊號。")
+alertcondition(cvdBull, "CVD Bullish Divergence (confirmed)",
+     "CVD 多頭背離已確認。這是形態，不是進場訊號：CVD 當方向濾網在本專案實測為每筆 -0.171R。")
+alertcondition(cvdBear, "CVD Bearish Divergence (confirmed)",
+     "CVD 空頭背離已確認。這是形態，不是進場訊號。")
+alertcondition(bothBull, "⭐ RSI + CVD 同時看到多頭背離",
+     "RSI 和 CVD 都出現多頭背離。這兩個來源重疊度只有 0.171（實測，是所有配對裡最低的），所以「兩個都看到」比較接近兩個獨立讀數同意 —— 但兩個都沒有實測優勢，兩個沒有優勢的偵測器同意，不等於有優勢。")
+alertcondition(bothBear, "⭐ RSI + CVD 同時看到空頭背離",
+     "RSI 和 CVD 都出現空頭背離。同上：這是獨立性的說法，不是勝率的說法。")
+alertcondition(squeeze, "軋空 short squeeze (OI falling, price rising)",
+     "軋空條件成立：未平倉下降、價格上漲 —— 空單正在被平掉。實測 207 次：19% 之後 4 小時漲超過 10%，但中位數 −0.2%、30% 跌超過 5%。這是「波動事件」不是方向，信賴區間包含 0。")

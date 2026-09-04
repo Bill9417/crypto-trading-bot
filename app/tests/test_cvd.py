@@ -227,3 +227,85 @@ def test_cvd_costs_no_extra_request():
         "CVD is not reading the already-fetched 15m series"
     assert "_get(" not in inspect.getsource(CA.read_cvd), \
         "read_cvd makes its own request"
+
+
+# ── the combined pane: one rule, two sources ────────────────────────────────
+
+COMBO = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__)))), "pine", "indicators",
+    "RSI_CVD_Divergence_PRO.pine")
+
+
+def _combo():
+    with open(COMBO, encoding="utf-8") as f:
+        return f.read()
+
+
+def test_both_sources_run_the_same_divergence_function():
+    """The reason to combine them at all. Two copies of the rule is how the
+    two start disagreeing about what a divergence is — the drift this project
+    has already been bitten by between a .pine and its Python mirror."""
+    c = _combo()
+    calls = re.findall(r"f_div\(", c)
+    assert len(calls) == 3, (
+        f"expected one definition and two call sites, found {len(calls)} "
+        "occurrences of f_div(")
+    assert "f_div(rsi," in c, "RSI does not go through the shared rule"
+    assert "f_div(cvdOsc," in c, "CVD does not go through the shared rule"
+
+
+def test_divergence_is_detected_on_the_raw_series_not_the_display_scale():
+    """CVD is affine-mapped to 0-100 to share the pane. If the DETECTOR saw
+    that instead, a rank-style transform would reorder two lows and a "higher
+    low" would appear or vanish because of a display choice."""
+    c = _combo()
+    assert "f_div(cvdOsc," in c, "the detector reads the scaled series"
+    assert re.search(r"cvdOsc\s*=\s*cvdRun\s*-\s*cvdBase", c), \
+        "CVD divergence is not measured on the detrended series"
+    # the scaled value must be built AFTER detection and used only for plotting
+    assert c.index("f_div(cvdOsc,") < c.index("cvdPlot ="), \
+        "the display scale is computed before detection — it may leak into it"
+
+
+def test_the_intrabar_delta_matches_the_other_charts():
+    """Same f_delta as Divergence_Radar_PRO.pine, or the two panes disagree
+    about what a delta is while both calling it CVD."""
+    root = os.path.dirname(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))))
+    with open(os.path.join(root, "pine", "indicators",
+                           "Divergence_Radar_PRO.pine"), encoding="utf-8") as f:
+        ancestor = f.read()
+
+    def body(src):
+        m = re.search(r"f_delta\(\) =>\s*\n\s*(.+)", src)
+        return m.group(1).strip() if m else None
+
+    ref = body(ancestor)
+    assert ref, "the ancestor no longer defines f_delta"
+    for name, src in (("combined", _combo()), ("cvd", _pine())):
+        assert body(src) == ref, \
+            f"{name} computes delta differently from Divergence_Radar_PRO"
+
+
+def test_the_chart_does_not_claim_bid_ask_data():
+    """TradingView does not publish which side lifted. Signing an intrabar by
+    its own close-vs-open is a finer-grained INFERENCE, and app/cvd.py — which
+    reads Binance's taker-buy volume — is the one with real aggressor data.
+    Claiming otherwise on the chart would overstate the better half."""
+    for src in (_combo(), _pine()):
+        assert "close-vs-open" in src, \
+            "the chart does not say how its delta is actually classified"
+        assert "taker-buy" in src, \
+            "the chart does not say that the Python side is better measured"
+
+
+def test_agreement_is_never_presented_as_edge():
+    """Neither source has a demonstrated edge here, so two of them agreeing is
+    two detectors agreeing — which this project's own watchlist note already
+    says is not evidence."""
+    c = _combo()
+    assert "0.171" in c, "the overlap number behind the pairing is missing"
+    assert re.search(r"NOT EDGE|not edge|不等於有優勢", c), \
+        "the chart marks agreement without saying what it is not"
+    assert "-0.171R" in c or "−0.171R" in c, \
+        "the measured CVD gate result is not stated"
