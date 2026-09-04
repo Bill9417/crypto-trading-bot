@@ -36,8 +36,18 @@ TOP_N = int(os.getenv("WATCH_TOP_N", "10"))
 # today's is still thin.
 KEEP_DAYS = int(os.getenv("WATCH_KEEP_DAYS", "3"))
 
+# S4 RETIRED 2026-09-04. The engine was deleted on 2026-08-26 and three of its
+# four modules went with it, but strategy4_signals.json stayed on disk holding
+# its last sighting — and the reader below had no freshness guard, so that one
+# nine-day-old signal (UNI short) was re-noted as a CURRENT engine vote every
+# day since. This list's headline is "N 個引擎" and a reader takes it as
+# confluence, so a phantom vote from a deleted engine inflates exactly the
+# number the page exists to report.
+#
+# Removing it from here is the whole retirement: the render filters on READ,
+# so it disappears from history too rather than lingering until the day rolls.
 SRC_ZH = {"s2": "S2 訊號", "flip": "壓力翻支撐", "zone": "供需區",
-          "oi": "OI 異常", "s4": "S4 掃描"}
+          "oi": "OI 異常"}
 
 # WHAT EACH ENGINE IS ACTUALLY WORTH, because this list's headline is
 # "N 個引擎" and a reader takes that as confluence — N independent things
@@ -54,11 +64,10 @@ SRC_ZH = {"s2": "S2 訊號", "flip": "壓力翻支撐", "zone": "供需區",
 # no longer supported. A number copied out of a book is stale the moment the
 # book moves, and this project has been caught by exactly that before.
 #
-# s2 and s4 stay hard-coded because they come from one-off studies rather than
-# a live ledger, and they carry the date of the study that produced them.
+# s2 stays hard-coded because it comes from a one-off study rather than a live
+# ledger, and it carries the date of the study that produced it.
 _STUDY = {
     "s2": {"kind": "neg", "note": "毛利 +0.164 ATR，成本 0.772 ATR（2026-08-30 量測）"},
-    "s4": {"kind": "flat", "note": "+0.052R ±0.165，區間含 0（2026-08 量測）"},
     "oi": {"kind": "desc", "note": "只描述持倉異常，不指方向"},
 }
 _BOOKS = {"flip": "flip_outcomes", "zone": "zone_outcomes"}
@@ -198,15 +207,10 @@ def _sightings() -> dict:
     except Exception:  # noqa: BLE001
         pass
 
-    try:
-        import json as _j
-        d = _j.load(open(os.path.join(os.path.dirname(STATE_FILE),
-                                      "strategy4_signals.json"), encoding="utf-8"))
-        for s in (d.get("signals") or []):
-            side = s.get("side") or "long"
-            note(s.get("base"), "s4", "做多" if side == "long" else "做空", side)
-    except Exception:  # noqa: BLE001
-        pass
+    # The S4 reader lived here. It had NO freshness guard — unlike top_picks,
+    # which gates the same file through _fresh() — so after the engine was
+    # deleted its last sighting kept voting for nine days. A source file that
+    # nothing writes any more is not a quiet engine; it is a stopped clock.
     return out
 
 

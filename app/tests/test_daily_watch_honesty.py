@@ -79,3 +79,44 @@ def test_the_card_shows_the_caveat_next_to_the_count():
         "the card renders the engine count without reading the edge count"
     assert "不等於幾個證據" in src, \
         "the card states the count without saying what it is not"
+
+
+# ── a deleted engine must stop voting ──────────────────────────────────────
+
+def test_no_watchlist_source_reads_a_file_nothing_writes():
+    """S4 was deleted 2026-08-26. strategy4_signals.json stayed on disk holding
+    its last sighting, and the reader had NO freshness guard — unlike
+    top_picks, which gates the same file through _fresh() — so one nine-day-old
+    signal (UNI short) was re-noted as a CURRENT engine vote every day since.
+
+    This list's headline is "N 個引擎" and a reader takes that as confluence, so
+    a phantom vote from a deleted engine inflates the exact number the page
+    exists to report.
+    """
+    import inspect
+    import re
+
+    import daily_watch as W
+
+    # Comments stripped: this file explains the retirement in prose, and prose
+    # naming the file is not the same as code opening it. Matching prose is a
+    # mistake this project has made three times.
+    code = "\n".join(re.sub(r"#.*$", "", ln) for ln in
+                     inspect.getsource(W).split("\n"))
+    assert "strategy4_signals" not in code, \
+        "daily_watch still reads strategy4_signals.json, which nothing writes"
+    assert "s4" not in W.SRC_ZH, "S4 is still a listed engine"
+    assert "s4" not in W._STUDY, "S4 still carries an edge verdict"
+
+
+def test_every_listed_source_has_an_edge_verdict():
+    """A chip with no verdict beside it reads as evidence. Retiring an engine
+    from SRC_ZH without removing its verdict, or vice versa, leaves one of
+    those two states."""
+    import daily_watch as W
+
+    edges = W.src_edge()
+    missing = [k for k in W.SRC_ZH if k not in edges]
+    assert not missing, f"listed engines with no verdict: {missing}"
+    extra = [k for k in edges if k not in W.SRC_ZH]
+    assert not extra, f"verdicts for engines no longer listed: {extra}"
