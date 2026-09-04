@@ -31,6 +31,25 @@ STORE_FILE = os.path.join(os.path.dirname(__file__), "vegas_outcomes.json")
 HORIZONS = (6, 24, 48)
 TIMEFRAME = "1h"
 
+
+def _per_hour(tf: str) -> int:
+    """Candles per hour for a ccxt timeframe string. Anything unrecognised
+    falls back to 1, which is the hourly assumption this module was written
+    with — wrong for a sub-hourly caller, but never a crash."""
+    tf = (tf or "").strip().lower()
+    if tf.endswith("m"):
+        try:
+            mins = int(tf[:-1])
+        except ValueError:
+            return 1
+        return max(1, 60 // mins) if 0 < mins <= 60 else 1
+    if tf.endswith("h"):
+        try:
+            return 1 if int(tf[:-1]) >= 1 else 1
+        except ValueError:
+            return 1
+    return 1
+
 # ── the bracket the record is scored on ──────────────────────────────────────
 # These books were forward-% only: they recorded which coin fired and where
 # price was N hours later, and NOT a trade. That is enough to test the card's
@@ -141,12 +160,24 @@ def note(sig: dict, now_ts: float = None, path: str = None) -> bool:
 
 
 def settle(row: dict, candles: list, now_ts: float,
-           horizons: tuple = None) -> dict:
+           horizons: tuple = None, per_hour: int = 1) -> dict:
     """Forward % at each horizon, or None while the longest one is unreached.
 
     Entry is the OPEN OF THE NEXT BAR. The signal is read at a bar's close, so
     that bar cannot fill its own trade — the same rule strategy4_outcomes.settle
     uses, and the difference between a measurement and a flattering one.
+
+    `per_hour` is how many candles make an hour, because HORIZONS are in HOURS
+    and the candles need not be hourly. It defaults to 1 so the vegas book is
+    unchanged.
+
+    THIS FUNCTION SILENTLY FROZE THE THRUST BOOK FOR TEN DAYS. thrust_outcomes
+    is a thin wrapper over this module, which is right — one settle rule, not
+    two — but vegas runs on 1h bars and thrust on 15m. A 15m bar_ts such as
+    11:35 is never equal to a 1h candle open, so the exact-match test below
+    returned None on every row, forever. Eight slots filled on the first day
+    and 2,804 later signals were declined for want of one. Sharing settle logic
+    across engines means sharing the TIMEFRAME as a parameter, not assuming it.
     """
     bar = int(row.get("bar_ts") or 0)
     rows = sorted([c for c in (candles or []) if int(c[0]) >= bar],
@@ -156,12 +187,15 @@ def settle(row: dict, candles: list, now_ts: float,
     entry = rows[1][1]
     if not entry:
         return None
+    step = max(1, int(per_hour))
     out = {}
     for h in (horizons or HORIZONS):
-        # rows[0] is the signal bar; the bar h hours after ENTRY is index h+1.
-        if len(rows) <= h + 1:
+        # rows[0] is the signal bar; the candle h hours after ENTRY is index
+        # h*step + 1.
+        idx = h * step + 1
+        if len(rows) <= idx:
             return None
-        out[f"fwd_{h}h"] = round((rows[h + 1][4] - entry) / entry * 100, 4)
+        out[f"fwd_{h}h"] = round((rows[idx][4] - entry) / entry * 100, 4)
 
     # …and the same trade as a BRACKET, so the row is a trade and not just a
     # pair of prices. atr_pct is the reading taken at the signal bar; without
@@ -205,11 +239,16 @@ def settle(row: dict, candles: list, now_ts: float,
 
 def evaluate_open(client=None, store: dict = None, now_ts: float = None,
                   max_eval: int = None, horizons: tuple = None,
-                  path: str = None) -> dict:
+                  path: str = None, timeframe: str = None,
+                  per_hour: int = None) -> dict:
     store = load(path) if store is None else store
     now_ts = now_ts if now_ts is not None else time.time()
     max_eval = MAX_EVAL_PER_TICK if max_eval is None else max_eval
     hz = horizons or HORIZONS
+    tf = timeframe or TIMEFRAME
+    # Derived from the timeframe rather than passed separately, so the two can
+    # never disagree about what an hour is.
+    ph = per_hour if per_hour is not None else _per_hour(tf)
     done = {"settled": 0, "still_open": 0, "errors": 0}
     if client is None:
         return done
@@ -226,14 +265,14 @@ def evaluate_open(client=None, store: dict = None, now_ts: float = None,
             continue
         row["checked_ts"] = now_ts          # stamped before the call can fail
         try:
-            candles = client.call("fetch_ohlcv", row["symbol"], TIMEFRAME,
-                                  int(row["bar_ts"]), max(hz) + 5)
+            candles = client.call("fetch_ohlcv", row["symbol"], tf,
+                                  int(row["bar_ts"]), max(hz) * ph + 5)
         except Exception:  # noqa: BLE001 — a dead symbol must not stall the book
             done["errors"] += 1
             continue
         finally:
             time.sleep(PACE_SEC)
-        closed = settle(row, candles, now_ts, hz)
+        closed = settle(row, candles, now_ts, hz, per_hour=ph)
         if not closed:
             done["still_open"] += 1
             continue
@@ -246,9 +285,10 @@ def evaluate_open(client=None, store: dict = None, now_ts: float = None,
 
 
 def tick(client=None, now_ts: float = None, horizons: tuple = None,
-         path: str = None) -> dict:
+         path: str = None, timeframe: str = None) -> dict:
     store = load(path)
-    done = evaluate_open(client, store, now_ts, horizons=horizons, path=path)
+    done = evaluate_open(client, store, now_ts, horizons=horizons, path=path,
+                         timeframe=timeframe)
     save(store, path)
     return {**done, "open": len(store["open"]), "closed": len(store["closed"])}
 

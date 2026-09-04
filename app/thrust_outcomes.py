@@ -46,9 +46,19 @@ def note(sig: dict, now_ts: float = None) -> bool:
     return V.note(sig, now_ts, path=STORE_FILE)
 
 
+# The detector's own timeframe, taken FROM the detector rather than restated.
+# vegas_outcomes owns the settle logic and vegas runs on 1h bars; this engine
+# runs on 15m, and a 15m bar_ts is never equal to a 1h candle open — so the
+# shared settle() matched nothing and every row here stayed open forever. The
+# book filled its 8 slots on its first day (2026-08-25) and then declined 2,804
+# signals for want of a slot, with 0 rows ever settled.
+TIMEFRAME = T.TIMEFRAME
+
+
 def tick(client=None, now_ts: float = None) -> dict:
     """Settle whatever has aged past the longest horizon."""
-    return V.tick(client, now_ts, horizons=HORIZONS, path=STORE_FILE)
+    return V.tick(client, now_ts, horizons=HORIZONS, path=STORE_FILE,
+                  timeframe=TIMEFRAME)
 
 
 def stats(store: dict = None) -> dict:

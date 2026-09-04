@@ -58,6 +58,26 @@ def _bars_for(now_ts, client=None):
     except Exception:  # noqa: BLE001
         smap = {}
 
+    # THE ROW'S OWN SYMBOL WINS. Mapping through the CURRENT universe was the
+    # bug: the universe is the top 40 by turnover and it MOVES, so a coin that
+    # fired while it qualified and then dropped out could never be settled —
+    # bars() returned [] and the row sat open forever, holding a slot. Measured
+    # on S7: 0 stuck today, but the same latent hole.
+    #
+    # The symbol recorded at fire time is the asset ID that was actually
+    # resolved from the universe on the day, which is strictly better than
+    # re-resolving it today. The universe is still consulted as a fallback for
+    # rows written before the symbol was stored — and string-building a symbol
+    # from a base name is still refused, because a base name is not an asset ID
+    # and this project already paid for assuming otherwise.
+    try:
+        for _r in (load().get("rows") or []):
+            _t, _s = _r.get("ticker"), _r.get("symbol")
+            if _t and _s and _t not in smap:
+                smap[_t] = _s
+    except Exception:  # noqa: BLE001 — a bad store must not stop a settle
+        pass
+
     def bars(ticker):
         sym = smap.get(ticker)
         if not sym:
