@@ -26,6 +26,10 @@ MAX_NAMES = int(os.getenv("S6_MAX_NAMES", "60"))
 # Hour (US Eastern) after which a session counts as closed. 16:00 is the bell;
 # 17 gives Yahoo time to settle the daily bar.
 AFTER_HOUR_ET = int(os.getenv("S6_AFTER_HOUR_ET", "17"))
+# Give up waiting for today's bar at this ET hour and close the day out. A US
+# holiday has no bar at all, and without a cutoff the sweep would retry every
+# hour until midnight for nothing.
+LATE_CUTOFF_ET = int(os.getenv("S6_LATE_CUTOFF_ET", "22"))
 # How far the Bybit perp may sit from the US close before the two are assumed
 # to be different assets. Perps carry basis, so this is loose on purpose —
 # it is catching SAMSUNG-vs-SAMSUNG, not pricing the basis.
@@ -126,7 +130,8 @@ def sweep(client=None, now_ts: float = None) -> dict:
     now_ts = now_ts if now_ts is not None else time.time()
     store = S6O.load()
     held = {r["ticker"] for r in store["rows"] if r.get("exit_price") is None}
-    out = {"scanned": 0, "fired": 0, "errors": 0, "held": len(held)}
+    out = {"scanned": 0, "fired": 0, "errors": 0, "held": len(held),
+           "bar_day": None}
     for ticker, bybit_sym in universe(client):
         if ticker in held:                 # one position per name
             continue
@@ -138,6 +143,12 @@ def sweep(client=None, now_ts: float = None) -> dict:
         finally:
             time.sleep(PACE_SEC)
         out["scanned"] += 1
+        # The newest session actually present in the data, so tick() can tell
+        # "scanned today's close" from "scanned yesterday's close again".
+        if daily:
+            _d = _et_now(daily[-1][0]).strftime("%Y-%m-%d")
+            if _d > (out.get("bar_day") or ""):
+                out["bar_day"] = _d
         try:
             sig = S6.signal(daily)
         except Exception as exc:  # noqa: BLE001
@@ -172,7 +183,30 @@ def tick(client=None, now_ts: float = None) -> dict:
     if not is_due(state, now_ts):
         return {"skipped": True}
     res = sweep(client, now_ts)
-    state["last_day"] = _et_now(now_ts).strftime("%Y-%m-%d")
+    # ONLY mark the day done once the data for it exists.
+    #
+    # Yahoo publishes the settled daily bar well after the 16:00 bell — for
+    # 2026-09-03 it was still absent at 17:04 ET and appeared some time before
+    # 22:50. tick() used to stamp last_day unconditionally, and is_due()
+    # refuses to run again that ET day, so a late publish meant S6 evaluated
+    # YESTERDAY's close and then declined to look again. The rule is daily and
+    # it would have been silently one session behind, with nothing in the log
+    # to say so.
+    #
+    # LATE_CUTOFF_ET stops this spinning on a US holiday, when today's bar
+    # never arrives: past that hour the day is closed out regardless, and the
+    # reason is printed rather than swallowed.
+    et = _et_now(now_ts)
+    today = et.strftime("%Y-%m-%d")
+    fresh = res.get("bar_day") == today
+    if not fresh and et.hour < LATE_CUTOFF_ET:
+        print(f"[s6] newest bar is {res.get('bar_day')}, not {today} — "
+              f"will retry this hour rather than score a stale session")
+        return {**res, "retry": True}
+    if not fresh:
+        print(f"[s6] no bar for {today} by {LATE_CUTOFF_ET}:00 ET "
+              f"(holiday or feed outage) — closing the day out")
+    state["last_day"] = today
     tmp = f"{STATE_FILE}.{os.getpid()}.tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f)

@@ -4,6 +4,7 @@ The parity test is the point of the file: the +0.413% on the card was produced
 by labs/us_lab.py's numpy indicators, and the trades come from strategy6.py's
 list ones. This repo has shipped a "mirror" that was not one twice.
 """
+import json
 import os
 import sys
 
@@ -378,3 +379,82 @@ def test_the_ledger_knows_the_engines_that_trade():
 def test_s6_records_who_opened_the_position():
     import inspect
     assert 'record_open("S6"' in inspect.getsource(S6X.consider)
+
+
+# ── the day is only "done" once the data for it exists ──────────────────────
+
+def _et(y, m, d, h):
+    import datetime
+    from zoneinfo import ZoneInfo
+    return datetime.datetime(y, m, d, h, tzinfo=ZoneInfo("America/New_York")).timestamp()
+
+
+def test_a_late_yahoo_bar_does_not_close_the_day_out(monkeypatch, tmp_path):
+    """Yahoo publishes the settled daily bar well after the 16:00 bell — for
+    2026-09-03 it was still absent at 17:04 ET and present by 22:50. tick()
+    used to stamp last_day unconditionally and is_due() then refuses to run
+    again that ET day, so a late publish made S6 score YESTERDAY's close and
+    decline to look again. A daily rule silently one session behind, with
+    nothing in the log to say so.
+    """
+    import strategy6_scan as SC
+
+    monkeypatch.setattr(SC, "STATE_FILE", str(tmp_path / "s6_state.json"))
+    monkeypatch.setattr(SC, "sweep",
+                        lambda c, n: {"scanned": 5, "fired": 0, "errors": 0,
+                                      "held": 0, "bar_day": "2026-09-02"})
+    out = SC.tick(now_ts=_et(2026, 9, 3, 18))
+    assert out.get("retry") is True, "a stale session was accepted as today's"
+    assert not os.path.exists(SC.STATE_FILE) or \
+        json.load(open(SC.STATE_FILE))["last_day"] != "2026-09-03", \
+        "the day was closed out on yesterday's bar"
+
+
+def test_the_day_closes_once_todays_bar_arrives(monkeypatch, tmp_path):
+    import strategy6_scan as SC
+
+    monkeypatch.setattr(SC, "STATE_FILE", str(tmp_path / "s6_state.json"))
+    monkeypatch.setattr(SC, "sweep",
+                        lambda c, n: {"scanned": 5, "fired": 1, "errors": 0,
+                                      "held": 0, "bar_day": "2026-09-03"})
+    out = SC.tick(now_ts=_et(2026, 9, 3, 18))
+    assert not out.get("retry")
+    assert json.load(open(SC.STATE_FILE))["last_day"] == "2026-09-03"
+
+
+def test_a_holiday_does_not_retry_all_night(monkeypatch, tmp_path):
+    """A US holiday never produces today's bar. Without a cutoff the sweep
+    would re-scan 60 names every hour until midnight for nothing."""
+    import strategy6_scan as SC
+
+    monkeypatch.setattr(SC, "STATE_FILE", str(tmp_path / "s6_state.json"))
+    monkeypatch.setattr(SC, "sweep",
+                        lambda c, n: {"scanned": 5, "fired": 0, "errors": 0,
+                                      "held": 0, "bar_day": "2026-09-02"})
+    out = SC.tick(now_ts=_et(2026, 9, 3, SC.LATE_CUTOFF_ET))
+    assert not out.get("retry"), "still retrying past the cutoff"
+    assert json.load(open(SC.STATE_FILE))["last_day"] == "2026-09-03"
+
+
+def test_the_sweep_reports_which_session_it_read(monkeypatch):
+    """tick() cannot tell fresh from stale unless sweep() says which session
+    the bars came from — and it must READ that from the bars, not merely
+    declare the key. Grepping for the key name passes with the assignment
+    deleted, because the initialiser still mentions it.
+    """
+    import strategy6_scan as SC
+
+    # a bar dated 2026-09-02 in ET, whatever the machine's timezone is
+    ts = _et(2026, 9, 2, 16)
+    bars = [(ts, 1.0, 1.0, 1.0, 1.0, 1)] * 3
+
+    monkeypatch.setattr(SC, "universe", lambda c=None: [("AAA", "AAA/USDT:USDT")])
+    monkeypatch.setattr(SC, "_closed_daily", lambda t, n: bars)
+    monkeypatch.setattr(SC, "PACE_SEC", 0)
+    monkeypatch.setattr(S6, "signal", lambda d: {})
+    monkeypatch.setattr(S6O, "load", lambda: {"rows": [], "since": None})
+
+    out = SC.sweep(now_ts=_et(2026, 9, 3, 18))
+    assert out["bar_day"] == "2026-09-02", (
+        f"sweep reported {out.get('bar_day')!r} — it is not reading the "
+        "session date off the bars it scored")
