@@ -5294,7 +5294,16 @@
                         <li><strong>Runner (remaining 50%):</strong> closes at <strong>TP2 = 2R</strong>, with the stop moved to <strong>breakeven</strong> after TP1 (so the runner can't turn into a loss). <em>A trailing-runner variant was backtested and dropped — it added no edge and only made the live exchange behave differently from the dashboard. This exact bracket (TP1 1R, TP2 2R, breakeven stop) is what runs live, so the simulation and a real account match.</em></li>
                         <li><strong>Minimum conviction: ≥ 5 effective lights</strong> (both directions).
                             <ul>
-                                <li>Backtesting (90-trade sample) proved 4-light setups have a <strong>negative edge</strong> (34.6% win, −0.27R) while 5+ lights are clearly profitable (+0.24R). Raising the floor to 5 roughly <strong>tripled the strategy's expectancy</strong>.</li>
+                                <!-- "proved" and "clearly profitable" on a 90-trade IN-SAMPLE
+                                     backtest, on the same page as a strategy whose
+                                     walk-forward is negative. That is the exact claim this
+                                     project has spent months disproving elsewhere: 48
+                                     high-win-rate configs measured, 46 of them losing.
+                                     The threshold history is kept — it IS why the floor is
+                                     5 — and the validation that contradicts it is stated
+                                     beside it rather than left for the reader to find. -->
+                                <li>On a <strong>90-trade in-sample backtest</strong>, 4-light setups measured a negative edge (34.6% win, −0.27R) and 5+ lights measured +0.24R. That is why the floor is 5.
+                                    <br><strong>It did not hold up.</strong> An out-of-sample walk-forward on the current rule measures <strong>−0.097R per trade, profitable in 2 of 6 folds</strong>. A 90-trade sample chosen after the fact is where an edge appears; the walk-forward is where it has to survive, and this one did not. S1 is switched off.</li>
                                 <li>At least <strong>2 of the 5 base lights</strong> must be real — SMC bonus lights alone can never qualify a trade.</li>
                             </ul>
                         </li>

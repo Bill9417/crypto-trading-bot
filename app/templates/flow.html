@@ -848,8 +848,17 @@ function render() {
   const wh = (d.whales || []).slice(0,3);
   $('#h-whale-row').hidden = !wh.length;
   if (wh.length) $('#h-whale').innerHTML = wh.map(w =>
+      // data-i18n-skip on the BASE only. A token's name is the exchange's
+      // data, not this site's copy — 我踏马来了, 币安人生 and 龙虾 are real
+      // listed symbols, and "translating" a memecoin's name would name a
+      // different thing. The i18n coverage scan counted one of them as an
+      // untranslated string and failed a page that was already clean, which
+      // is how a guard gets muted. Same reasoning the suite already applies
+      // to Taiwanese company names. The OI label beside it is ours and stays
+      // in the count.
       `<a class="tag ${w.oi_pct>=0?'pos-b':'neg-b'}" href="/coin/${w.base}">`
-      + `${w.base} <em class="${cls(w.oi_pct)}">${L('未平倉 ','OI ')}${pct(w.oi_pct)}</em></a>`).join('');
+      + `<span data-i18n-skip>${w.base}</span> `
+      + `<em class="${cls(w.oi_pct)}">${L('未平倉 ','OI ')}${pct(w.oi_pct)}</em></a>`).join('');
 
   $('#h-sum').textContent = (ZH ? d.summary : d.summary_en) || '—';
 

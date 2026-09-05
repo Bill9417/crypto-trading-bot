@@ -839,7 +839,7 @@ def sync_record_states_in_scan_data() -> None:
 # this ONE value whenever app.css / i18n.js change and every template busts its
 # cache — no more hunting down 10 hardcoded copies (which once shipped an
 # unstyled page to users). Templates reference it as ?v={{ asset_ver }}.
-ASSET_VER = "20260919"
+ASSET_VER = "20260921"
 
 
 @app.context_processor
@@ -3706,12 +3706,40 @@ def _strategies_params() -> dict:
     when a threshold is retuned (the prose lives in the template, the digits here)."""
     import config
     import strategy2_meter
+    # ⭐-tier vs the rest, READ FROM THE LEDGER. The template stated
+    # "⭐ 那層 −0.254R、勝率 25%，其他 −0.006R" as a literal, and by 2026-09-05
+    # the ledger said −0.100R / 30% and −0.030R. The CONCLUSION held — the ⭐
+    # layer is still the worse one — but the digits were 2.5x out, and a page
+    # that quotes a live ledger has to read it. Third time in this project.
+    s2rec = {}
+    try:
+        import json as _json
+        import os as _os
+        import signal_outcomes as _SO
+        with open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)),
+                                "signal_outcomes.json"), encoding="utf-8") as _f:
+            _tot = (_json.load(_f) or {}).get("totals") or {}
+        # totals[cohort][rule] = {n, sum, wins, ...} — the same shape
+        # cohort_table() reads, so the page and the Telegram table cannot
+        # disagree about the same cohort.
+        for _key, _name in (("premium", "star"), ("all", "all")):
+            _t = (_tot.get(_key) or {}).get(_SO.BASE_RULE) or {}
+            _n = _t.get("n") or 0
+            if _n > 0:
+                s2rec[_name] = {
+                    "n": _n,
+                    "exp": (_t.get("sum") or 0.0) / _n,
+                    "wr": 100.0 * (_t.get("wins") or 0) / _n,
+                }
+    except Exception:  # noqa: BLE001 — a missing ledger leaves the claim unstated
+        s2rec = {}
     s3syms = []
     for base in config.STRATEGY3_SYMBOLS:
         p = config.strategy3_params(base)
         s3syms.append({"base": base, "engine": p.get("engine"),
                        "tf": p.get("timeframe"), "leverage": p.get("leverage")})
     return {
+        "s2rec": s2rec,
         "s1": {
             "tf": ", ".join(config.TIMEFRAMES),
             "lights_long": config.MIN_LIGHTS_FOR_ENTRY,

@@ -195,11 +195,48 @@ def test_the_alert_leads_with_the_live_record_not_a_backtest():
     msg = BF.format_alert("X/USDT:USDT", sig,
                           {"entry": 1.05, "sl": 1.0, "tp": 1.15,
                            "stop_pct": 4.8, "rr": 2.0})
-    live = f"{BF.MEASURED_LIVE['exp']:+.2f}R".replace("+", "")
-    assert live in msg, "the live expectancy is not stated"
-    assert "實盤" in msg and "虧" in msg
+    # From the BOOK, not from a constant. MEASURED_LIVE was a frozen snapshot
+    # (asof 2026-08-19) and by 2026-09-05 every figure in it was wrong — n 397
+    # vs 299, exp -0.180 vs -0.124 — and the blue/ceiling comparison had
+    # REVERSED, so the alert asserted the 上方無壓 half was the worse one while
+    # the book said it was the better one.
+    import flip_outcomes as FO
+    a = FO.stats(segment="all") or {}
+    if a.get("n"):
+        assert f"{a['exp']:+.2f}R".replace("+", "") in msg, \
+            "the live expectancy in the alert is not the book's"
+        assert str(a["n"]) in msg, "the live sample size is not the book's"
+        assert ("虧" if a["exp"] < 0 else "賺") in msg
+    assert "實盤" in msg
     # It must come BEFORE the backtest lines, or it reads as a footnote.
     assert msg.index("實盤紀錄") < msg.index(f"實測 {BF.MEASURED['n']} 筆")
+
+
+def test_the_alert_never_recites_a_frozen_live_number():
+    """A number copied out of a live ledger is stale the moment the ledger
+    moves. Three times now in this project."""
+    import inspect
+    src = inspect.getsource(BF.format_alert)
+    assert "MEASURED_LIVE" not in src, \
+        "format_alert reads the frozen snapshot again instead of the book"
+
+
+def test_an_empty_book_states_nothing_rather_than_zero():
+    """0 筆、+0.00R would be a claim about a pattern nobody has measured."""
+    import flip_outcomes as FO
+    real = FO.stats
+    try:
+        # A COMPLETE row with n=0, so removing the guard would render a full
+        # line rather than raising into live_line's catch-all. The first
+        # version passed {"n": 0} alone: with the guard deleted that raised a
+        # KeyError, the except swallowed it, "" came back anyway and the test
+        # could not fail.
+        FO.stats = lambda *a, **k: {"n": 0, "exp": 0.0, "wr": 0.0, "pf": 0.0,
+                                    "ci": [0.0, 0.0]}
+        assert BF.live_line() == "", \
+            "an empty book produced a line — 0 筆、+0.00R is a claim"
+    finally:
+        FO.stats = real
 
 
 def _alert(ctx, **sig_extra):

@@ -648,6 +648,52 @@ MEASURED_SEQ = {"n": 108, "wr": 44.4, "exp": 0.287, "ci": (0.02, 0.55),
 COOLDOWN_SEC = float(os.getenv("BFLIP_COOLDOWN_SEC", "14400"))
 
 
+def live_line() -> str:
+    """The forward record, READ FROM THE BOOK at send time.
+
+    This was a frozen dict (MEASURED_LIVE, asof 2026-08-19) recited in an alert
+    that calls it "唯一非回測的數字" — the only number here that is not a
+    replay. By 2026-09-05 every figure in it was wrong, and one had REVERSED:
+
+        frozen   n=397  exp -0.180R  wr 27.7%  blue -0.219 vs ceiling -0.070
+        live     n=299  exp -0.124R  wr 34.8%  blue -0.104 vs ceiling -0.196
+
+    So the alert asserted that the 上方無壓 half was the WORSE one while the
+    book said it was the better one. A number copied out of a live ledger is
+    stale the moment the ledger moves, and this repo has now been caught by
+    that three times — see daily_watch.src_edge(), which reads its verdicts
+    the same way for the same reason.
+
+    Returns "" when nothing has settled: an empty book is not a result, and a
+    line saying 0 筆、+0.00R would be a claim about a pattern nobody has
+    measured yet.
+    """
+    try:
+        import flip_outcomes as FO
+        a = FO.stats(segment="all") or {}
+        if not a.get("n"):
+            return ""
+        blue = (FO.stats(segment="blue") or {}).get("exp")
+        ceil = (FO.stats(segment="ceiling") or {}).get("exp")
+        half = ""
+        if isinstance(blue, (int, float)) and isinstance(ceil, (int, float)):
+            worse = "上方無壓" if blue < ceil else "上方有壓"
+            half = (f"，而且「{worse}」那半邊更差"
+                    f"（無壓 {blue:+.2f}R vs 有壓 {ceil:+.2f}R）")
+        ci = a.get("ci") or [None, None]
+        band = (f"，信賴區間 [{ci[0]:+.2f}, {ci[1]:+.2f}]"
+                if isinstance(ci[0], (int, float)) else "")
+        # The plain-language verdict is DERIVED, not asserted. The old text
+        # said 目前是虧的 unconditionally, which would have been a false claim
+        # the day the book turned positive.
+        plain = "目前<b>是虧的</b>" if a["exp"] < 0 else "目前是賺的"
+        return (f"🔴 <b>實盤紀錄（唯一非回測的數字）</b>：{a['n']} 筆已結算，"
+                f"期望值 <b>{a['exp']:+.2f}R</b>、勝率 {a.get('wr', 0):.0f}%、"
+                f"獲利因子 {a.get('pf', 0):.2f}{band} —— {plain}{half}。")
+    except Exception:  # noqa: BLE001 — an alert must never die on its footnote
+        return ""
+
+
 def format_alert(sym: str, sig: dict, pl: dict) -> str:
     """House style — see tg_format. HTML, so the sender MUST pass
     parse_mode='HTML' (strategy4 shipped without it and Telegram printed the
@@ -721,11 +767,7 @@ def format_alert(sym: str, sig: dict, pl: dict) -> str:
         # forward book — the only number here that is not a replay — is
         # negative. Three neutral-to-positive headline expectancies and no
         # baseline is not an honest summary of what this pattern has done.
-        (f"🔴 <b>實盤紀錄（唯一非回測的數字）</b>：{MEASURED_LIVE['n']} 筆已結算，"
-         f"期望值 <b>{MEASURED_LIVE['exp']:+.2f}R</b> ±{MEASURED_LIVE['se']:.2f}、"
-         f"勝率 {MEASURED_LIVE['wr']:.0f}%、獲利因子 {MEASURED_LIVE['pf']:.2f} —— "
-         f"目前<b>是虧的</b>，而且「上方無壓」那半邊更差（{MEASURED_LIVE['blue_exp']:+.2f}R "
-         f"vs 有壓 {MEASURED_LIVE['ceiling_exp']:+.2f}R）。截至 {MEASURED_LIVE['asof']}。"),
+        live_line(),
         f"📐 以下是回測。實測 {MEASURED['n']} 筆：勝率 {MEASURED['wr']:.0f}%、"
         f"期望值 {MEASURED['exp']:+.2f}R，信賴區間 "
         f"[{MEASURED['ci'][0]:+.2f}, {MEASURED['ci'][1]:+.2f}] <b>仍然包含 0</b>。",
@@ -819,6 +861,11 @@ MEASURED_CONTEXT = {
 # alerts. Stated because it is the only non-replayed number the alert has, and
 # without it the message recited a +0.08R backtest and a +0.12R re-test while
 # the actual forward book was negative.
+# HISTORICAL SNAPSHOT, not a live figure. Kept because it records what the
+# book said on the day the alert's honesty note was written, and dated so it
+# can never be mistaken for current. Nothing renders it — live_line() reads
+# the book. Every number here had drifted by 2026-09-05 and blue/ceiling had
+# swapped order, which is why it is no longer displayed.
 MEASURED_LIVE = {"n": 397, "exp": -0.180, "se": 0.066, "wr": 27.7, "pf": 0.75,
                  "blue_exp": -0.219, "ceiling_exp": -0.070, "asof": "2026-08-19"}
 

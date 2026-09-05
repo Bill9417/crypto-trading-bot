@@ -393,7 +393,17 @@
                         <b>加「與 BTC 同向」<code class="k">+0.0911</code></b> ·
                         完整 ⭐ 門檻 <code class="k">+0.0981</code> ·
                         <b>逆著 BTC 做 <code class="k">+0.1972</code></b>。
-                        實際紀錄也同意：⭐ 那層 −0.254R、勝率 25%，其他 −0.006R。
+                        {# Read from signal_outcomes, never stated. This line
+                           carried "−0.254R、勝率 25%，其他 −0.006R" as literals;
+                           the ledger had moved to −0.100R / 30% and −0.030R.
+                           The conclusion held but the digits were 2.5x out. #}
+                        {% if params.s2rec and params.s2rec.star and params.s2rec.all %}
+                        實際紀錄也同意：⭐ 那層
+                        <code class="k">{{ '%+.3f'|format(params.s2rec.star.exp) }}R</code>、勝率
+                        {{ '%.0f'|format(params.s2rec.star.wr) }}%（{{ params.s2rec.star.n }} 筆），
+                        全部訊號
+                        <code class="k">{{ '%+.3f'|format(params.s2rec.all.exp) }}R</code>（{{ params.s2rec.all.n }} 筆）。
+                        {% endif %}
                         所以<b>同向這個條件已經關掉</b>。</li>
                 </ul>
                 <p class="muted" style="font-size:.7rem;line-height:1.7;margin:8px 0 0">
