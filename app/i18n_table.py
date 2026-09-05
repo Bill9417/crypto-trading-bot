@@ -394,6 +394,11 @@ SUB_OK = {
     "⚡ 隧道上方": "⚡ above tunnel", "📉 SELL": "📉 SELL", "📈 LONG": "📈 LONG",
     "🚀 上方無壓": "🚀 clear overhead", "⚠️ 上方有壓": "⚠️ ceiling above",
     # ── the shared evidence language (verdict strip + stat grid) ──
+    "跌破幅度": "Break depth",
+    "下方空間": "Room below",
+    "最近支撐": "Nearest support",
+    "無支撐": "none",
+    "形態本身完全沒有優勢，只畫給你看，不建議照做。": "The shape itself has no edge at all; it is drawn to look at, not to act on.",
     "上方有壓": "ceiling above",
     "平均": "Mean",
     "中位數": "Median",

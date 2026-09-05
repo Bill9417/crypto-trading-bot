@@ -186,6 +186,25 @@ def test_confirmation_is_configurable_but_never_zero():
 
 
 # ── 🔕 alert mute switches (added 2026-08-14) ───────────────────────────────
+# A kind that is NOT muted out of the box. Derived, never hardcoded: these
+# cases are about the MUTE MECHANISM, and they used "mover" as their example
+# until mover itself became a default mute on 2026-09-05 — at which point three
+# tests failed for a reason that had nothing to do with what they check.
+def _unmuted_kinds(n=1):
+    """Kinds that are NOT muted out of the box. Derived, never hardcoded:
+    these cases are about the MUTE MECHANISM and they used "mover" as their
+    example until mover itself became a default mute on 2026-09-05, at which
+    point three of them failed for a reason unrelated to what they check."""
+    import alert_prefs as P
+    out = [k for k in P.KINDS if k not in P.MUTED_BY_DEFAULT]
+    assert len(out) >= n, f"need {n} un-muted kinds, only {out} available"
+    return out[:n]
+
+
+def _unmuted_kind():
+    return _unmuted_kinds(1)[0]
+
+
 def test_muting_stops_the_message_not_the_detector(monkeypatch, tmp_path):
     """The distinction the whole module rests on. Turning the DETECTOR off
     would silently stop the pump radar feeding the dashboard strip and the
@@ -199,13 +218,16 @@ def test_muting_stops_the_message_not_the_detector(monkeypatch, tmp_path):
     monkeypatch.setattr(T, "_post_one",
                         lambda url, body, retries: (sent.append(body), (True, 1))[1])
 
-    assert T.send_message("x", kind="mover") is not False
+    a, b = _unmuted_kinds(2)
+    assert T.send_message("x", kind=a) is not False
     assert len(sent) == 1
-    P.mute("mover")
-    assert T.send_message("x", kind="mover") is False
+    P.mute(a)
+    assert T.send_message("x", kind=a) is False
     assert len(sent) == 1, "a muted alert still reached Telegram"
-    # a DIFFERENT kind is unaffected
-    assert T.send_message("y", kind="crowd") is not False
+    # a DIFFERENT kind is unaffected — and it must genuinely be a different
+    # one, which is why both come from the same derived list
+    assert b != a
+    assert T.send_message("y", kind=b) is not False
     assert len(sent) == 2
 
 
@@ -215,7 +237,7 @@ def test_an_untagged_send_is_never_silenced(monkeypatch, tmp_path):
     off — silent, and only discoverable by missing something."""
     import alert_prefs as P
     monkeypatch.setattr(P, "STORE_FILE", str(tmp_path / "prefs.json"))
-    P.mute("mover")
+    P.mute(_unmuted_kind())
     assert P.is_muted(None) is False
     assert P.is_muted("") is False
     assert P.is_muted("not_a_registered_kind") is False
@@ -237,10 +259,10 @@ def test_only_registered_kinds_can_be_muted(monkeypatch, tmp_path):
 def test_mute_survives_a_restart(monkeypatch, tmp_path):
     import alert_prefs as P
     monkeypatch.setattr(P, "STORE_FILE", str(tmp_path / "prefs.json"))
-    P.mute("mover")
-    assert P.is_muted("mover") is True
-    assert P.unmute("mover") is True
-    assert P.is_muted("mover") is False
+    P.mute(_unmuted_kind())
+    assert P.is_muted(_unmuted_kind()) is True
+    assert P.unmute(_unmuted_kind()) is True
+    assert P.is_muted(_unmuted_kind()) is False
 
 
 def test_a_corrupt_prefs_file_does_not_silence_everything(monkeypatch, tmp_path):
@@ -254,7 +276,7 @@ def test_a_corrupt_prefs_file_does_not_silence_everything(monkeypatch, tmp_path)
     # everything-on: a corrupt file must not silence the board, and must not
     # resurrect the noise the defaults exist to stop.
     assert set(P.load()["muted"]) == set(P.MUTED_BY_DEFAULT)
-    assert P.is_muted("mover") is False
+    assert P.is_muted(_unmuted_kind()) is False
     assert P.is_muted("liq") is False
 
 
@@ -269,7 +291,7 @@ def test_a_prefs_failure_never_eats_an_alert(monkeypatch):
     monkeypatch.setattr(T, "_route", lambda ch, force: ("tok", {"chat_id": "1"}, "b"))
     monkeypatch.setattr(T, "_post_one",
                         lambda url, body, retries: (sent.append(body), (True, 1))[1])
-    T.send_message("x", kind="mover")
+    T.send_message("x", kind=_unmuted_kind())
     assert len(sent) == 1
 
 
@@ -291,9 +313,9 @@ def test_the_mute_command_parses_its_argument():
     old = P.STORE_FILE
     P.STORE_FILE = tempfile.mktemp()
     try:
-        assert "已靜音" in TC.handle("mute", "mover")
-        assert P.is_muted("mover") is True
-        assert "已開啟" in TC.handle("unmute", "mover")
+        assert "已靜音" in TC.handle("mute", _unmuted_kind())
+        assert P.is_muted(_unmuted_kind()) is True
+        assert "已開啟" in TC.handle("unmute", _unmuted_kind())
         assert "不認得" in TC.handle("mute", "nonsense")
         assert "通知開關" in TC.handle("mute", "")
     finally:

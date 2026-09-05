@@ -139,3 +139,4 @@ btc_hourly.json
 # not a record. Unlike s*_outcomes.json (which IS the forward record and is
 # tracked), nothing is lost by deleting it.
 app/flow_board.json
+.preflight_green

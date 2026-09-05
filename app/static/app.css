@@ -631,8 +631,13 @@ body.has-sidebar { padding-left: var(--wsb-w); }
    enforces exactly that, which is why the fallbacks below are not optional. */
 .wv {
     --wv-c: var(--wolf-muted, #8b93a7);
-    display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px;
-    padding: 9px 12px; margin-bottom: 9px;
+    display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px;
+    /* Tightened 2026-09-05. With three sentences and generous padding this
+       strip was taller than the cards it framed, and on a phone it filled the
+       screen on its own — you scrolled past the verdict to reach the coins it
+       was about. The judgement still never collapses; there is just one line
+       of it now. */
+    padding: 7px 11px; margin-bottom: 8px;
     border: 1px solid color-mix(in srgb, var(--wv-c) 30%, transparent);
     border-left: 3px solid var(--wv-c);
     border-radius: 12px;
@@ -662,8 +667,8 @@ body.has-sidebar { padding-left: var(--wsb-w); }
 .wv-f b.wv-x { color: var(--wolf-muted, #8b93a7); font-weight: 700; font-size: .9rem; }
 .wv-f u { text-decoration: none; font-size: .7rem;
           font-variant-numeric: tabular-nums; color: var(--wolf-muted, #8b93a7); }
-.wv-say { flex: 1 1 240px; min-width: 180px; font-size: .72rem;
-          color: var(--wolf-text); opacity: .85; }
+.wv-say { flex: 1 1 220px; min-width: 160px; font-size: .72rem;
+          color: var(--wolf-text); opacity: .85; line-height: 1.45; }
 .wv-say > span { display: block; }
 
 /* ── the stat grid ────────────────────────────────────────────────────────

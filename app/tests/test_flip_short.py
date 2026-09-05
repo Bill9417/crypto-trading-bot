@@ -211,14 +211,23 @@ def test_the_card_reads_the_verdict_rather_than_hardcoding_it():
     blk = html[i:html.index("function record(d)", i)]
     assert "m.edge_vs_null" in blk and "m.net" in blk, \
         "the card does not read the measured numbers from the payload"
-    code = re.sub(r"<!--.*?-->", "", blk, flags=re.S)   # prose is not code
+    # Strip BOTH comment styles. The first version stripped only HTML
+    # comments, so a JS `//` comment explaining why the number is not printed
+    # was itself read as printing it. Fourth time this repo has matched prose
+    # instead of code.
+    code = re.sub(r"<!--.*?-->", "", blk, flags=re.S)
+    code = "\n".join(re.sub(r"//.*$", "", ln) for ln in code.split("\n"))
     assert not re.search(r"[+-]0\.\d{3}R", code), \
         "a measured number is hardcoded in the template"
 
 
 def test_the_shapes_cannot_render_without_the_verdict():
     html = open(os.path.join(ROOT, "templates", "index.html"), encoding="utf-8").read()
+    # To the END of the function, not a fixed 2,600 characters — the window
+    # was outgrown the moment the card gained rows, and a guard that fails
+    # because the code got longer teaches nothing.
     i = html.index("function paintShorts")
-    blk = html[i:i + 2600]
+    end = html.index("function record(d)", i)
+    blk = html[i:end]
     assert "flip-short-note" in blk, \
         "paintShorts can draw rows without ever writing the verdict line"

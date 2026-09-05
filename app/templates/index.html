@@ -3575,9 +3575,10 @@
                          ci: wolfCI([m.lo, m.hi])},
                         {k: '回測樣本', v: wolfFig(m.n, {d: 0, sign: false})}
                     ],
-                    says: [m.verdict || '只做觀察 —— 這個型態實測是負的。',
-                           '兩個區間都整段在零以下，不是還沒證明，而是證明了不賺。',
-                           '所以不給進場價、停損或目標。']
+                    // ONE sentence. The reasoning moved to the notes under
+                    // the cards; a three-line strip pushed the cards off a
+                    // phone screen before you could see any of them.
+                    says: [m.verdict || '只做觀察 —— 這個型態實測是負的。']
                 });
             }
 
@@ -3601,6 +3602,8 @@
                                          tone: a[1] >= 0 ? 'pos' : 'neg'}, null, null]};
                     }));
                 var notes = wolfNote([
+                    '兩個區間都整段在零以下，不是還沒證明，而是證明了不賺。',
+                    '所以不給進場價、停損或目標。',
                     (m.fwd && m.fwd.length)
                         ? '平均為正、中位數為負 —— 一半以上的訊號之後是跌的。' : '',
                     (m.buy_share_ladder && m.buy_share_ladder.length)
@@ -3769,8 +3772,7 @@
                         {k: '回測訊號', v: wolfFig(m.n, {d: 0, sign: false})},
                         {k: '觸發小時數', v: wolfFig(m.hours, {d: 0, sign: false})}
                     ],
-                    says: [m.verdict || '只做觀察，不是進場訊號。',
-                           '所以這張卡不給進場價、停損或目標。']
+                    says: [m.verdict || '只做觀察，不是進場訊號。']
                 });
             }
 
@@ -3811,6 +3813,7 @@
                                          tone: a[1] >= 0 ? 'pos' : 'neg'}, null, null]};
                     }));
                 var notes = wolfNote([
+                    '所以這張卡不給進場價、停損或目標。',
                     (m.fwd && m.fwd.length)
                         ? '平均為正、中位數為負 —— 超過一半的訊號隔天是下跌的，平均值是被少數大漲的那幾檔拉起來的。' : '',
                     (m.ablation && m.ablation.length)
@@ -4017,8 +4020,7 @@
                         {k: '實盤已結算', v: wolfFig(st.n, {d: 0, sign: false})}
                     ],
                     says: [st.verdict_zh || st.verdict ||
-                               '還沒有結算完成的紀錄，所以這裡沒有數字。',
-                           '指標看轉折的位置是對的，賠錢的是這裡的停損規則。']
+                               '還沒有結算完成的紀錄，所以這裡沒有數字。']
                 });
                 function cut(k, x) {
                     if (!x || x.exp == null) return null;
@@ -4222,7 +4224,31 @@
                             // for a breakdown shape, DOWN is follow-through.
                             sinceLabel: '偵測後', sinceInvert: true,
                             since: (f.live_px && f.price)
-                                ? (f.live_px - f.price) / f.price * 100 : null
+                                ? (f.live_px - f.price) / f.price * 100 : null,
+                            // The same SHAPE as the long card — rows then tags
+                            // — so the two read as one design. Deliberately
+                            // NOT the same CONTENT: plan_short() does compute a
+                            // stop and a target, and they are withheld, because
+                            // this shape measured -0.003R against a random
+                            // entry and printing levels beside that number is
+                            // an invitation to trade it. What fills the space
+                            // is structure that was actually observed.
+                            // Three rows, and no tags. The first draft added
+                            // tags for touches, freshness and 下方無撐 — every
+                            // one of which the card ALREADY shows: touches in
+                            // the meta line, freshness in the age chip, and
+                            // 下方無撐 as the read. Restating them filled the
+                            // space without adding a fact, and each carried an
+                            // interpolated number that the phrase table cannot
+                            // key on, so they arrived untranslated as well.
+                            rows: [
+                                ['跌破幅度', f.break_pct == null ? '—'
+                                    : '−' + Number(f.break_pct).toFixed(2) + '%'],
+                                ['下方空間', f.blue_sky ? '無支撐'
+                                    : (f.room_pct == null ? '—'
+                                       : Number(f.room_pct).toFixed(2) + '%')],
+                                ['最近支撐', f.blue_sky ? '—' : wolfPx(f.nearest)]
+                            ]
                         });
                 });
                 document.getElementById('flip-short-row').innerHTML =
@@ -4239,8 +4265,7 @@
                             {k: '扣成本後每筆', v: wolfFig(m.net, {unit: 'R'})},
                             {k: '回測樣本', v: wolfFig(m.n, {d: 0, sign: false})}
                         ],
-                        says: ['形態本身完全沒有優勢，扣掉成本就是純虧損。',
-                               '只畫形態給你看：不通知、不記錄成交易、不建議照做。']
+                        says: ['形態本身完全沒有優勢，只畫給你看，不建議照做。']
                     });
             }
             function record(d) {
@@ -4340,9 +4365,11 @@
                                  ci: wolfCI(fst && fst.ci)},
                                 {k: '已結算', v: wolfFig(fst && fst.n, {d: 0, sign: false})}
                             ],
+                            // The second line here was verbatim the same
+                            // sentence wolfNote already prints under the
+                            // cards — the strip was saying it twice.
                             says: [(fst && (fst.verdict_zh || fst.verdict)) ||
-                                       '還沒有結算完成的紀錄，所以這裡沒有數字。',
-                                   '這是型態偵測，不是已驗證的策略。']
+                                       '還沒有結算完成的紀錄，所以這裡沒有數字。']
                         });
                         record(d);
                         paintShorts(d);

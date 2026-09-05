@@ -53,12 +53,38 @@ def test_no_sender_uses_an_unregistered_kind():
     assert not unknown, f"senders pass unregistered kinds: {unknown}"
 
 
-def test_the_defaults_are_the_measured_losers():
-    """Muted-by-default is a claim about evidence, so it is pinned to the
-    kinds whose measurements justify it."""
-    assert set(AP.MUTED_BY_DEFAULT) == {"rsi", "flip", "s2"}
+def test_the_defaults_rest_on_evidence():
+    """Muted-by-default is a claim about evidence, so it is pinned to the kinds
+    whose measurements justify it.
+
+    mover joined on 2026-09-05 for the opposite reason to the other three: not
+    a measured loss but NO MEASUREMENT AT ALL — there is no mover outcome book
+    anywhere in this repo — combined with 90 to 268 alerts a day, more than
+    every other kind put together. Unmeasured and loudest.
+    """
+    assert set(AP.MUTED_BY_DEFAULT) == {"rsi", "flip", "s2", "mover"}
     for k in AP.MUTED_BY_DEFAULT:
         assert k in AP.KINDS
+
+
+def test_adding_a_default_bumps_the_migration_version():
+    """The migration only re-applies defaults when defaults_v changes, so a
+    kind added to the tuple without a bump reaches nobody who already has a
+    store — the default would be true only for new users."""
+    assert AP._DEFAULTS_V >= 2, (
+        "MUTED_BY_DEFAULT has four entries but the version was never bumped "
+        "past its three-entry value")
+
+
+def test_a_new_default_reaches_an_existing_store(tmp_path):
+    """Behavioural: an old store on the previous version must pick up the new
+    mute, while a kind the user explicitly un-muted stays un-muted."""
+    import json
+    f = str(tmp_path / "prefs.json")
+    with open(f, "w", encoding="utf-8") as fh:
+        json.dump({"muted": ["rsi", "flip", "s2"], "defaults_v": 1}, fh)
+    assert "mover" in AP.load(f)["muted"], \
+        "an existing store never receives the new default"
 
 
 def test_a_user_choice_survives_the_migration(tmp_path):

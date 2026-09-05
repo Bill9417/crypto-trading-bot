@@ -67,8 +67,19 @@ KINDS = {
 # Nothing stops collecting. The scans still run, the boards still fill and the
 # forward records still accrue — only the Telegram message is skipped, and
 # /unmute <kind> turns any of them back on.
-MUTED_BY_DEFAULT = ("rsi", "flip", "s2")
-_DEFAULTS_V = 1
+#   mover ADDED 2026-09-05, and on the plainest evidence of the four: it has
+#         NO FORWARD RECORD AT ALL. There is no mover outcome book anywhere in
+#         this repo, so nothing has ever measured what happens after one. It
+#         was also by far the loudest thing in the group — 90 to 268 alerts a
+#         day, measured from the log across a week, more than every other kind
+#         combined. Unmeasured and loudest is the worst pair to hold.
+#         The 🚀 Pump Radar strip on the dashboard is untouched: the detection
+#         still runs and still ranks, it just stops messaging.
+MUTED_BY_DEFAULT = ("rsi", "flip", "s2", "mover")
+# Bumped with the tuple: the migration only re-applies defaults when this
+# changes, so adding a kind without bumping leaves every existing store on the
+# old set and the new default reaches nobody.
+_DEFAULTS_V = 2
 
 
 def _blank() -> dict:
