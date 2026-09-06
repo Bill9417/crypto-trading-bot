@@ -208,3 +208,104 @@ def test_the_page_shows_the_span():
     code = re.sub(r"\{#.*?#\}", "", seg, flags=re.S)
     assert "record.first_exit" in code and "record.last_exit" in code, \
         "the total is rendered with no date range beside it"
+
+
+# ── scored from the price the reader was told to use ───────────────────────
+
+def test_entry_is_the_next_sessions_open_not_the_signal_close():
+    """`ref` is the signal bar's CLOSE and anchors sl/tp — that is the rule's
+    design. But the page says 進場＝下一交易日開盤, and R was measured from
+    `ref` anyway.
+
+    Measured over the nine settled rows: +9.67R scored against +9.20R actually
+    enterable, so the record was optimistic by 0.052R per trade. All of it came
+    from names that gapped up overnight — 6669 opened 2.33% above its close and
+    its 1.667R was really 1.315R.
+    """
+    rec = {"code": "X", "date": "2026-08-14", "ref": 100.0, "sl": 90.0, "tp": 120.0}
+    # next session opens 5% above the close, then runs to the target
+    out = T.reconcile_setup(dict(rec), _bars([100.0, 105.0, 125.0],
+                                             highs=[100.0, 106.0, 125.0],
+                                             lows=[100.0, 104.0, 120.0]))
+    assert out["entry"] == pytest.approx(105.0), "the entry was not captured"
+    row = T.outcome_row(out)
+    assert row["scored_from"] == "open"
+    # from 105 with the stop at 90: risk 15, reward 15 -> 1.0R, not (120-100)/10 = 2.0R
+    assert row["r"] == pytest.approx(1.0, abs=0.01), \
+        f"scored {row['r']} — still measuring from the signal close"
+
+
+def test_a_gap_through_the_stop_is_worse_than_minus_one_r():
+    """A name that opens below its stop lost more than one risk unit. Recording
+    a flat -1.0R understates exactly the trades that hurt most."""
+    rec = {"code": "X", "date": "2026-08-14", "ref": 100.0, "sl": 90.0, "tp": 120.0}
+    out = T.reconcile_setup(dict(rec), _bars([100.0, 80.0, 82.0],
+                                             lows=[100.0, 79.0, 81.0]))
+    assert out["hit"]["kind"] == "sl"
+    assert out["hit"].get("gap_through"), "the gap was not flagged"
+    assert out["hit"]["price"] == pytest.approx(80.0), "scored at the stop, not the open"
+
+
+def test_an_old_row_without_an_entry_falls_back_and_says_so():
+    """Never invent an entry. A row with none is scored from ref and labelled."""
+    row = T.outcome_row({"code": "X", "date": "2026-08-14", "ref": 100.0,
+                         "sl": 90.0, "tp": 120.0,
+                         "hit": {"kind": "tp", "date": "2026-08-20", "price": 120.0}})
+    assert row["scored_from"] == "close"
+    assert row["r"] == pytest.approx(2.0, abs=0.01)
+
+
+def test_the_shipped_ledger_is_all_scored_the_same_way():
+    """Two scoring definitions in one ledger makes the total meaningless."""
+    import json
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    path = os.path.join(root, "tw_outcomes.json")
+    if not os.path.exists(path):
+        pytest.skip("no ledger")
+    with open(path, encoding="utf-8") as f:
+        rows = json.load(f)
+    kinds = {r.get("scored_from") for r in rows if r.get("r") is not None}
+    assert len(kinds) <= 1, f"the ledger mixes scoring bases: {kinds}"
+
+
+# ── the cliff records instead of vanishing ─────────────────────────────────
+
+def test_a_setup_at_the_age_cliff_is_recorded_not_dropped():
+    """The `continue` ran before the reconcile AND before _append_outcome, so a
+    setup that reached MAX_HOLD*2 without a hit vanished — no ledger row, no
+    trace. The reachable path is a symbol whose fetch keeps failing.
+
+    This module's own comment says the track record must never be prunable, and
+    a silent drop is the purest form of pruning: it removes exactly the trades
+    that went wrong enough to stop resolving.
+    """
+    import inspect
+    src = inspect.getsource(T.daily_scan) if hasattr(T, "daily_scan") else ""
+    if not src:
+        for name in dir(T):
+            fn = getattr(T, name)
+            if callable(fn) and "MAX_HOLD * 2" in (inspect.getsource(fn)
+                                                   if hasattr(fn, "__code__") else ""):
+                src = inspect.getsource(fn)
+                break
+    assert "MAX_HOLD * 2" in src, "the cliff moved — find it and re-pin this"
+    cliff = src.index("MAX_HOLD * 2")
+    tail = src[cliff:cliff + 1400]
+    assert "_append_outcome" in tail, \
+        "the age cliff still drops a setup without writing a ledger row"
+    assert "unresolved" in tail, \
+        "the dropped row is not marked as unresolved"
+
+
+def test_unresolved_is_counted_but_never_scored():
+    """"we lost track of it" is not an outcome. Folding it into timeouts would
+    claim the clock ran out when what ran out was the data."""
+    st = T.record_stats([
+        {"kind": "tp", "r": 1.6, "date": "2026-08-01", "exit_date": "2026-08-10"},
+        {"kind": "unresolved", "r": None, "date": "2026-05-01",
+         "exit_date": "2026-09-06"},
+    ])
+    assert st["total"] == 2 and st["unresolved"] == 1
+    assert st["scored"] == 1, "an unresolved row was scored"
+    assert st["timeouts"] == 0, "unresolved was folded into timeouts"
+    assert st["avg_r"] == pytest.approx(1.6), "the average was diluted by an unscored row"

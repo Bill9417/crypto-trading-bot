@@ -227,18 +227,30 @@ def outcome_row(rec: dict, source: str = "live") -> dict:
     because "the clock ran out" is not the same claim as "it went nowhere"."""
     hit = rec.get("hit") or {}
     ref, sl, tp = rec.get("ref"), rec.get("sl"), rec.get("tp")
-    risk = (ref - sl) if (ref and sl and ref > sl) else None
+    # SCORED FROM WHERE YOU COULD ACTUALLY BUY. `ref` is the signal close and
+    # it stays the anchor for sl/tp — that is the rule's design — but the entry
+    # is the next session's open, which is what the page tells the reader to
+    # use. Falls back to ref only when no entry was captured (an old row, or a
+    # setup whose next session is not in the data yet), and says which.
+    entry = rec.get("entry") or ref
+    risk = (entry - sl) if (entry and sl and entry > sl) else None
     kind = hit.get("kind")
     if kind == "tp":
-        r = (tp - ref) / risk if (risk and tp) else None
+        r = (tp - entry) / risk if (risk and tp) else None
     elif kind == "sl":
-        r = -1.0
+        # From the OPEN, not a flat -1R: a name that gapped through the stop
+        # overnight lost more than one risk unit, and recording it as -1.0
+        # understates exactly the trades that hurt most.
+        px = hit.get("price")
+        r = (px - entry) / risk if (risk and px) else (-1.0 if risk else None)
     else:                                   # timeout — scored only if we know where
         px = hit.get("price")
-        r = (px - ref) / risk if (risk and px) else None
+        r = (px - entry) / risk if (risk and px) else None
     return {"code": rec.get("code"), "name": rec.get("name"),
             "date": rec.get("date"), "strategy": rec.get("strategy") or "pullback",
             "ref": ref, "sl": sl, "tp": tp,
+            "entry": rec.get("entry"), "entry_date": rec.get("entry_date"),
+            "scored_from": "open" if rec.get("entry") else "close",
             "kind": kind, "exit_date": hit.get("date"), "exit_price": hit.get("price"),
             "r": round(r, 3) if r is not None else None,
             "held": rec.get("held"), "source": source}
@@ -266,6 +278,10 @@ def record_stats(rows: list) -> dict:
     tp = sum(1 for r in rows if r.get("kind") == "tp")
     sl = sum(1 for r in rows if r.get("kind") == "sl")
     to = sum(1 for r in rows if r.get("kind") == "timeout")
+    # Rows that reached the age cliff without resolving. Counted, never scored:
+    # "we lost track of it" is not an outcome, and folding it into timeouts
+    # would claim the clock ran out when what ran out was the data.
+    un = sum(1 for r in rows if r.get("kind") == "unresolved")
     scored = [r["r"] for r in rows if r.get("r") is not None]
     total_r = sum(scored)
     decided = tp + sl
@@ -283,7 +299,7 @@ def record_stats(rows: list) -> dict:
         except ValueError:
             span_days = None
     return {"total": len(rows), "wins": tp, "losses": sl, "timeouts": to,
-            "scored": len(scored),
+            "unresolved": un, "scored": len(scored),
             "win_pct": round(tp / decided * 100, 1) if decided else None,
             "total_r": round(total_r, 2),
             "avg_r": round(total_r / len(scored), 3) if scored else None,
@@ -665,6 +681,24 @@ def reconcile_setup(rec: dict, rows: list) -> dict:
             continue                     # entry is the NEXT session's open
         held += 1
         ds = d.strftime("%Y-%m-%d")
+        if held == 1:
+            # THE PRICE THE READER WAS TOLD TO USE. `ref` is the signal bar's
+            # CLOSE — it anchors sl and tp — but the page says 進場＝下一交易日
+            # 開盤, and the ledger scored R from `ref` anyway. Measured over the
+            # nine settled rows, that made the record optimistic by 0.052R per
+            # trade (+9.67R scored against +9.20R actually enterable), all of
+            # it from names that gapped up overnight: 6669 opened +2.33% above
+            # its close and its 1.667R was really 1.315R.
+            rec["entry"] = o
+            rec["entry_date"] = ds
+            if sl and o <= sl:
+                # Gapped through the stop before you could be filled. Scored
+                # from the OPEN, so the loss is the real one rather than a
+                # tidy -1R against a price nobody could have entered at.
+                rec["hit"] = {"kind": "sl", "date": ds, "time": "—",
+                              "price": o, "gap_through": True}
+                rec["held"] = held
+                return rec
         if sl and l <= sl:
             rec["hit"] = {"kind": "sl", "date": ds, "time": "—", "price": sl}
             rec["held"] = held
@@ -1055,6 +1089,26 @@ def tick() -> bool:
         except (ValueError, KeyError, TypeError):
             continue
         if age_d > MAX_HOLD * 2:          # far past any possible session count
+            # DROPPED, BUT NEVER UNRECORDED. This `continue` used to run before
+            # the reconcile below and before _append_outcome, so a setup that
+            # reached the cliff without a hit vanished — no ledger row, no
+            # trace. The reachable path is a symbol whose Yahoo fetch keeps
+            # failing: the except two blocks down swallows it, no hit is ever
+            # stamped, and at day MAX_HOLD*2 it disappears. This module's own
+            # comment says "the track record must never be prunable", and a
+            # silent drop is the purest form of pruning — it removes exactly
+            # the trades that went wrong enough to stop resolving.
+            #
+            # Nothing is currently at the cliff (oldest live setup 55d against
+            # a 120d threshold), so this closes a hole rather than fixing a
+            # visible loss.
+            if not s.get("hit"):
+                try:
+                    _append_outcome({**s, "hit": {
+                        "kind": "unresolved", "date": cutoff.strftime("%Y-%m-%d"),
+                        "time": "—", "price": None}})
+                except Exception:  # noqa: BLE001 — never let the ledger break the scan
+                    pass
             continue
         if not s.get("hit"):
             try:

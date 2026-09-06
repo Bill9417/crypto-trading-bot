@@ -302,6 +302,14 @@
                 <div class="rv dn">{{ tw.record.losses }}</div></div>
             <div class="rc"><div class="rk">到期</div>
                 <div class="rv">{{ tw.record.timeouts }}</div></div>
+            {# Shown only when there are any. A setup that aged out without
+               ever resolving used to vanish with no ledger row at all; it is
+               recorded now, and counted apart from 到期 because "we lost track
+               of it" is not the same claim as "the clock ran out". #}
+            {% if tw.record.unresolved %}
+            <div class="rc"><div class="rk">失去追蹤</div>
+                <div class="rv">{{ tw.record.unresolved }}</div></div>
+            {% endif %}
             <div class="rc"><div class="rk">合計 R</div>
                 <div class="rv {{ 'up' if tw.record.total_r >= 0 else 'dn' }}">
                     {{ '%+.1f' % tw.record.total_r }}</div></div>
