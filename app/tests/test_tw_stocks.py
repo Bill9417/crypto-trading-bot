@@ -219,7 +219,11 @@ def test_digest_bull_with_setup():
     assert "✅" in msg and "2330" in msg and "台積電" in msg
     assert "2,415" in msg and "2,255" in msg and "2,680" in msg   # 進/損/標 columns
     assert "<pre>" in msg and "進場=下一交易日開盤參考" in msg
-    assert "勝率≠賺錢" in msg          # the honesty footer is not optional
+    # The honesty footer is not optional, and it must carry BOTH points: a
+    # baseline for the return, and that a win rate is not a result. The note
+    # used to give only a raw +5.0%/58% with no baseline at all.
+    assert "勝率≠賺錢" in msg
+    assert "隨機" in msg, "the digest states a return with no baseline"
 
 
 def test_digest_bull_no_setups():

@@ -286,6 +286,15 @@
     {% if tw.record and tw.record.total %}
     <div class="record">
         <div class="rtitle">📊 累計成績（已結算 {{ tw.record.total }} 檔）</div>
+        {# The span, beside the total. "累計" reads as months of evidence; this
+           is nine rows over eight days with five exiting on one date. #}
+        {% if tw.record.first_exit %}
+        <div class="rspan">{{ tw.record.first_exit }} ～ {{ tw.record.last_exit }}
+            {% if tw.record.span_days %}· 共 {{ tw.record.span_days }} 天{% endif %}
+            {% if tw.record.busiest_exit_n and tw.record.busiest_exit_n > 1 %}
+            · 其中 {{ tw.record.busiest_exit_n }} 檔同一天出場{% endif %}
+            —— 樣本還很小，別當成長期績效</div>
+        {% endif %}
         <div class="rgrid">
             <div class="rc"><div class="rk">達標</div>
                 <div class="rv up">{{ tw.record.wins }}</div></div>

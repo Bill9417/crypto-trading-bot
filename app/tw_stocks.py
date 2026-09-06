@@ -137,12 +137,40 @@ NULL_STUDY = {
     "regime_on_median": 0.485,
 }
 
-BACKTEST_NOTE = (
-    "🧪 回測 TW50 三年 (含手續費+證交稅, 隔日開盤進場):\n"
-    "   前段(含兩次崩盤) 勝率48% · 每筆+0.6% · PF 1.16\n"
-    "   近一年 勝率58% · 每筆+5.0% · PF 2.78\n"
-    "⚠️ 勝率≠賺錢 — 同資料上 77% 勝率的緊TP參數是虧損的"
-)
+def backtest_note() -> str:
+    """What this scan is worth, WITH ITS BASELINE, built from NULL_STUDY.
+
+    This was a frozen string advertising "近一年 勝率58% · 每筆+5.0% · PF 2.78"
+    with no baseline at all — appended to every digest, so it is the number the
+    family actually receives on LINE. The page that digest links to says the
+    opposite: measured against a random-day entry matched on stock, hold and
+    regime, the pullback picking is worth -0.393% and the breakout picking
+    -0.209%. A raw per-trade figure on a long-only rule through a rising TAIEX
+    is drift wearing a rule's name, and +5.0% was exactly that.
+
+    The one thing that measured positive is the regime light, and that is what
+    the message now leads with. Derived, so it cannot drift from the page.
+    """
+    ns = NULL_STUDY
+    pb, bo = ns["pullback"], ns["breakout"]
+    return (
+        f"🧪 5 年真實回測（TW50 {ns['names']} 檔 · 含手續費與證交稅 "
+        f"{ns['cost_pct']:.3f}% · 隔日開盤進場）：\n"
+        f"   ✅ 大盤紅綠燈 每筆 {ns['regime_worth']:+.2f}% "
+        f"（濾網開 {ns['regime_on']:+.2f}% vs 關 {ns['regime_off']:+.2f}%）\n"
+        f"   ❌ 回檔選股 {pb['edge']:+.2f}%／筆（{pb['n']} 筆 {pb['per']:+.2f}%，"
+        f"同一天隨機挑股 {pb['null']:+.2f}%）\n"
+        f"   ❌ 突破選股 {bo['edge']:+.2f}%／筆（{bo['n']} 筆 {bo['per']:+.2f}%，"
+        f"隨機 {bo['null']:+.2f}%）\n"
+        f"⚠️ 有證據的是「今天能不能進場」，不是「買哪一檔」。"
+        f"連那 {ns['regime_worth']:+.2f}% 都偏樂觀 —— 中位數只有 "
+        f"{ns['regime_on_median']:+.2f}%。清單是觀察名單，不是推薦。\n"
+        # Kept from the note this replaced. It makes a DIFFERENT point from
+        # the baseline above — that a high win rate is not a result — and this
+        # project has measured 48 high-win-rate configs with 46 of them
+        # losing. Dropping it to make room would have been a trade, not a fix.
+        f"⚠️ 勝率≠賺錢 —— 同資料上 77% 勝率的緊 TP 參數是虧損的。"
+    )
 
 
 # ── state ────────────────────────────────────────────────────────────────────
@@ -241,11 +269,32 @@ def record_stats(rows: list) -> dict:
     scored = [r["r"] for r in rows if r.get("r") is not None]
     total_r = sum(scored)
     decided = tp + sl
+    # WHEN, not just how much. "累計成績" reads as a standing track record;
+    # these nine rows exited across eight calendar days, five of them on one
+    # date. A total with no span behind it invites being read as months of
+    # evidence, and this page is opened by someone who will not go and check.
+    exits = sorted(r["exit_date"] for r in rows if r.get("exit_date"))
+    signals = sorted(r["date"] for r in rows if r.get("date"))
+    span_days = None
+    if exits:
+        try:
+            span_days = (datetime.strptime(exits[-1], "%Y-%m-%d")
+                         - datetime.strptime(exits[0], "%Y-%m-%d")).days + 1
+        except ValueError:
+            span_days = None
     return {"total": len(rows), "wins": tp, "losses": sl, "timeouts": to,
             "scored": len(scored),
             "win_pct": round(tp / decided * 100, 1) if decided else None,
             "total_r": round(total_r, 2),
-            "avg_r": round(total_r / len(scored), 3) if scored else None}
+            "avg_r": round(total_r / len(scored), 3) if scored else None,
+            "first_exit": exits[0] if exits else None,
+            "last_exit": exits[-1] if exits else None,
+            "first_signal": signals[0] if signals else None,
+            "span_days": span_days,
+            # How concentrated the exits are. Five of nine on one date is a
+            # single market day doing most of the work, which a total hides.
+            "busiest_exit_n": (max(exits.count(d) for d in set(exits))
+                               if exits else 0)}
 
 
 def all_time_record(source: str = None) -> dict:
@@ -456,7 +505,7 @@ def build_digest(now, reg: dict, setups: list, pattern_blocked: int = 0,
         else:
             lines.append("🔍 今日無符合條件的個股 — 等站上60日線後回踩20日線的訊號")
 
-    lines += ["", BACKTEST_NOTE]
+    lines += ["", backtest_note()]
     return "\n".join(lines)
 
 
@@ -525,6 +574,64 @@ def _ysym(code: str) -> str:
     return f"{code}.TWO" if code in _TW_OTC else f"{code}.TW"
 
 
+# How far a stored level may sit from the bars before it is treated as a
+# corporate action rather than rounding. Yahoo's float noise is ~1e-7; the
+# smallest real event seen here is a 2% 配股.
+ADJ_TOL = float(os.getenv("TW_ADJ_TOL", "0.005"))
+
+
+def adjust_for_corporate_action(rec: dict, rows: list) -> float:
+    """Rescale a setup's stored levels onto the bars' CURRENT price scale.
+
+    Yahoo REWRITES ITS WHOLE HISTORY the moment a split or stock dividend takes
+    effect. The levels stored on the signal day are then in a price scale the
+    series no longer uses, and every comparison against them is meaningless.
+
+    Measured, 2026-09-05:
+      · 6669 緯穎 split 2982.7947:1000 effective 2026-09-02. Stored ref 6435,
+        sl 5449, tp 8079 against a series that had become ~2200-2600. The
+        settle read that as a crash through the stop and booked -1.0R. On the
+        adjusted scale the stop was 1827 (never touched, low 2112) and the
+        target was 2708 — HIT on 2026-09-02, high 2875. The book's biggest
+        winner is recorded as its worst loser.
+      · 2890 永豐金 1020:1000 配股. Its stop and target were 2% off the scale
+        the stock trades on, LIVE on the page, so a reader placing that stop
+        would have been 2% high.
+
+    The anchor is the signal bar's own close, because `ref` was taken FROM it:
+    if they disagree now, everything that happened in between was an
+    adjustment. That catches splits, stock dividends and anything else
+    retroactive without parsing an events feed.
+
+    Returns the ratio applied (1.0 when nothing changed).
+    """
+    ref = rec.get("ref")
+    if not ref or not rows:
+        return 1.0
+    try:
+        d0 = datetime.strptime(rec["date"], "%Y-%m-%d").date()
+    except (ValueError, KeyError, TypeError):
+        return 1.0
+    close0 = None
+    for (t, _o, _h, _l, c, _v) in rows:
+        if datetime.fromtimestamp(t, TZ).date() == d0:
+            close0 = c
+            break
+    if not close0 or close0 <= 0:
+        return 1.0            # the signal bar is out of range — nothing to anchor to
+    ratio = ref / close0
+    # Bounded: a ratio outside this is a data fault, not a corporate action,
+    # and rescaling on it would invent levels rather than repair them.
+    if abs(ratio - 1.0) <= ADJ_TOL or not (0.01 < ratio < 100.0):
+        return 1.0
+    for k in ("ref", "sl", "tp", "peak", "trail"):
+        v = rec.get(k)
+        if isinstance(v, (int, float)):
+            rec[k] = v / ratio
+    rec["adj_ratio"] = round(ratio, 6)
+    return ratio
+
+
 def reconcile_setup(rec: dict, rows: list) -> dict:
     """Settle one tracked setup against its own DAILY bars. Returns the record.
 
@@ -547,6 +654,9 @@ def reconcile_setup(rec: dict, rows: list) -> dict:
         d0 = datetime.strptime(rec["date"], "%Y-%m-%d").date()
     except (ValueError, KeyError, TypeError):
         return rec
+    # BEFORE any comparison: the bars may have been re-scaled under the
+    # stored levels since the signal. See adjust_for_corporate_action.
+    adjust_for_corporate_action(rec, rows)
     sl, tp = rec.get("sl"), rec.get("tp")
     held = 0
     for (t, o, h, l, c, v) in rows or []:

@@ -60,9 +60,38 @@ def _row(r: dict, market: str) -> dict:
     why = []
     if r.get("rsi") is not None:
         why.append(f"RSI {r['rsi']:.0f}")
-    if r.get("risk_pct") is not None:
+
+    # RISK AND REWARD FROM WHERE YOU WOULD ACTUALLY BUY.
+    #
+    # This card is headed 現在到價 — "it is at its price now" — and it used to
+    # print the setup's DESIGNED risk and ratio, computed from the planned
+    # entry. Those are not what a reader gets by acting on the badge. The
+    # buy-zone band is a quarter of the stop distance wide, so at its far edge
+    # the true ratio is (1.7 - 0.25) / 1.25 = 1.16 against a printed 1.7.
+    #
+    # Measured on the live list, 2026-09-05:
+    #     台積電  shown 6.4% / 1:1.7   real 6.8% / 1:1.50
+    #     台泥    shown 6.5% / 1:1.7   real 7.8% / 1:1.18
+    #     華碩    shown 11.7% / 1:1.7  real 14.2% / 1:1.13
+    #     中鋼    shown 5.4% / 1:1.7   real 4.2% / 1:2.50
+    # It cuts both ways — 中鋼 and 統一 are BETTER than advertised — which is
+    # why the fix is to state the live figure rather than to widen a warning.
+    px, sl, tp = r.get("price"), r.get("sl"), r.get("tp")
+    live_risk = live_rr = None
+    if all(isinstance(v, (int, float)) for v in (px, sl, tp)) and px > 0:
+        long_ = tp > sl
+        risk_amt = (px - sl) if long_ else (sl - px)
+        reward = (tp - px) if long_ else (px - tp)
+        if risk_amt > 0:
+            live_risk = risk_amt / px * 100
+            live_rr = reward / risk_amt
+    if live_risk is not None:
+        why.append(f"現在買風險 {live_risk:.1f}%")
+    elif r.get("risk_pct") is not None:
         why.append(f"風險 {r['risk_pct']:.1f}%")
-    if r.get("rr"):
+    if live_rr is not None and live_rr > 0:
+        why.append(f"風報比 1:{live_rr:.1f}")
+    elif r.get("rr"):
         why.append(f"風報比 1:{r['rr']}")
     if r.get("days") is not None or r.get("held") is not None:
         why.append(f"第 {r.get('days', r.get('held'))} 天")
@@ -74,6 +103,10 @@ def _row(r: dict, market: str) -> dict:
         "sl_s": r.get("sl_s"), "tp_s": r.get("tp_s"),
         "dist_pct": dist,
         "in_zone": bool(r.get("buy_zone")),
+        # Both, so a caller can show the plan and the reality side by side.
+        "risk_now": None if live_risk is None else round(live_risk, 1),
+        "rr_now": None if live_rr is None else round(live_rr, 2),
+        "risk_plan": r.get("risk_pct"), "rr_plan": r.get("rr"),
         # The one sentence that says what to do about it.
         "verdict": ("現在就在進場價附近" if r.get("buy_zone")
                     else (f"還要等 —— 距進場 {dist:+.1f}%" if dist is not None
