@@ -317,6 +317,20 @@ def _build(sym: str) -> dict:
                  if len(btc_closes) > 24 else 0.0)
     struct = read_structure(k15)
 
+    # 🔗 相關幣種 — the group this coin sits in and who else in it is moving.
+    # A READ of the ticker snapshot pulse already caches, so it costs no extra
+    # request. It carries its own measurement (peers.MEASURED) because the
+    # co-movement claim was tested before this was drawn and most of it turned
+    # out to be market beta.
+    try:
+        import peers as _peers
+        # `base` is set at the top of _build (sym[:-4]) — the Binance form
+        # here is "JUPUSDT", not the ccxt "JUP/USDT:USDT", so splitting on a
+        # slash returned the whole string and every panel came back empty.
+        peer_panel = _peers.panel(base)
+    except Exception:  # noqa: BLE001 — a context panel never breaks the page
+        peer_panel = {}
+
     factors = [
         _factor("oi", "市場結構 · 未平倉", f"{oi_pct:+.2f}% (1h)", oi),
         _factor("taker", "主動買賣 · 誰在追價",
@@ -355,6 +369,7 @@ def _build(sym: str) -> dict:
         "mcap": mcap, "oi_share": oi_share,
         "funding": fr["value"], "funding_median": fr.get("median"),
         "factors": factors,
+        "peers": peer_panel,
         "long_count": longs, "short_count": shorts,
         "neutral_count": len(factors) - longs - shorts,
         "lean": lean,

@@ -56,6 +56,61 @@ body { background: var(--wolf-slate); background-image: var(--page-bg-glow);
 .lean-n { font-size: 1.5rem; font-weight: 800; line-height: 1; }
 .lean-l { font-size: .68rem; opacity: .75; }
 
+/* ── 🔗 相關幣種 ────────────────────────────────────────────────────────
+   Tile intensity is scaled to the MOVE, so a group where everything is up 2%
+   and one where three names are up 20% do not look the same. The scale is
+   capped at 20% because past that the difference stops carrying information
+   and the grid would just be a wall of the same green. */
+.pg{margin-bottom:14px;padding:10px 11px;border-radius:12px;
+    border:1px solid #23283a;background:linear-gradient(180deg,#141824,#11141d)}
+.pg:last-of-type{margin-bottom:0}
+.pg.hot{border-color:rgba(46,232,138,.30);
+        background:linear-gradient(180deg,rgba(46,232,138,.055),#11141d 62%)}
+.pg-hd{display:flex;align-items:center;gap:9px;margin-bottom:9px;flex-wrap:wrap}
+.pg-ax{font-size:.6rem;letter-spacing:.09em;text-transform:uppercase;font-weight:800;
+       color:#6e7688;border:1px solid #262c3c;border-radius:5px;padding:1px 6px}
+.pg-hd b{font-size:.84rem;font-weight:800;color:#e9ecf4;letter-spacing:.01em}
+.pg-n{font-size:.66rem;font-weight:800;color:#8b93a7;border:1px solid #2a2f3a;
+      border-radius:999px;padding:2px 9px;font-variant-numeric:tabular-nums}
+.pg-n.hot{color:#0b1020;border-color:transparent;
+          background:linear-gradient(135deg,#2ee88a,#7ef0b6);
+          box-shadow:0 0 14px rgba(46,232,138,.28)}
+.pg-r{font-size:.68rem;color:#8b93a7;margin-left:auto;white-space:nowrap;
+      font-variant-numeric:tabular-nums}
+.pg-r b{color:#ffd257;font-weight:800}
+/* how much of the group is running, as a bar rather than a fraction */
+.pg-meter{height:3px;border-radius:2px;background:#1e2331;
+          overflow:hidden;margin:-3px 0 9px}
+.pg-meter i{display:block;height:100%;border-radius:2px;
+            background:linear-gradient(90deg,#2ee88a,#7ef0b6)}
+.pg-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px}
+.pg-c{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;
+      padding:7px 6px;border:1px solid #262c3c;border-radius:10px;text-decoration:none;
+      background:#141824;transition:transform .12s ease,border-color .12s ease}
+.pg-c:hover{transform:translateY(-1px);border-color:#3a4152}
+.pg-c b{font-size:.72rem;color:#e9ecf4;font-weight:800;letter-spacing:.01em}
+.pg-c i{font-style:normal;font-size:.7rem;font-weight:700;
+        font-variant-numeric:tabular-nums;color:#8b93a7}
+.pg-c.up i{color:#2ee88a}
+.pg-c.dn i{color:#ff4d6d}
+/* the coin you are looking at, marked in its own group */
+.pg-c.me{border-color:#ffd257;background:rgba(255,210,87,.08)}
+/* A real element, not ::after. CSS `content:` is not a text node, so the
+   ZH->EN walker cannot reach it — which is exactly why ::before is right for
+   the drawer caret and wrong for words a reader has to understand. */
+.pg-me{position:absolute;top:-7px;left:50%;transform:translateX(-50%);
+       font-size:.54rem;font-weight:800;letter-spacing:.04em;color:#0b1020;
+       background:#ffd257;border-radius:4px;padding:0 5px;white-space:nowrap}
+.pg-more{font-size:.66rem;color:#6e7688;margin-top:7px;text-align:center}
+.pg-note{font-size:.68rem;line-height:1.65;color:#8b93a7;margin-top:12px;
+         padding:10px 12px;border-radius:10px;border:1px solid #262c3c;
+         background:rgba(255,210,87,.045)}
+.pgn-h{font-size:.7rem;font-weight:800;color:#ffd257;margin-bottom:6px}
+.pgn-r{display:flex;align-items:baseline;gap:10px;padding:2px 0}
+.pgn-r span{flex:1 1 auto;min-width:0}
+.pgn-r b{font-variant-numeric:tabular-nums;font-weight:800;color:#c9cee0;white-space:nowrap}
+.pgn-r.hi b{color:#ffd257}
+.pg-note p{margin:7px 0 0;padding-top:7px;border-top:1px solid #262c3c;line-height:1.7}
 /* factors */
 .f { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid rgba(255,255,255,.055); }
 .f:first-child { border-top: 0; }
@@ -252,6 +307,94 @@ body { background: var(--wolf-slate); background-image: var(--page-bg-glow);
                  '<div class="f-note">' + esc(f.note) + '</div></div></div>';
         });
         h += '</div>';
+
+        // 🔗 相關幣種 — who else in this coin's group is moving.
+        // Two axes, because they disagree usefully: the ecosystem is which
+        // chain it lives on, the sector is what it does. JUP, RAY and JTO are
+        // all "DeFi" alongside UNI and AAVE, which trade on different flows.
+        //
+        // The measured line is NOT optional furniture. The lead claim behind
+        // this panel was tested first and most of it turned out to be market
+        // beta: a BTC-matched hour on the same coin already gives +1.11% of
+        // the +1.90%, and the residual is not separable from zero at n=51.
+        // Drawing the peers without that number would sell a rotation signal
+        // this project has not got.
+        var pp = d.peers || {};
+        if ((pp.groups||[]).length) {
+            h += '<div class="card">';
+            h += '<div style="font-size:.74rem;font-weight:800;opacity:.7;' +
+                 'letter-spacing:.06em;margin-bottom:8px;">🔗 相關幣種 · 同組還有誰在動</div>';
+            var AX = {ecosystem: '鏈上生態', sector: '產業板塊'};
+            pp.groups.forEach(function (g) {
+                var pctRun = g.total ? Math.round(g.running / g.total * 100) : 0;
+                h += '<div class="pg' + (g.hot ? ' hot' : '') + '">' +
+                     '<div class="pg-hd">' +
+                     '<span class="pg-ax">' + esc(AX[g.axis] || g.axis) + '</span>' +
+                     '<b>' + esc(g.name) + '</b>' +
+                     '<span class="pg-n' + (g.hot ? ' hot' : '') + '">' +
+                        g.running + ' / ' + g.total + ' 在動</span>' +
+                     (g.rank ? '<span class="pg-r">本幣 <b>第 ' + g.rank +
+                               '</b> / ' + (g.total + 1) + '</span>' : '') +
+                     '</div>' +
+                     // The fraction as a BAR. "4 / 21" and "15 / 26" read as
+                     // similar numbers and are not similar situations.
+                     '<div class="pg-meter"><i style="width:' + pctRun + '%"></i></div>' +
+                     '<div class="pg-row">';
+                // This coin sits in its own group, marked, so the tiles answer
+                // "am I the one leading or the one left behind" at a glance
+                // instead of making the reader find themselves in a list.
+                var tiles = g.members.slice();
+                if (g.my_pct != null) {
+                    tiles.push({base: pp.base, pct: g.my_pct, me: true});
+                    tiles.sort(function (a, b) { return b.pct - a.pct; });
+                }
+                tiles.forEach(function (m) {
+                    var cls = m.me ? 'me' : (m.pct >= pp.run_pct ? 'up'
+                                             : (m.pct < 0 ? 'dn' : 'muted'));
+                    // Intensity scaled to the move, capped at 20%: past that
+                    // the difference stops carrying information and the grid
+                    // becomes one flat colour.
+                    var k = Math.min(Math.abs(m.pct) / 20, 1);
+                    var tint = m.me ? '' :
+                        (m.pct >= 0 ? 'background:rgba(46,232,138,' + (0.045 + k * 0.16).toFixed(3) + ');'
+                                    : 'background:rgba(255,77,109,' + (0.035 + k * 0.13).toFixed(3) + ');');
+                    h += '<a class="pg-c ' + cls + '" style="' + tint + '" href="/coin/' +
+                         encodeURIComponent(m.base) + '">' +
+                         (m.me ? '<span class="pg-me">你在這</span>' : '') +
+                         '<b>' + esc(m.base) + '</b>' +
+                         '<i>' + (m.pct >= 0 ? '+' : '') + Number(m.pct).toFixed(1) +
+                         '%</i></a>';
+                });
+                h += '</div>';
+                if (g.shown < g.total) {
+                    // Same rule: the label is one node, the count is its own.
+                    h += '<div class="pg-more"><span>未列出</span> <b>' +
+                         (g.total - g.shown) + '</b></div>';
+                }
+                h += '</div>';
+            });
+            // LABEL AND NUMBER AS SEPARATE NODES. The first version built one
+            // long sentence with the figures interpolated into it, and the
+            // phrase table — which walks TEXT NODES — ate the fragments it
+            // recognised and left the rest: "另有 14 coins未Listed",
+            // "Mean +1.90%". A number glued to a label can never match a key.
+            var M = pp.measured || {};
+            var pcts = function (v) {
+                return (v >= 0 ? '+' : '') + Number(v).toFixed(2) + '%';
+            };
+            h += '<div class="pg-note">' +
+                 '<div class="pgn-h">📐 這個面板量過了</div>' +
+                 '<div class="pgn-r"><span>同組多檔在漲時，落後那檔之後 24 小時</span>' +
+                    '<b>' + pcts(M.fired) + '</b></div>' +
+                 '<div class="pgn-r"><span>同一檔幣在 BTC 走勢相同的時候</span>' +
+                    '<b>' + pcts(M.btc_matched) + '</b></div>' +
+                 '<div class="pgn-r hi"><span>扣掉大盤之後剩下</span>' +
+                    '<b>' + pcts(M.edge_vs_btc) + '</b></div>' +
+                 '<div class="pgn-r"><span>樣本</span><b>' + M.episodes + '</b></div>' +
+                 '<p>大部分是大盤帶的，剩下那點在這個樣本數還分不出跟 0 的差別。' +
+                 '這面板是看資金往哪裡跑，不是說落後的那檔會補漲。</p></div>';
+            h += '</div>';
+        }
 
         h += '<div class="card"><div class="stats">' +
              '<div class="stat"><span>未平倉量</span><b class="num">' + usd(d.oi_usd) + '</b>' +
