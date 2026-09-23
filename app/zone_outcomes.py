@@ -14,6 +14,7 @@ straddled zero. That is promising, not proven, and the only thing that settles
 it is a forward record nobody can tune.
 """
 import os
+import time
 
 import flip_outcomes as F
 
@@ -206,6 +207,62 @@ def basis() -> dict:
     })
 
 
+FRONTIER_TARGETS = (0.5, 1.0, 1.5, 2.0, 3.0)
+
+
+def target_frontier(store: dict = None) -> dict:
+    """WIN RATE IS A SETTING, measured on this book's own settled rows.
+
+    The owner asked (2026-09-23) for a higher win rate. On 1,215 forward trades
+    a nearer target moves it 25% → 65% while net stays ≈ −0.3R at every target:
+    a coin's frontier ([[zone-side-is-a-coin]]). So the card shows the dial
+    instead of turning it — computed LIVE from the kept rows, never a pasted
+    study, so it moves with the book.
+
+    Replay: a row's `mfe` is its best move BEFORE the exit (tracking stops at
+    the stop or the target), so reaching T counts as T. A bar that touched both
+    T and the stop is really a stop, so `wr` is an UPPER bound — stated on the
+    card, and it only flatters the nearer targets. Targets above a row's own
+    rr are unknowable (tracking ended at its target) and are not replayed.
+    Net charges each row its own recorded cost_r (the book's taker model).
+    """
+    import reality
+    store = load() if store is None else store
+    rows = [r for r in (store.get("closed") or [])
+            if r.get("mfe") is not None and r.get("r_gross") is not None
+            and r.get("rr") is not None]
+    out = {"n": len(rows), "targets": [], "current_rr": None,
+           "since": None, "until": None}
+    if not rows:
+        return out
+    out["current_rr"] = max(r["rr"] for r in rows)
+    ts = [r.get("fired_ts") for r in rows if r.get("fired_ts")]
+    out["since"], out["until"] = (min(ts), max(ts)) if ts else (None, None)
+    day = lambda r: time.strftime("%Y-%m-%d", time.gmtime(r.get("fired_ts") or 0))  # noqa: E731
+
+    def replay(r, t):
+        if r["mfe"] >= t:
+            return t
+        if r.get("outcome") == "sl":
+            return -1.0
+        return min(r["r_gross"], t)          # expired below T: marked at expiry
+
+    for t in FRONTIER_TARGETS:
+        rs = [r for r in rows if r["rr"] >= t]
+        if len(rs) < 2:
+            continue
+        g = [replay(r, t) for r in rs]
+        net = [x - (r.get("cost_r") or 0.0) for x, r in zip(g, rs, strict=True)]
+        ci = reality.clustered_ci(net, [day(r) for r in rs])
+        out["targets"].append({
+            "t": t, "n": len(rs),
+            "wr": round(sum(1 for x in g if x > 0) / len(g) * 100, 1),
+            "net": round(sum(net) / len(net), 3),
+            "ci": [round(ci[0], 3), round(ci[1], 3)] if ci else None,
+        })
+    return out
+
+
 def web_view(limit: int = 20) -> dict:
     """The board, with the ZONE's numbers on it.
 
@@ -225,4 +282,8 @@ def web_view(limit: int = 20) -> dict:
     # Same reason as the MEASURED swap above: flip's basis describes flip's
     # stop rule, and these signals do not use it.
     v["basis"] = basis()
+    try:
+        v["frontier"] = target_frontier()
+    except Exception as exc:  # noqa: BLE001 — the dial is context, not the board
+        v["frontier"] = {"n": None, "targets": [], "error": str(exc)[:120]}
     return v

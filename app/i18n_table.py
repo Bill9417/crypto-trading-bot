@@ -731,6 +731,9 @@ SUB_OK = {
     " 檔": " coins",
     "滑過看進場價與損益": "hover for entry and P&L",
     "都在區間 · 賽克斯": "both in the zone · Sykes",
+    # 📦 zone card subtitle (2026-09-23): the 5m read is shown, not required —
+    # measured forward, the "5m agree" subset was the worst one.
+    "15m 反彈守住 · 5m 同價位（只標示）· 賽克斯": "15m level held · 5m same level (label only) · Sykes",
     "= 5 分線也判斷在同一個區間": "= the 5m read agrees on the same zone",
     "儲存後，所有一般使用者也會看到這個版面":
         "once saved, every ordinary user sees this layout too",
