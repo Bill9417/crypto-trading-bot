@@ -9,9 +9,11 @@ WHAT THIS PAGE IS FOR, and what it deliberately is not.
                per engine, and how that record has moved month by month.
 
 A backtest is an argument; this is the outcome. They disagree, and that is the
-most useful thing on the page: S7 measured +3.097%/trade over its full history
-and its forward book is two settled trades at -2.77%. Two trades is not a
-refutation, and the page says n beside every number so nobody reads it as one.
+most useful thing on the page: S5 was the one rule that measured positive
+out-of-sample, and its forward book (140 trades, 2026-09-23) averages -0.47%
+with an interval that still spans zero. The page says n — and, for the percent
+books, how many distinct DAYS that n rests on — so a small record is never
+read as a refutation or a confirmation.
 
 ⚠️ THREE FAMILIES, NEVER ONE TABLE. They are not the same kind of object:
 
@@ -72,16 +74,33 @@ def _pct_engine(mod):
     """S5–S8: paper_book.Book, settles in percent."""
     v = mod.web_view(limit=0)
     st = v.get("stats") or {}
+    ci, days = _pct_ci(mod)
     return {
         "n": st.get("n") or 0, "open": st.get("open") or 0,
         "waiting": st.get("waiting") or 0,
         "per_trade": st.get("mean"), "median": st.get("median"),
         "wr": st.get("wr"), "total": st.get("total"),
         "hold": st.get("hold"), "cost": st.get("cost_pct"),
-        # Book.stats() reports no interval, so no verdict is claimed. That is
-        # a gap in the book, not something to paper over here.
-        "ci": None, "since": st.get("since"),
+        "ci": ci, "days": days, "since": st.get("since"),
     }
+
+
+def _pct_ci(mod):
+    """(ci, distinct signal days) from the book's own settled rows.
+
+    Book.stats() publishes no interval, which left all four percent engines
+    without a verdict — including S5, whose 140-trade forward book is the
+    largest here. The interval is clustered by the UTC day the signal fired:
+    these engines fire on market-wide dips, so trades from one day are one
+    piece of evidence, not twelve. Fewer than reality.MIN_CLUSTERS days →
+    no interval → no verdict, same as before."""
+    import reality
+    rows = [r for r in ((mod.load() or {}).get("rows") or [])
+            if r.get("net_pct") is not None]
+    days = [time.strftime("%Y-%m-%d", time.gmtime(r.get("fired_ts") or 0))
+            for r in rows]
+    ci = reality.clustered_ci([r["net_pct"] for r in rows], days)
+    return (list(ci) if ci else None), len(set(days))
 
 
 def _r_engine(mod):

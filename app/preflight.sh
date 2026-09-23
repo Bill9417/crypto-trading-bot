@@ -78,7 +78,11 @@ if [ -n "$NOW" ] && [ "$NOW" = "$WAS" ]; then
 fi
 
 echo "Pre-flight: running strategy tests…"
-if $PY -m pytest -q; then
+# `-m "not live_site"`: those tests drive the RUNNING stack on :4000. Preflight
+# runs BEFORE the old stack is stopped, so they measured the code being
+# replaced, not the code being launched — ~4 minutes of the old six, proving
+# nothing about this launch. Run them after the restart: pytest -m live_site
+if $PY -m pytest -q -m "not live_site"; then
   echo "✓  tests green — continuing launch."
   # Record only on GREEN, and record the fingerprint taken BEFORE the run, so
   # an edit made while the suite was running is not marked as proved.

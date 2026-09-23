@@ -16,7 +16,6 @@ So these assertions are made against computed styles and measured geometry,
 never against the stylesheet text. Reading the CSS is what missed all of it.
 """
 import shutil
-import threading
 import time
 
 import pytest
@@ -51,7 +50,6 @@ def _seed_watchlist(APP):
     """
     import json
     import tempfile
-    import time
 
     import daily_watch
     import followthrough
@@ -111,17 +109,13 @@ def _seed_watchlist(APP):
 
 
 @pytest.fixture(scope="module")
-def page():
+def page(live_port):
     pw = pytest.importorskip("playwright.sync_api")
     import app as APP
 
     APP.app.config["TESTING"] = True
     _seed_watchlist(APP)
-    port = 5399
-    threading.Thread(
-        target=lambda: APP.app.run(port=port, threaded=True, use_reloader=False),
-        daemon=True).start()
-    time.sleep(2.5)
+    port = live_port
 
     client = APP.app.test_client()
     with client.session_transaction() as s:

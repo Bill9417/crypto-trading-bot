@@ -17,27 +17,23 @@ breaks silently and strands a user:
 import os
 import shutil
 import sys
-import threading
-import time
 
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-PORT = 5403
+PORT = None      # set by the page fixture from conftest's live_port
 pytestmark = pytest.mark.skipif(shutil.which("node") is None,
                                 reason="browser tests need a JS runtime")
 
 
 @pytest.fixture(scope="module")
-def page():
+def page(live_port):
     pw = pytest.importorskip("playwright.sync_api")
     import app as APP
     APP.app.config["TESTING"] = True
-    threading.Thread(
-        target=lambda: APP.app.run(port=PORT, threaded=True, use_reloader=False),
-        daemon=True).start()
-    time.sleep(2.5)
+    global PORT
+    PORT = live_port
     client = APP.app.test_client()
     with client.session_transaction() as s:
         s["_user_id"] = "1"

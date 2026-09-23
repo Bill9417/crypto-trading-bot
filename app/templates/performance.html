@@ -432,7 +432,7 @@
         {% set cb = analytics.circuit %}
         <div class="cb {{ 'halted' if cb.halted else 'ok' }}">
             <span>{{ '🛑' if cb.halted else '✅' }}</span>
-            <b>{{ 'TRADING HALTED' if cb.halted else 'Trading Allowed' }}</b>
+            <b>{{ 'TRADING HALTED' if cb.halted else ('Trading Allowed' if live_master else 'Circuit clear · live trading OFF') }}</b>
             {% if cb.halted %}<span class="loss" style="font-size:.72rem;font-weight:700;">{{ cb.halt_reason }}</span>{% endif %}
             <span class="stat" style="margin-left:auto;">Today <b class="{{ 'win' if cb.today_net_pnl > 0 else 'loss' if cb.today_net_pnl < 0 else '' }}">{{ "+" if cb.today_net_pnl > 0 }}{{ cb.today_net_pnl }}%</b> · {{ cb.today_trades }} trades</span>
             <span class="stat">Losses <b>{{ cb.losses_today }}/{{ cb.max_losses }}</b></span>
@@ -443,15 +443,22 @@
             <button class="tab active" data-tab="overview"><span class="dot" style="background:var(--wolf-violet);"></span>Overview</button>
             <button class="tab" data-tab="binance"><span class="dot" style="background:var(--binance);"></span>Binance · Real</button>
             <button class="tab" data-tab="bybit"><span class="dot" style="background:var(--bybit);"></span>Bybit · Real</button>
-            <button class="tab" data-tab="record"><span class="dot" style="background:var(--sim);"></span><span data-i18n-t="實盤紀錄|Forward record"></span></button>
+            <button class="tab" data-tab="record"><span class="dot" style="background:var(--sim);"></span>Forward record</button>
         </div>
 
         <!-- ════════ OVERVIEW ════════ -->
         <div class="tab-pane active" id="tab-overview">
             <div class="engine-strip">
+                {% if live_master %}
                 <span class="tag">▶ Live engines</span>
                 <span><b>Bybit 🪞:</b> {{ live_engine.name }} <span class="muted">· {{ live_engine.tp }} · {{ live_engine.sl }} · 每筆 100 USDT（Binance 只出訊號，不下單）</span></span>
                 <span style="margin-left:auto;"><b>Bybit:</b> Strategy 3 — Vegas Flag Flip <span class="muted">· exit on opposite flag</span></span>
+                {% else %}
+                {# LIVE_TRADING=false: no executor can place an order. Listing
+                   engines under "Live engines" here read as money at risk. #}
+                <span class="tag" style="color:var(--wolf-muted);">⏸ Paper mode</span>
+                <span data-i18n-t="LIVE_TRADING 關閉中 —— 所有引擎都只記紙上紀錄，不會下任何單。|LIVE_TRADING is off — every engine records on paper only; no order can be placed."></span>
+                {% endif %}
             </div>
 
             <div class="ov-grid">
@@ -953,12 +960,14 @@
             return `<a class="fr-row" href="/strategies" style="text-decoration:none;color:inherit;">
                 <span class="fr-nm"><b>${e.zh ? frT(e.zh, e.en) : e.key}</b><i>${e.key}${
                     e.horizon ? ' · +' + e.horizon + 'h' : ''}</i></span>
-                <span class="fr-n">${e.n == null ? '—' : e.n}${kept || open}</span>
+                <span class="fr-n">${e.n == null ? '—' : e.n}${kept || open}${
+                    e.days ? `<u>${e.days}${frT(' 天',' days')}</u>` : ''}</span>
                 <span class="fr-v" style="color:${frCol(e.per_trade)}">${frNum(e.per_trade, e.unit, 3)}</span>
                 <span class="fr-v" style="color:${frCol(e.median)}">${frNum(e.median, e.unit, 3)}</span>
                 <span class="fr-v">${rate == null ? '—' : Number(rate).toFixed(1) + '%'}<small>${
                     isObs ? frT('收高比例','closed higher') : ''}</small></span>
-                <span class="fr-tag" style="color:${col};background:color-mix(in srgb, ${col} 14%, transparent)">${word}</span>
+                <span class="fr-tag" style="color:${col};background:color-mix(in srgb, ${col} 14%, transparent)"${
+                    e.ci ? ` title="95% ${frT('區間','CI')} ${frNum(e.ci[0], e.unit, 2)} … ${frNum(e.ci[1], e.unit, 2)}"` : ''}>${word}</span>
             </a>`;
         }
 

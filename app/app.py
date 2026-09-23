@@ -6,7 +6,6 @@ import secrets
 import time
 from collections import OrderedDict
 from datetime import datetime, timezone, timedelta
-from functools import wraps
 
 
 def _default_json_encoder(obj):
@@ -175,21 +174,9 @@ class SignalRecord(db.Model):
     cur_stop = db.Column(db.Float, nullable=True)     # current ratcheted stop price
     last_bar_ts = db.Column(db.BigInteger, nullable=True)  # last 1h bar ts managed (ms)
 
-# Admin required decorator. Owner-only data (real balances, positions, P&L,
-# ops) — registered MEMBERS are welcome on the signal pages but never here.
-# API paths answer 403 JSON so a member's fetch() degrades cleanly instead of
-# receiving a full dashboard-HTML redirect body.
-def admin_required(f):
-    @wraps(f)
-    @login_required
-    def decorated_function(*args, **kwargs):
-        if not current_user.is_admin:
-            if request.path.startswith('/api/'):
-                return jsonify({"error": "admin only"}), 403
-            flash("You do not have permission to access this page.", "danger")
-            return redirect(url_for('index'))
-        return f(*args, **kwargs)
-    return decorated_function
+# admin_required lives in web_routes so route modules split out of this file
+# can share it without importing app (see web_routes' docstring).
+from web_routes import admin_required  # noqa: E402
 
 # Safer Binance REST client for web-side price refreshes
 rest_client = SafeBinanceClient(
@@ -841,7 +828,7 @@ def sync_record_states_in_scan_data() -> None:
 # this ONE value whenever app.css / i18n.js change and every template busts its
 # cache — no more hunting down 10 hardcoded copies (which once shipped an
 # unstyled page to users). Templates reference it as ?v={{ asset_ver }}.
-ASSET_VER = "20260930"   # TW member chips + OI 異常紀錄 on /coin
+ASSET_VER = "20261001"   # [hidden] wins site-wide, dashboard header gap, performance labels
 
 
 @app.context_processor
@@ -1699,6 +1686,9 @@ def performance():
             user=current_user,
             perf_strategy=_perf_strategy_context(strategy),
             live_engine=live_engine,
+            # The master switch every executor checks first. The page said
+            # "Trading Allowed" and "Live engines" with it off for weeks.
+            live_master=bool(getattr(__import__("config"), "LIVE_TRADING", False)),
         )
     except Exception as e:
         print(f"Error in performance route: {e}")
@@ -2693,6 +2683,10 @@ def _live_strategy_state():
         "running_name": running_name,
         "diverged": bool(running and running != saved),
         "strategies": strategies,
+        # The bot process can be RUNNING with the master switch off — then it
+        # places nothing, and "Now: Strategy 1 (live bot)" alone read as money
+        # at risk. Every executor checks LIVE_TRADING first.
+        "live_master": bool(getattr(_config, "LIVE_TRADING", False)),
     }
 
 
@@ -5957,31 +5951,15 @@ def api_tw():
 
 
 # ── Copy trading — followers mirror the live Strategy-3 (Bybit) engine ────────
-def _copy_context() -> dict:
-    """Assemble the /copy page state: the member's own enrollment + (for admins)
-    every follower with runtime status. NEVER includes any secret/ciphertext."""
-    import config as _config
-    import copy_engine
-    import copy_store
-    import copy_vault
-    me = copy_store.get_public(current_user.id)
-    ctx = {
-        "vault_ok": copy_vault.available(),
-        "master_live": bool(getattr(_config, "COPY_TRADING_LIVE", False)),
-        "me": me,
-        "my_status": copy_engine.status_for(current_user.id) if me else {},
-        "min_margin": copy_store.MIN_MARGIN,
-        "max_margin": copy_store.MAX_MARGIN,
-        "s3_symbols": _config.STRATEGY3_SYMBOLS,
-        "is_admin": bool(current_user.is_admin),
-        "followers": None,
-    }
-    if current_user.is_admin:
-        rows = copy_store.list_public()
-        for r in rows:
-            r["status"] = copy_engine.status_for(r["user_id"])
-        ctx["followers"] = rows
-    return ctx
+# The routes live in routes_copy.py. Registered HERE, where they used to be
+# defined, so the URL map keeps its order. Re-exported for the tests that call
+# the views directly (APP.api_copy_enroll() etc.).
+import routes_copy  # noqa: E402
+from routes_copy import (  # noqa: E402,F401
+    _copy_context, _copy_admin_uid, api_copy_admin_remove, api_copy_admin_toggle,
+    api_copy_enroll, api_copy_margin, api_copy_revoke, copy_page)
+
+routes_copy.routes.register(app)
 
 
 @app.route("/api/s8")
@@ -5996,96 +5974,6 @@ def api_s8():
     except Exception as exc:  # noqa: BLE001
         return jsonify({"stats": {"n": 0}, "rows": [],
                         "error": str(exc)[:200]}), 200
-
-
-@app.route("/copy")
-@login_required
-def copy_page():
-    """Copy-trading console: a member enrolls their own Bybit keys to mirror the
-    live S3 engine; admins approve/pause/remove followers. Login-gated; the
-    member view only ever touches the current user's own record."""
-    try:
-        ctx = _copy_context()
-    except Exception as e:  # noqa: BLE001 — never 500 this page
-        print(f"Copy page error: {e}")
-        ctx = {"vault_ok": False, "master_live": False, "me": None,
-               "my_status": {}, "min_margin": 5, "max_margin": 5000,
-               "s3_symbols": [], "is_admin": bool(current_user.is_admin),
-               "followers": None, "error": str(e)}
-    return render_template("copy.html", user=current_user, ctx=ctx)
-
-
-@app.route("/api/copy/enroll", methods=["POST"])
-@login_required
-def api_copy_enroll():
-    """Member submits/updates their OWN Bybit keys. Validated read-only before
-    storing; stored encrypted; ALWAYS lands disabled (admin must approve)."""
-    import copy_engine
-    import copy_store
-    import copy_vault
-    if not copy_vault.available():
-        return jsonify({"ok": False, "error": "伺服器加密尚未設定，暫時無法接收金鑰"}), 503
-    api_key = (request.form.get("api_key") or "").strip()
-    api_secret = (request.form.get("api_secret") or "").strip()
-    if not api_key or not api_secret:
-        return jsonify({"ok": False, "error": "請填入 API Key 與 Secret"}), 400
-    v = copy_engine.validate(api_key, api_secret)
-    if not v.get("ok"):
-        return jsonify({"ok": False, "error": v.get("error") or "金鑰驗證失敗"}), 400
-    rec = copy_store.upsert_keys(current_user.id, current_user.username,
-                                 api_key, api_secret, request.form.get("margin"))
-    return jsonify({"ok": True, "record": rec, "equity": v.get("equity")})
-
-
-@app.route("/api/copy/margin", methods=["POST"])
-@login_required
-def api_copy_margin():
-    import copy_store
-    rec = copy_store.set_margin(current_user.id, request.form.get("margin"))
-    if not rec:
-        return jsonify({"ok": False, "error": "尚未提交金鑰"}), 404
-    return jsonify({"ok": True, "record": rec})
-
-
-@app.route("/api/copy/revoke", methods=["POST"])
-@login_required
-def api_copy_revoke():
-    """A member removes their own keys — the only self-service deletion path."""
-    import copy_store
-    copy_store.remove(current_user.id)
-    return jsonify({"ok": True})
-
-
-def _copy_admin_uid():
-    try:
-        return int(request.form.get("user_id")), None
-    except (TypeError, ValueError):
-        return None, (jsonify({"ok": False, "error": "bad user_id"}), 400)
-
-
-@app.route("/api/copy/admin/toggle", methods=["POST"])
-@admin_required
-def api_copy_admin_toggle():
-    """Admin approve (enable) or pause (disable) a follower."""
-    import copy_store
-    uid, err = _copy_admin_uid()
-    if err:
-        return err
-    rec = copy_store.set_enabled(uid, request.form.get("enabled") == "true")
-    if not rec:
-        return jsonify({"ok": False, "error": "not found"}), 404
-    return jsonify({"ok": True, "record": rec})
-
-
-@app.route("/api/copy/admin/remove", methods=["POST"])
-@admin_required
-def api_copy_admin_remove():
-    import copy_store
-    uid, err = _copy_admin_uid()
-    if err:
-        return err
-    copy_store.remove(uid)
-    return jsonify({"ok": True})
 
 
 def build_briefing():

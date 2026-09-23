@@ -505,9 +505,26 @@ def test_every_row_says_whether_it_is_a_position_or_a_paper_record():
     opinion about whether real money is involved cannot appear in this file.
     """
     import desk
-    b = desk.board()
+    import strategy5_outcomes
+    import strategy7_outcomes
+
+    # The conftest guard points every book at an empty tmp file, so this test
+    # has to bring its own rows — reading the production books made it pass or
+    # fail on whatever the engines happened to be holding (and, under the
+    # guard, always fail: "the books are empty"). One S5 row being carried and
+    # one S7 row still waiting for its entry cover both `holding` and `ready`.
+    now = time.time()
+    strategy5_outcomes.save({"rows": [{
+        "base": "TESTA", "side": "long", "entry": 1.0, "exit_price": None,
+        "fired_ts": now - 6 * 3600, "due_ts": now + 18 * 3600}]})
+    strategy7_outcomes.save({"rows": [{
+        "ticker": "TESTB", "side": "long", "entry": None, "exit_price": None,
+        "fired_ts": now - 3600}]})
+
+    b = desk.board(now_ts=now)
     rows = (b.get("holding") or []) + (b.get("ready") or [])
-    assert rows, "nothing to check — the books are empty"
+    ids = {r.get("id") for r in rows}
+    assert {"TESTA", "TESTB"} <= ids, f"seeded rows missing from the board: {ids}"
     for r in rows:
         assert r.get("live") in (True, False), (
             f'{r.get("id")} has live={r.get("live")!r} — neither a position '
@@ -521,6 +538,28 @@ def test_every_row_says_whether_it_is_a_position_or_a_paper_record():
             # TW/US have no executor at all, so there is nothing that could
             # place an order and the row must not claim otherwise.
             assert r["live"] is False
+
+
+def test_an_armed_engine_stamps_its_rows_as_real_and_only_its_rows(monkeypatch):
+    """Every engine is disarmed today, so the test above only ever sees
+    live=False. This one arms S5 alone and checks the stamp follows the gate
+    per engine — the case that matters on the day something is re-armed."""
+    import desk
+    import strategy5_outcomes
+    import strategy7_outcomes
+    now = time.time()
+    strategy5_outcomes.save({"rows": [{
+        "base": "TESTA", "side": "long", "entry": 1.0, "exit_price": None,
+        "fired_ts": now - 6 * 3600, "due_ts": now + 18 * 3600}]})
+    strategy7_outcomes.save({"rows": [{
+        "ticker": "TESTB", "side": "long", "entry": None, "exit_price": None,
+        "fired_ts": now - 3600}]})
+    monkeypatch.setattr(desk, "_armed",
+                        lambda: {"s5": True, "s6": False, "s7": False})
+    b = desk.board(now_ts=now)
+    live = {r["id"]: r["live"] for r in (b["holding"] + b["ready"])}
+    assert live["TESTA"] is True
+    assert live["TESTB"] is False
 
 
 def test_an_unreadable_exec_gate_is_reported_as_not_armed(monkeypatch):

@@ -64,8 +64,11 @@ def _server_up():
             return False
 
 
-pytestmark = pytest.mark.skipif(
-    not _server_up(), reason="dev server not running on :4000")
+# live_site: this drives the RUNNING stack on :4000, not the code under test.
+# preflight deselects it — during a restart it would measure the OLD process.
+# Run it after a restart instead:  pytest -m live_site
+pytestmark = [pytest.mark.live_site, pytest.mark.skipif(
+    not _server_up(), reason="dev server not running on :4000")]
 
 
 @pytest.fixture(scope="module")

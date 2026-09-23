@@ -17,8 +17,6 @@ the third one below: the fade meant to sit above the pinned edge was painting
 over the very hairline that terminates it.
 """
 import shutil
-import threading
-import time
 
 import pytest
 
@@ -27,17 +25,13 @@ pytestmark = pytest.mark.skipif(
 
 
 @pytest.fixture(scope="module")
-def page():
+def page(live_port):
     pw = pytest.importorskip("playwright.sync_api")
     pytest.importorskip("PIL")
     import app as APP
 
     APP.app.config["TESTING"] = True
-    port = 5398
-    threading.Thread(
-        target=lambda: APP.app.run(port=port, threaded=True, use_reloader=False),
-        daemon=True).start()
-    time.sleep(2.5)
+    port = live_port
     client = APP.app.test_client()
     with client.session_transaction() as s:
         s["_user_id"] = "1"

@@ -134,6 +134,41 @@ def ci(bucket: dict, z: float = 1.96):
     return (mean - half, mean + half, basis)
 
 
+MIN_CLUSTERS = 5
+
+
+def clustered_ci(values: list, clusters: list, z: float = 1.96,
+                 min_clusters: int = MIN_CLUSTERS):
+    """95% CI for a mean whose observations arrive in BUNCHES.
+
+    S5–S8 fire on market-wide dips: one bad UTC day puts a dozen correlated
+    trades in the book at once. An interval that treats those as independent
+    can be far too narrow (S6 forward, 2026-09-23: naive ±1.91% vs clustered
+    ±3.70% — 17 trades but only 6 distinct days; the day is the unit of
+    evidence, not the trade). This is the standard cluster-robust SE: residuals
+    are summed within a cluster before squaring, with the G/(G-1) small-sample
+    correction. Deterministic, so a test can pin it and a page cannot flicker.
+
+    Returns (lo, hi) or None when there are fewer than `min_clusters`
+    clusters — a verdict on two days of trading is not one.
+    """
+    n = len(values)
+    if n < 2 or len(clusters) != n:
+        return None
+    mean = sum(values) / n
+    resid: dict = {}
+    for x, c in zip(values, clusters, strict=True):
+        resid[c] = resid.get(c, 0.0) + (x - mean)
+    g = len(resid)
+    if g < max(2, min_clusters):
+        return None
+    var = g / (g - 1) * sum(e * e for e in resid.values()) / (n * n)
+    if var <= 0:
+        return None
+    half = z * math.sqrt(var)
+    return (mean - half, mean + half)
+
+
 def trades_needed(bucket: dict, z: float = 1.96):
     """How many outcomes it would take for THIS effect size to clear zero.
 

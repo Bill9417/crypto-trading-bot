@@ -172,11 +172,22 @@ BALANCE_FILE = os.path.join(os.path.dirname(__file__), "balance_history.json")
 def record_balance(data: dict, now: datetime) -> bool:
     """One row per day: both venues' real account totals. This file IS the
     equity curve — trades lie (phantom records), balances don't."""
+    # ⚠️ Neither account snapshot has a "total" key — Bybit reports `equity`,
+    # Binance `margin_balance` (both = wallet + unrealised). Reading "total"
+    # made this return False every single day since it was written, so the
+    # /performance equity curve said "first point lands tomorrow" for weeks
+    # and never drew one. The test fed it {"total": …}, a shape no exchange
+    # produces, and passed. Equity first (it is the curve); wallet as the
+    # fallback; "total" kept only for rows written by hand.
     def _total(snap):
-        try:
-            return round(float(((snap or {}).get("balance") or {}).get("total")), 2)
-        except (TypeError, ValueError):
-            return None
+        bal = (snap or {}).get("balance") or {}
+        for key in ("equity", "margin_balance", "wallet", "total"):
+            if bal.get(key) is not None:
+                try:
+                    return round(float(bal[key]), 2)
+                except (TypeError, ValueError):
+                    return None
+        return None
 
     b, y = _total(data.get("binance_snap")), _total(data.get("bybit_snap"))
     if b is None and y is None:

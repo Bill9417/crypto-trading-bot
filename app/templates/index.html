@@ -485,7 +485,14 @@
            ambiguous exactly at the viewport edge — it reported "still docked"
            after a scroll back to the top, so the navigator stayed collapsed
            and measured 0px tall. A sentinel needs an area to intersect. */
-        #zn-sentinel { height: 1px; margin: 0; }
+        /* The sentinel only exists for the sticky dock's IntersectionObserver,
+           but as a flex child it collected a 14px row-gap on each side — with
+           the header's own 16px margin that was ~45px of blank band between
+           the title and the filter bar. The negative margin gives one gap back. */
+        .ls-paper { font-size: .68rem; font-weight: 800; letter-spacing: .03em;
+                    color: var(--wolf-muted); padding: 2px 8px; border-radius: 999px;
+                    border: 1px solid var(--wolf-border); white-space: nowrap; }
+        #zn-sentinel { height: 1px; margin: 0 0 -15px; }
         .zn-dock { position: sticky; top: 0; z-index: 700; margin: 0 0 10px; }
         /* Always visible: the search is useful at the top of the page too,
            and a box that appears only after you scroll is a box nobody finds. */
@@ -2204,7 +2211,7 @@
         /* Page header, now that the brand + nav live in the sidebar. */
         .pg-head {
             display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap;
-            padding: 4px 2px 16px; margin-bottom: 16px;
+            padding: 4px 2px 16px; margin-bottom: 0;   /* the page-wrap row-gap spaces it */
             border-bottom: 1px solid var(--wolf-border);
         }
         .pg-head-l { min-width: 0; flex: 0 1 auto; }
@@ -2649,13 +2656,14 @@
            chosen relative to their neighbours, and the ratios are worth
            keeping. max() only lifts the ones that fell through, so a label
            already at 11px is untouched. */
-        @media (max-width: 768px) {
-          .coin-tile div span, .trend-stats div span,
-          .breadth-foot div span, .donut-mid span,
-          .sect-caret, .m-k, .hd, .d, .sl, .tp,
-          .flow-foot, .mg-note, .cp-meta, .pulse-of,
-          .signal-count-pill, .dotpill { font-size: max(10px, 1em); }
-        }
+        /* REMOVED 2026-09-23. The rule was `font-size: max(10px, 1em)`, and
+           in font-size `1em` is the PARENT's size, not the element's own — so
+           it did not "only lift the ones that fell through": it set every
+           listed caption to its parent's size. "updated 14:34" rendered at
+           16px, bigger than the panel title it sat beside, and wrapped. Every
+           selector it listed already declares 0.68rem (10.88px) or more, above
+           the 10.8px floor tests/test_touch_and_type.py enforces, so the floor
+           had nothing left to do but inflate. */
         </style>
     {# The saved layout, rendered server-side. Doing this in JavaScript after
        load would paint the default order and then visibly jump, every view. #}
@@ -3796,6 +3804,7 @@
                 <div class="ls-row">
                     <span style="font-size:.7rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--wolf-muted, var(--wolf-muted));">⚙ Live strategy</span>
                     <span style="font-size:.78rem;color:var(--wolf-muted, var(--wolf-muted));">Now: <b style="color:var(--wolf-text, #f3f5f8);" id="ds-ls-running">{{ live_strategy.running_name or '—' }}</b></span>
+                    {% if not live_strategy.live_master %}<span class="ls-paper" title="LIVE_TRADING=false in .env — every executor refuses before an order exists">⏸ Paper mode · no orders</span>{% endif %}
                     {% if live_strategy.diverged %}<span style="font-size:0.68rem;color:var(--wolf-gold, #ffd257);font-weight:700;">⚠ saved “{{ live_strategy.saved_name }}” — restart bot to apply</span>{% endif %}
                     <select id="ds-ls-select" style="background:rgba(255,255,255,.04);border:1px solid var(--wolf-border,#262c3d);color:var(--wolf-text, #f3f5f8);font-size:.76rem;font-weight:600;padding:6px 9px;border-radius:var(--r-sm);cursor:pointer;margin-left:auto;min-width:0;max-width:60%;">
                         {% for s in live_strategy.strategies %}

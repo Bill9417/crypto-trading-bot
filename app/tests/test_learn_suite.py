@@ -386,10 +386,15 @@ def test_monday_report_includes_verdicts():
 def test_record_balance_appends_and_replaces(monkeypatch, tmp_path):
     monkeypatch.setattr(daily_report, "BALANCE_FILE", str(tmp_path / "bal.json"))
     now = datetime(2026, 7, 13, 8, 0, tzinfo=ZoneInfo("Asia/Taipei"))
-    data = {"binance_snap": {"balance": {"total": 21.5}},
-            "bybit_snap": {"balance": {"total": 231.0}}}
+    # The REAL snapshot shapes (executor / strategy3_exec.account_snapshot).
+    # This test used {"total": …}, which no exchange returns, and so pinned a
+    # reader that recorded nothing for weeks.
+    data = {"binance_snap": {"balance": {"wallet": 21.0, "margin_balance": 21.5,
+                                         "unrealized_pnl": 0.5, "available": 20.0}},
+            "bybit_snap": {"balance": {"equity": 231.0, "wallet": 231.0,
+                                       "available": 231.0, "unrealized_pnl": 0.0}}}
     assert daily_report.record_balance(data, now) is True
-    data["bybit_snap"]["balance"]["total"] = 240.0      # same day → replace
+    data["bybit_snap"]["balance"]["equity"] = 240.0     # same day → replace
     assert daily_report.record_balance(data, now) is True
     import json
     with open(tmp_path / "bal.json") as f:
@@ -397,6 +402,23 @@ def test_record_balance_appends_and_replaces(monkeypatch, tmp_path):
     assert len(hist) == 1
     assert hist[0] == {"date": "2026-07-13", "binance": 21.5,
                        "bybit": 240.0, "total": 261.5}
+
+
+def test_record_balance_reads_the_live_snapshot_shapes(monkeypatch, tmp_path):
+    """Straight from the two account_snapshot() functions as they run today."""
+    import executor
+    import strategy3_exec
+    monkeypatch.setattr(daily_report, "BALANCE_FILE", str(tmp_path / "bal.json"))
+    now = datetime(2026, 9, 23, 8, 0, tzinfo=ZoneInfo("Asia/Taipei"))
+    src = open(executor.__file__, encoding="utf-8").read()
+    assert '"margin_balance"' in src, "executor no longer reports margin_balance"
+    src = open(strategy3_exec.__file__, encoding="utf-8").read()
+    assert '"equity"' in src, "strategy3_exec no longer reports equity"
+    data = {"binance_snap": {"ok": True, "balance": {"wallet": 0.0, "margin_balance": 0.0,
+                                                      "unrealized_pnl": 0.0, "available": 0.0}},
+            "bybit_snap": {"ok": True, "balance": {"equity": 1.53, "wallet": 1.53,
+                                                    "available": 1.53, "unrealized_pnl": 0.0}}}
+    assert daily_report.record_balance(data, now) is True
 
 
 def test_record_balance_skips_when_both_unavailable(monkeypatch, tmp_path):

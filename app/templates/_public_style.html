@@ -17,6 +17,8 @@
    Included by markets.html, tw.html and us.html; edit here, never in one page
    only. #}
 <style>
+/* same rule as app.css — `hidden` must beat any page `display:` rule */
+[hidden] { display: none !important; }
     :root {
         /* The same content width app.css defines, repeated here because the
            PUBLIC pages deliberately do not load app.css. Without it, a public

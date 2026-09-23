@@ -172,3 +172,39 @@ def test_a_missing_book_is_reported_not_zeroed():
     src = inspect.getsource(FR.board)
     assert 'row["error"]' in src and 'row["n"] = None' in src, \
         "a dead book would render as an engine with zero trades"
+
+
+# ── 3. the percent books carry a day-clustered interval ─────────────────────
+
+def test_clustered_ci_is_wider_when_trades_share_a_day():
+    """Twelve trades on three days is three pieces of evidence, not twelve.
+    The same values spread one per day must give a NARROWER interval."""
+    import reality
+    vals = [1.0, 1.2, 0.8, 1.1] + [-1.0, -0.9, -1.1, -1.2] + [0.3, 0.2, 0.4, 0.1]
+    bunched = ["d1"] * 4 + ["d2"] * 4 + ["d3"] * 4
+    spread = [f"d{i}" for i in range(12)]
+    wide = reality.clustered_ci(vals, bunched, min_clusters=2)
+    narrow = reality.clustered_ci(vals, spread, min_clusters=2)
+    assert (wide[1] - wide[0]) > (narrow[1] - narrow[0])
+
+
+def test_too_few_days_means_no_interval():
+    import reality
+    assert reality.clustered_ci([1.0, -1.0, 2.0], ["a", "a", "b"]) is None
+
+
+def test_a_percent_book_gets_its_interval_from_its_own_rows(monkeypatch):
+    """Book.stats() has no interval; forward_record now derives one from the
+    book's settled rows, clustered by fire day, and the verdict follows."""
+    import forward_record as FR
+    import strategy5_outcomes as S5O
+    day = 86400
+    rows = [{"net_pct": -1.0 + (i % 3) * 0.1, "gross_pct": 0.0,
+             "fired_ts": 1_790_000_000 + (i % 40) * day, "entry": 1.0}
+            for i in range(80)]
+    S5O.save({"rows": rows})
+    e = FR._pct_engine(S5O)
+    assert e["days"] == 40
+    assert e["ci"] and e["ci"][1] < 0
+    v = FR._verdict(e["per_trade"], e["ci"], e["n"])
+    assert v["tag"] in ("negative", "probably negative")

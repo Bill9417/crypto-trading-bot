@@ -138,6 +138,12 @@
 }
 
 /* ── Global polish — one copy here instead of per-page duplicates ─────────── */
+/* `hidden` must win. The UA sheet's [hidden]{display:none} has the specificity
+   of one class, so any page rule like `.d-health { display: flex }` beat it and
+   an element JS had hidden stayed on screen — /desk showed an empty bordered
+   bar for as long as every engine was healthy. flow.html, index.html and this
+   file had each patched one instance locally; this ends the class of bug. */
+[hidden] { display: none !important; }
 * { -webkit-tap-highlight-color: transparent; }
 body {
     -webkit-font-smoothing: antialiased;
@@ -712,10 +718,14 @@ a[href*="tradingview.com"] { color: var(--wolf-dim); }
     }
 }
 
-/* Phone floor for the two workbench labels that fell under 10px. The rest of
-   the floor lives with the rules it lifts, in index.html. */
+/* Phone floor for the language-toggle label. ⚠️ In font-size, `1em` is the
+   PARENT's size: safe here because the span's parent (.wsb-act) is the 0.68rem
+   label itself. `.wsb-brand-txt i` was in this rule too, and its parent is the
+   16px brand block — so on a phone "CRYPTO INTELLIGENCE" rendered at 16px
+   instead of its declared 0.68rem. Removed 2026-09-23; 0.68rem = 10.88px is
+   already above the 10.8px floor. */
 @media (max-width: 768px) {
-  .wsb-act span, .wsb-brand-txt i { font-size: max(10px, 1em); }
+  .wsb-act span { font-size: max(10px, 1em); }
 }
 
 /* The 判決 strip (.wv*) was deleted on 2026-09-14 along with the only thing

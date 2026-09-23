@@ -33,6 +33,11 @@
 
     // ── Sidebar nav + Market Pulse board (2026-08-09 redesign) ────────────
     "Overview": "總覽",
+    // /performance tabs — the fourth tab used a data-i18n-t attribute that
+    // nothing ever read, so it rendered as a bare dot with no label.
+    "Forward record": "實際紀錄",
+    "Binance · Real": "Binance · 實帳",
+    "Bybit · Real": "Bybit · 實帳",
     "Market Pulse": "市場脈動",
     "Setup Map": "設定圖",
     "Signal Funnel": "訊號漏斗",
@@ -106,6 +111,9 @@
     // ── Circuit-breaker banner ────────────────────────────────
     "TRADING HALTED TODAY": "今日已停止交易",
     "Trading Allowed": "允許交易",
+    "Circuit clear · live trading OFF": "熔斷未觸發 · 實單關閉中",
+    "⏸ Paper mode": "⏸ 紙上模式",
+    "⏸ Paper mode · no orders": "⏸ 紙上模式 · 不下單",
     "Losses": "虧損次數",
     "Loss DD": "虧損回撤",
 
@@ -497,8 +505,23 @@
     location.reload(); // reload → English server render returns cleanly when EN
   };
 
+  /* <span data-i18n-t="中文|English"></span> — both languages in one attribute,
+     for short static labels that have no English source text to translate.
+     /performance used this ten times and NOTHING filled it: the paper-record
+     banner rendered as an icon and "0.0 USDT · 0", and a tab as a bare dot.
+     The toggle reloads the page, so filling once on load is enough. */
+  function fillInlinePairs(lang) {
+    var els = document.querySelectorAll("[data-i18n-t]");
+    for (var i = 0; i < els.length; i++) {
+      var pair = els[i].getAttribute("data-i18n-t").split("|");
+      els[i].textContent = lang === "en" && pair.length > 1 ? pair[1] : pair[0];
+    }
+  }
+  window.wolfFillPairs = function () { fillInlinePairs(getLang()); };
+
   document.addEventListener("DOMContentLoaded", function () {
     var lang = getLang();
+    fillInlinePairs(lang);
     setToggleLabel(lang);
     // Both directions now run. EN used to be a no-op because the server
     // rendered English; it renders 中文 now, so English is a translation too.

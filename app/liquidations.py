@@ -46,6 +46,8 @@ import threading
 import time
 from collections import deque
 
+import logging
+
 import requests
 import websocket
 
@@ -59,6 +61,24 @@ _lock = threading.Lock()
 _started = False
 _started_at: float = 0.0
 _status = {"binance": "idle", "bybit": "idle", "okx": "idle"}
+# Drops per exchange since start. An exchange closing a long-lived socket is
+# routine and _run_ws reconnects in 10s, so websocket-client's ERROR line for
+# it ("Connection to remote host was lost. - goodbye", 173 of them in app.log)
+# buried the real errors. The drop is COUNTED here and shown in the status,
+# and the library's line is demoted to INFO — kept, not deleted.
+_reconnects = {"binance": 0, "bybit": 0, "okx": 0}
+_ROUTINE_DROPS = ("Connection to remote host was lost", "ping/pong timed out")
+
+
+class _RoutineDropIsInfo(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.levelno >= logging.ERROR and any(
+                m in record.getMessage() for m in _ROUTINE_DROPS):
+            record.levelno, record.levelname = logging.INFO, "INFO"
+        return True
+
+
+logging.getLogger("websocket").addFilter(_RoutineDropIsInfo())
 
 # ── persistence ──────────────────────────────────────────────────────────────
 # The buffer used to live only in memory, so every web restart threw away the
@@ -280,6 +300,7 @@ def _run_ws(name: str, url: str, on_message, subscribe: dict = None,
         except Exception:  # noqa: BLE001
             pass
         _status[name] = "reconnecting"
+        _reconnects[name] = _reconnects.get(name, 0) + 1
         time.sleep(10)
 
 
@@ -379,6 +400,7 @@ def snapshot(window_sec: int = WINDOW_SEC) -> dict:
     out = aggregate(evs, min(window_sec, WINDOW_SEC))
     out["collecting_since"] = _started_at or None
     out["status"] = dict(_status)
+    out["reconnects"] = dict(_reconnects)
     return out
 
 

@@ -77,14 +77,37 @@ def test_equity_panel_hidden_from_members():
 # than a follower needs. Pinned by reading the decorators actually applied, so
 # a future edit that relaxes one of them fails here instead of in production.
 def _decorators_for(route: str) -> str:
+    """Searches app.py AND every routes_*.py split out of it — a route moved
+    into a module must not drop out of the guard by moving."""
+    import glob
     import os
     import re
-    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                            "app.py"), encoding="utf-8").read().split("\n")
-    for i, line in enumerate(src):
-        if re.match(rf'@app\.route\("{re.escape(route)}"\)?', line.strip()):
-            return "\n".join(src[i:i + 5])
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for path in [os.path.join(root, "app.py")] + sorted(
+            glob.glob(os.path.join(root, "routes_*.py"))):
+        src = open(path, encoding="utf-8").read().split("\n")
+        for i, line in enumerate(src):
+            if re.match(rf'@(app|routes)\.route\("{re.escape(route)}"\)?',
+                        line.strip()):
+                return "\n".join(src[i:i + 5])
     raise AssertionError(f"route not found: {route}")
+
+
+def test_moved_copy_admin_routes_are_still_admin_only():
+    for route in ("/api/copy/admin/toggle", "/api/copy/admin/remove"):
+        assert "@admin_required" in _decorators_for(route), route
+
+
+def test_no_route_module_imports_app():
+    """app.py runs as __main__; `import app` from a route module would boot a
+    SECOND copy of the whole web process. See web_routes' docstring."""
+    import glob
+    import os
+    import re
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for path in glob.glob(os.path.join(root, "routes_*.py")):
+        src = open(path, encoding="utf-8").read()
+        assert not re.search(r"^\s*(import app\b|from app import)", src, re.M), path
 
 
 def test_performance_pages_are_admin_only():

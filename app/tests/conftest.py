@@ -77,6 +77,38 @@ def flat():
     return _flat()
 
 
+# ── one live server per browser-test module ──────────────────────────────────
+# The playwright tests used to start app.run() on a HARD-CODED port (5398–5404)
+# in a daemon thread that was never stopped, then sleep 2.5s and hope. Two runs
+# at once (preflight during a restart beside a manual run) collided on those
+# ports — "Address already in use" 18× in restart.log — and a slow start gave
+# ERR_CONNECTION_REFUSED. Now: port 0 (the OS picks a free one), a readiness
+# poll instead of a fixed sleep, and a real shutdown when the module is done.
+@pytest.fixture(scope="module")
+def live_port():
+    import socket
+    import threading
+    import time as _time
+
+    from werkzeug.serving import make_server
+
+    import app as APP
+    srv = make_server("127.0.0.1", 0, APP.app, threaded=True)
+    port = srv.server_port
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    deadline = _time.time() + 10
+    while True:
+        try:
+            socket.create_connection(("127.0.0.1", port), timeout=0.5).close()
+            break
+        except OSError:
+            if _time.time() > deadline:
+                raise
+            _time.sleep(0.05)
+    yield port
+    srv.shutdown()
+
+
 # ── live-side-effect guard ────────────────────────────────────────────────────
 # 2026-07-14 incident: a test reached strategy3_scanner.open_flip with the real
 # strategy3_risk in place — it called the REAL Bybit closed-P&L endpoint, wrote
