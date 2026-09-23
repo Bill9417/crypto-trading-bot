@@ -151,3 +151,71 @@ def test_stale_data_beats_no_data(monkeypatch):
     monkeypatch.setattr(stocks_data, "build_stocks", _boom)
     APP._stocks_cache["ts"] = 0.0            # force past the TTL
     assert APP._stocks_cached() is good
+
+
+# ── one reading, one colour (2026-09-13) ────────────────────────────────────
+def _us_page(monkeypatch, us):
+    import us_market
+    import us_stocks
+    import stock_picks
+    monkeypatch.setattr(us_market, "web_view", lambda: us)
+    monkeypatch.setattr(us_stocks, "web_view", lambda: None)
+    monkeypatch.setattr(stock_picks, "picks", lambda: {"us": None, "tw": None})
+    with APP.app.test_request_context("/us"):
+        return APP.us_page()
+
+
+def _tagged(html, needle):
+    """The class list of the element whose text contains `needle`."""
+    import re
+    i = html.find(needle)
+    assert i > 0, f"{needle!r} is not on the page at all"
+    m = None
+    for m2 in re.finditer(r'class="([^"]*)"', html[:i]):
+        m = m2
+    return m.group(1) if m else ""
+
+
+def test_a_rising_vix_is_the_same_colour_on_both_tabs(monkeypatch):
+    """COLOUR IS A CLAIM, and the two tabs were making opposite ones.
+
+    /markets painted the VIX change with the plain sign rule (up = green) while
+    /us inverted it (up = red). On 2026-09-13 the live reading was −11.21%:
+    green on one tab, red on the other, for one number. Same for the 10-year
+    yield. A reader who opens both sees the site contradict itself about what
+    last night meant.
+
+    The fix is structural rather than a second copy of the rule: the element
+    carries `.inv` — "for this reading, up is the bad direction" — and the
+    shared stylesheet colours `.inv.up` red on every page at once.
+    """
+    vix = {"price": 24.0, "chg_pct": 8.0}
+    tnx = {"price": 4.75, "chg_pp": 0.09}
+    mk = _render(monkeypatch, us=dict(US_OK, vix=vix, tnx=tnx))
+    us = _us_page(monkeypatch, dict(US_OK, vix=vix, tnx=tnx,
+                                    market={"now_ny": "09-13 01:00",
+                                            "hours": "09:30–16:00 紐約"}))
+    for page, html, shown in (("markets", mk, "+8.0%"), ("us", us, "+8.00%")):
+        cls = _tagged(html, shown)
+        assert "inv" in cls, (
+            f"/{page} renders the VIX change as {cls!r} — without .inv a "
+            "rising VIX paints GREEN, which is the opposite of what it means")
+    for page, html, shown in (("markets", mk, "+0.09pp"), ("us", us, "+0.09pp")):
+        assert "inv" in _tagged(html, shown), (
+            f"/{page} paints a spiking 10-year yield as a gain")
+
+
+def test_the_inverted_reading_actually_resolves_to_the_opposite_colour():
+    """`.inv` only means something if the stylesheet acts on it — and only if
+    it OUTRANKS the plain sign rule. `.up` and `.inv.up` at equal specificity
+    would be decided by source order, so the pair has to be the later one."""
+    import os
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    css = open(os.path.join(here, "templates", "_public_style.html"),
+               encoding="utf-8").read()
+    for sel, want in ((".inv.up", "--red"), (".inv.dn", "--green")):
+        i = css.find(sel + " { color: var(" + want)
+        assert i > 0, f"{sel} no longer resolves to var({want})"
+        assert i > css.find(".up { color:"), (
+            f"{sel} is declared BEFORE .up — at equal specificity the plain "
+            "sign rule would win and .inv would silently do nothing")

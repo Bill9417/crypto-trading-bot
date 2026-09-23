@@ -65,18 +65,20 @@ def test_indicators_match_the_lab_that_measured_them():
 
 
 def test_the_shipped_rule_is_the_measured_one():
-    """The ENTRY is still the entry the original 290-trade study measured.
+    """The rule on the page must be the rule in the code.
 
-    The EXIT is deliberately not: it was widened from SMA5/10d to SMA20/20d on
-    2026-09-03 after an A/B on one cache showed +2.763% -> +4.910% per trade
-    with BOTH walk-forward halves up, and a matched-duration control (a flat
-    ~9-day hold with no exit logic scores +2.485%) showing the exit rule
-    itself is doing the work rather than the extra holding time.
+    RE-MEASURED 2026-09-06 on the exit that actually runs (SMA20 / 20 days)
+    over the full daily history: +3.097% per trade net of maker fees AND real
+    funding, median +4.769%, n=282.
 
-    So this test pins the entry to the study and the exit to the A/B that
-    justifies it — both to the numbers app._s7_params() puts on the page,
-    which is the point: the page must never claim a measurement for a rule
-    that is not the rule running.
+    The 2026-09-03 A/B that widened the exit was right about the direction and
+    wrong about the size: it ran on a ~654-day window and reported +4.910%,
+    and every control quoted beside it came from that same window — including
+    the walk-forward, which was a split of it and therefore compared one
+    regime against itself. On the full span the first half is +1.007% with an
+    interval that touches zero.
+
+    This test pins the shipped constants to the study that measured them.
     """
     assert (S7.RSI_LEN, S7.RSI_MAX, S7.SMA_TREND) == (2, 5, 200)
     assert S7.TIMEFRAME == "1d"
@@ -94,17 +96,27 @@ def test_the_page_never_quotes_a_measurement_for_a_different_rule():
     p = _s7_params()
     assert "error" not in p, p.get("error")
     m, ab = p["measured"], p["exit_ab"]
-    # the old study says which exit it used, and it is NOT the live one
-    assert (m["exit_sma"], m["max_hold"]) == (5, 10)
-    assert (m["exit_sma"], m["max_hold"]) != (S7.SMA_EXIT, S7.MAX_HOLD_DAYS)
-    # the A/B's "new" arm IS the live rule
+    # THE HEADLINE IS NOW THE RULE THAT RUNS. It used to be the old exit's
+    # study, so the card described a rule the engine stopped running on
+    # 2026-09-03 — the exact failure this test exists to catch.
+    assert (m["exit_sma"], m["max_hold"]) == (S7.SMA_EXIT, S7.MAX_HOLD_DAYS)
+    # the A/B's "new" arm IS the live rule; its "old" arm is the superseded one
     assert (ab["new"]["sma"], ab["new"]["hold_cap"]) == (S7.SMA_EXIT, S7.MAX_HOLD_DAYS)
-    assert (ab["old"]["sma"], ab["old"]["hold_cap"]) == (m["exit_sma"], m["max_hold"])
-    # and the change is only defensible against the matched-duration control
-    assert ab["new"]["per"] > ab["flat9"]["per"], \
+    assert (ab["old"]["sma"], ab["old"]["hold_cap"]) == (5, 10)
+    # the change is only defensible against the matched-duration control, and
+    # it is the MEDIAN that carries it: a flat hold of the same length has a
+    # near-zero median at a coin-flip win rate.
+    assert ab["new"]["per"] > ab["flat10"]["per"], \
         "the exit must beat a flat hold of the same length, or it is just time"
-    assert ab["flat20"]["median"] < 0, \
-        "the flat-20d control's negative median is the reason the exit rule exists"
+    assert ab["new"]["median"] > 4 * ab["flat10"]["median"], \
+        "the flat-hold control's collapsed median is why the exit rule exists"
+    # the walk-forward must be reported as it measured, not as it was claimed:
+    # the first half straddles zero and the page has to say so.
+    assert ab["new"]["wf1_lo"] < 0 < ab["new"]["wf2"], \
+        "the first half's interval touches zero — do not restate 'both halves up'"
+    # funding is charged. S7 is a long-only PERP rule held ~10 days; a cost
+    # model without it is not a cost model.
+    assert m.get("funding", 0) > 0 and ab.get("funding", 0) > 0
 
 
 # ── the exit ────────────────────────────────────────────────────────────────
@@ -193,14 +205,35 @@ def test_the_entry_rests_rather_than_chases(monkeypatch):
     assert "open_limit" in src and "open_flip" not in src
 
 
-def test_leverage_is_capped_where_the_drawdown_says(monkeypatch):
-    """Worst measured trade -19.4%, cumulative drawdown -27.2%, and large caps
-    fall together. At 2x the worst trade costs 39% of a slot and liquidation
-    (-49.5%) is never reached."""
-    assert S7X.LEVERAGE <= 2
-    assert S7X.CATASTROPHE_STOP > 0.194, (
-        "the survival stop must sit outside the worst measured trade, or it "
-        "becomes a trading stop the rule was never measured with")
+def test_leverage_is_capped_and_the_stop_is_inside_liquidation(monkeypatch):
+    """The stop is NOT a backstop outside the data any more, and pretending it
+    is was the old version of this test.
+
+    Under the old exit (10-day cap) the worst trade was -19.6% and nothing ever
+    breached -20%, so a -25% stop genuinely sat outside everything measured.
+    Under the 20-day exit that shipped on 2026-09-03, walked on real daily
+    lows over 282 trades:
+
+        worst single trade          -65.0%
+        worst adverse excursion     -80.0%   (2025-10-10, the liquidation
+        99th pct excursion          -55.5%    cascade — a real wick, not a
+        trades touching -25%         12.8%    data artifact; crypto is
+                                              continuous, so a stop can fill)
+
+    So at 2x leverage, FIVE of the 282 trades (1.8%) reach the -50% that wipes
+    the margin. The catastrophe stop is what stands between those and a total
+    loss of the slot — it is load-bearing, not decorative, and it costs about
+    0.70% per trade to hold (+3.097% -> +2.394%).
+
+    What this test pins is the survival arithmetic: the stop must fire with
+    real room left before liquidation.
+    """
+    assert S7X.LEVERAGE <= 2, "large caps fall together; 3x liquidates 7.8% of trades"
+    assert S7X.CATASTROPHE_STOP > 0, "there must BE a stop: 1.8% of trades reach -50%"
+    margin_lost = S7X.CATASTROPHE_STOP * S7X.LEVERAGE
+    assert margin_lost <= 0.6, (
+        f"the stop gives up {margin_lost:.0%} of the margin; it must leave room "
+        "before the 100% that liquidates, or it is not a survival stop")
 
 
 def test_no_single_slot_dominates():

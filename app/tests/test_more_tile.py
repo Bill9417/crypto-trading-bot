@@ -112,8 +112,13 @@ def test_an_expanded_row_stays_expanded_through_a_repaint():
 
 # ── the call sites must stop slicing ───────────────────────────────────────
 
+# 「flip-short-row」 was here until 2026-09-13, when the 支撐翻壓力 mirror was
+# removed from the dashboard — it measured -0.003R against its own null, so the
+# board had nothing to show that it had earned. The strips that remain are the
+# ones this rule is about: 「+N 點開看全部」 can only reveal cards that were
+# actually built, and slicing before rendering threw them away.
 @pytest.mark.parametrize("row,cap", [("zone-row", 14), ("flip-row", 12),
-                                     ("flip-short-row", 12), ("vegas-row", 14)])
+                                     ("vegas-row", 14), ("radar", 8)])
 def test_each_strip_builds_its_full_list(row, cap):
     src = _src()
     assert "wolfCapped(" in src
@@ -133,3 +138,15 @@ def test_the_tile_is_reachable_by_keyboard_and_touch():
     html = _run("window.wolfMoreTile(5, 'r')")
     assert 'type="button"' in html
     assert "cursor:pointer" in html
+
+
+def test_the_oi_board_caps_each_side_separately():
+    """🐋 OI 異常 splits into a long and a short strip, so its key is built per
+    side ('oi-' + sideKey) and cannot be matched as a literal like the others.
+    Checked on the construction instead — the property is the same: every card
+    is rendered and the overflow is hidden, so the tile has something to open."""
+    src = _src()
+    assert "wolfCapped(mine.map(chip), OI_CAP" in src, \
+        "the OI board no longer caps through wolfCapped"
+    assert "'oi-' + sideKey" in src, \
+        "both OI sides would share one expand-state, so opening one opens both"

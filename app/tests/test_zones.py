@@ -497,8 +497,9 @@ def test_confirmation_is_recorded_not_required():
     assert "live.slice().sort(" in card, "the board does not sort at all"
     cmp = card[card.index("live.slice().sort("):]
     cmp = cmp[:cmp.index("});")]
-    assert "tf5==='agree'" in cmp, "the board does not sort confirmed first"
-    assert "z.tf5==null?''" in card, "an unasked 5m would render as ✗"
+    assert "tf5 === 'agree'" in cmp, "the board does not sort confirmed first"
+    # An unasked 5m rendering as ✗ is now RUN, not grepped:
+    # tests/test_zone_board_state.py::test_an_unasked_5m_renders_nothing_rather_than_a_cross
 
 
 def test_the_card_shows_setups_that_are_still_open():
@@ -514,8 +515,19 @@ def test_the_card_shows_setups_that_are_still_open():
                              "templates/index.html"), encoding="utf-8").read()
     card = dash[dash.index('data-card="zones"'):]
     card = card[:card.index("</script>")]
-    assert "d.open" in card, "the card ignores live setups"
-    assert "concat" in card, "the card shows only one of open/recent"
+    # The rule is unchanged; where it is IMPLEMENTED moved. The panel used to
+    # write `open.concat(recent)` inline and now calls wolfSplitByState(d),
+    # which does exactly that and then splits the result on each row's `state`
+    # so a CLOSED trade can no longer be drawn as a live card. Asserting the
+    # old literals would fail a refactor that strengthened the very thing this
+    # test protects, so it asserts the call instead — and
+    # tests/test_zone_board_state.py exercises that function's behaviour
+    # against real payloads, with the real implementation rather than a stub.
+    assert "wolfSplitByState(d)" in card, "the card ignores live setups"
+    shared = dash[dash.index("window.wolfSplitByState = function"):]
+    shared = shared[:shared.index("};")]
+    assert "d.open" in shared and "concat" in shared, \
+        "wolfSplitByState no longer joins open with recent"
 
 
 def test_an_empty_book_says_whether_it_has_ever_run():
@@ -722,3 +734,75 @@ def test_no_consumer_renders_an_unreadable_trend_as_against():
         assert re.search(r"with_trend\s*==\s*null", code), (
             f"index.html:{n} renders 逆勢 from with_trend without guarding "
             "null — that claims a trend nobody could measure")
+
+
+# ── 2026-09-13: which signals this repo trades, and what 5m ✓ means ─────────
+def test_breaks_are_not_traded_by_default():
+    """62% of signals, and their direction measured WORSE than a coin flip on
+    the same bars in all four halves (zone_outcomes.MEASURED_PRECISION). The
+    .pine still draws them; the trading layer no longer records them."""
+    assert zones.SIGNAL_KINDS == ("bounce",)
+    m = Z.MEASURED_PRECISION
+    br = m["kinds"]["break"]
+    assert br["edge"] < 0 and br["edge_ci"][1] < 0, "the reason for the gate is gone"
+    assert all(h < 0 for h in br["halves"]), "break is not negative in every half"
+
+
+def test_a_bar_with_a_break_and_a_bounce_keeps_the_bounce():
+    """Filtering AFTER choosing the strongest would drop a valid bounce for
+    sharing a candle with a stronger zone that broke."""
+    bounce = {"kind": "bounce", "side": "long", "role": "support", "strength": 4,
+              "top": 101.0, "bottom": 99.0, "anchor": 100.0, "touches": 2,
+              "pivots": 1, "breaks": 0}
+    brk = dict(bounce, kind="break", strength=9)
+    bars = _bars(300)
+    orig = zones.replay
+    try:
+        zones.replay = lambda o, at=None, collect=False: {
+            "events": [brk, bounce], "zones": [], "atr": 1.0, "ema200": 1.0,
+            "vol_sma": 1.0, "close": 100.0}
+        assert zones.signal(bars)["kind"] == "break"          # unfiltered
+        got = zones.signal(bars, kinds=("bounce",))
+        assert got and got["kind"] == "bounce" and got["strength"] == 4
+        assert zones.signal(bars, kinds=()) == {}
+    finally:
+        zones.replay = orig
+
+
+def test_consider_declines_a_break(monkeypatch):
+    bars = _held()
+    i = _first_fire(bars)
+    assert i, "fixture produced no tradeable 15m entry"
+    real = zones.signal
+
+    def only_breaks(o, at=None, kinds=None):
+        r = real(o, at)
+        if not r:
+            return {}
+        r = {**r, "kind": "break"}
+        return r if kinds is None or "break" in kinds else {}
+    monkeypatch.setattr(zones, "signal", only_breaks)
+    assert zones.consider("Q/USDT:USDT", bars[:i + 2], {}, 1.0) == {}
+    monkeypatch.setattr(zones, "SIGNAL_KINDS", ("bounce", "break"))
+    assert zones.consider("Q/USDT:USDT", bars[:i + 2], {}, 1.0), \
+        "ZONE_SIGNAL_KINDS=bounce,break no longer restores breaks"
+
+
+def test_5m_agreement_means_the_same_level(monkeypatch):
+    """Without a band, ANY strong 5m level the bar touched counted — so 5m ✓
+    could describe a different price from the 15m zone on the card."""
+    here = {"strength": 6, "anchor": 100.0, "top": 100.5, "bottom": 99.5}
+    elsewhere = {"strength": 6, "anchor": 97.0, "top": 97.5, "bottom": 96.5}
+    rows = [[0, 99, 101, 96.4, 100.9, 1.0]] * 3          # bar spans both
+    monkeypatch.setattr(zones, "zones_at", lambda o, at=None: [elsewhere])
+    assert zones.at_zone(rows, "long") is True             # the old, loose read
+    assert zones.at_zone(rows, "long", band=(99.4, 100.6)) is False
+    monkeypatch.setattr(zones, "zones_at", lambda o, at=None: [here])
+    assert zones.at_zone(rows, "long", band=(99.4, 100.6)) is True
+
+
+def test_consider_asks_the_5m_about_the_15m_band():
+    src = open(zones.__file__, encoding="utf-8").read()
+    fn = src[src.index("def consider("):]
+    fn = fn[:fn.index("\ndef ")]
+    assert "band=(sig[\"zone\"][\"bottom\"]" in fn, "5m ✓ is not tied to the 15m zone"

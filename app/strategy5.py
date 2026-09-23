@@ -121,3 +121,35 @@ def signal(ohlcv: list) -> dict:
         "ts": int(closed[-1][0]), "hold_bars": HOLD_BARS,
         "timeframe": TIMEFRAME,
     }
+
+
+def reading(ohlcv: list) -> dict:
+    """Where this coin SITS relative to the rule — fired or not.
+
+    Same seam as strategy6.reading() / strategy7.reading(): the sweep already
+    pulls the bars and already computes both numbers for every coin it checks,
+    so the position of the whole universe is free on every pass. Without it
+    the desk could only ever show what FIRED, and "nothing fired" and "nothing
+    is anywhere near" look identical on a page whose job is to tell them apart.
+
+    {} when the history is too short. A coin that cannot be read has no
+    position, and placing it at zero would put it on the board as if it had
+    been measured and found flat — the fabricated-zero shape this repo keeps
+    re-learning.
+    """
+    closed = (ohlcv or [])[:-1]          # drop the forming bar, as signal() does
+    if len(closed) < MIN_CANDLES:
+        return {}
+    closes = [float(r[4]) for r in closed]
+    trend = ema(closes, EMA_TREND)
+    r = rsi(closes, RSI_LEN)
+    px, tr, rv = closes[-1], trend[-1], r[-1]
+    if tr is None or rv is None:
+        return {}
+    return {
+        "close": px,
+        "ema": tr,
+        "above_pct": round((px - tr) / tr * 100.0, 2),
+        "rsi": round(rv, 1),
+        "qualifies": bool(px > tr and rv < RSI_MAX),
+    }

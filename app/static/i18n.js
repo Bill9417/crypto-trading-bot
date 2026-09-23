@@ -421,6 +421,76 @@
   // writes it directly.
   window.wolfLang = getLang;
 
+  /* ── One "time ago", for the whole site ──────────────────────────────────
+     EIGHT implementations existed across four templates and they gave FIVE
+     different answers for the same elapsed time — 90分前, 90 分鐘前, 90m ago,
+     1.5h ago — so the same 90 minutes read differently depending on which card
+     you were looking at. Two of them were hardcoded English and printed it in
+     Chinese mode; one had no "days" branch at all and reported a three-day-old
+     signal as "72h ago".
+
+     It lives in THIS file rather than a helpers file because the string is
+     language-dependent, and this is the file that knows the language. A page
+     that wants it just calls window.wolfAgo — every local copy now delegates.
+
+     `dash` is what an absent timestamp renders as: a table cell wants an em
+     dash, a title beside a heading wants nothing. That difference was the
+     excuse for three of the eight copies. */
+  function _elapsed(s, dash) {
+    s = Number(s);
+    if (s == null || !isFinite(s)) return dash == null ? "" : dash;
+    s = Math.max(0, s);
+    var zh = getLang() !== "en";
+    if (s < 20)     return zh ? "剛更新" : "just now";
+    if (s < 90)     return Math.round(s)        + (zh ? "秒前" : "s ago");
+    if (s < 5400)   return Math.round(s / 60)   + (zh ? "分前" : "m ago");
+    if (s < 172800) return Math.round(s / 3600) + (zh ? "小時前" : "h ago");
+    return Math.round(s / 86400) + (zh ? "天前" : "d ago");
+  }
+  window.wolfAgo = function (ts, dash) {
+    ts = Number(ts);
+    if (!ts || !isFinite(ts)) return dash == null ? "" : dash;
+    return _elapsed(Date.now() / 1000 - ts, dash);
+  };
+  /* The same thing for callers that already hold an ELAPSED time rather than a
+     timestamp — a backup's age in hours, a scan age in seconds, a news item's
+     age in minutes. Half the copies this replaced existed only because their
+     input was the wrong shape, which is not a reason to re-decide what an hour
+     looks like. */
+  window.wolfAgoSec = function (sec, dash) { return _elapsed(sec, dash); };
+
+  /* The language branch, for copy assembled in JS around a live number — which
+     a phrase table cannot reach, because the Chinese arrives glued to a digit.
+     Defined HERE rather than in index.html, where it used to live: a helper
+     only one page can see is a helper every other page re-writes, which is how
+     /strategy2 and /stocks ended up printing English inside a 中文 sentence. */
+  /* ── One price format, for the whole site ────────────────────────────────
+     SEVEN implementations existed and they disagreed. 0.0012345 rendered as
+     $0.0012345 (wolfPx, 7dp), 0.001235 (/coin, 4 significant figures, no $),
+     $0.001235 (/desk, 6dp with trailing zeros stripped), 0.0012345 (/reality,
+     7dp, no $) and 0.00123450 (a fourth copy inside index.html, 8dp) — the same
+     number, five ways, on pages a reader moves between.
+
+     The scale is the one the shared signal card already used across five
+     boards, so the card that appears on every board keeps the format it had.
+     `bare` drops the $ for the callers that print a price inside a sentence or
+     a column that already carries the unit.
+
+     It lives here for the same reason wolfAgo does: a helper only one page can
+     see is a helper every other page re-writes. /performance found this the
+     hard way — it called wolfPx, which index.html defined and it could not
+     reach, so the whole trade log rendered empty with a console error. */
+  window.wolfPx = function (v, bare) {
+    v = Number(v);
+    if (!isFinite(v) || v === 0) return "—";
+    var a = Math.abs(v);
+    var d = a >= 1000 ? 1 : a >= 1 ? 3 : a >= 0.01 ? 5 : 7;
+    return (bare ? "" : "$") + v.toFixed(d);
+  };
+
+  window.wolfT = function (zh, en) { return getLang() === "en" ? en : zh; };
+  window.wolfIsZh = function () { return getLang() !== "en"; };
+
   window.wolfToggleLang = function () {
     var next = getLang() === "zh" ? "en" : "zh";
     try { localStorage.setItem(LANG_KEY, next); } catch (e) {}

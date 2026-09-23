@@ -380,7 +380,11 @@ def rank(board: dict) -> list:
         out.append({
             **{k: v for k, v in s.items() if k not in ("flow", "ret", "seen")},
             "sector": name,
-            "sector_en": SECTOR_EN.get(name, name),
+            # The board's OWN English name wins when it has one. SECTOR_EN is
+            # the crypto map; 台股 industries are not in it, so looking there
+            # first handed every TWSE industry its Chinese name back and the
+            # English page printed 半導體業 in a row of English labels.
+            "sector_en": s.get("sector_en") or SECTOR_EN.get(name, name),
             "flow_1d": live[-1] if live else None,
             "flow_5d": sum(live[-FAST:]) if live else None,
             "flow_20d": sum(live[-SLOW:]) if live else None,
@@ -503,11 +507,21 @@ def sentiment(ranked: list) -> dict:
 
 
 # ── summary line ─────────────────────────────────────────────────────────────
-def _usd(v) -> str:
+def _usd(v, market: str = "crypto") -> str:
+    """⚠️ NOT ALWAYS DOLLARS. 台股 flows are New Taiwan dollars, and a "$"
+    in front of one states a number about thirty times its real value in the
+    currency a reader assumes — with no visible sign that anything is wrong.
+    Taiwan counts in 億, which is what the TWSE files and what every local
+    board prints."""
     if v is None:
         return "—"
     a = abs(v)
     sign = "+" if v >= 0 else "−"
+    if market == "tw":
+        for cut, suf in ((1e12, "兆"), (1e8, "億"), (1e4, "萬")):
+            if a >= cut:
+                return f"{sign}{a / cut:.1f}{suf}"
+        return f"{sign}{a:.0f}"
     for cut, suf in ((1e9, "B"), (1e6, "M"), (1e3, "K")):
         if a >= cut:
             return f"{sign}${a / cut:.1f}{suf}"
@@ -526,8 +540,12 @@ def _parts(ranked: list, rev: dict, market: str) -> dict:
     return {
         "in": inflow[:3], "out": outflow[-3:][::-1],
         "hot": [s for s in ranked if s["quadrant"] == RISING],
-        "unit_zh": "未平倉" if market == "crypto" else "成交金額",
-        "unit_en": "open-interest" if market == "crypto" else "dollar-volume",
+        # THREE MARKETS, THREE QUANTITIES. 台股 is the only one of them that is
+        # a filed record rather than something derived or estimated, so it is
+        # the only one allowed to say 法人買超 — see tw_flow's docstring.
+        "unit_zh": {"crypto": "未平倉", "tw": "法人買賣超"}.get(market, "成交金額"),
+        "unit_en": {"crypto": "open-interest",
+                    "tw": "institutional net buy"}.get(market, "dollar-volume"),
         "rev": rev,
     }
 
@@ -547,7 +565,7 @@ def summary_zh(ranked: list, rev: dict, market: str = "crypto") -> str:
         out.append(f"近 5 日{p['unit_zh']}資金流入集中在 "
                    + "、".join(s["sector"] for s in p["in"])
                    + f"，其中 {p['in'][0]['sector']} "
-                     f"{_usd(p['in'][0]['flow_5d'])} 最強勢")
+                     f"{_usd(p['in'][0]['flow_5d'], market)} 最強勢")
     if p["out"]:
         out.append("資金撤出 " + "、".join(s["sector"] for s in p["out"]))
     if p["hot"]:
@@ -573,7 +591,7 @@ def summary_en(ranked: list, rev: dict, market: str = "crypto") -> str:
         out.append(f"Over the last 5 sessions {p['unit_en']} inflow concentrated in "
                    + ", ".join(name(s) for s in p["in"])
                    + f", with {name(p['in'][0])} "
-                     f"{_usd(p['in'][0]['flow_5d'])} strongest")
+                     f"{_usd(p['in'][0]['flow_5d'], market)} strongest")
     if p["out"]:
         out.append("money left " + ", ".join(name(s) for s in p["out"]))
     if p["hot"]:
@@ -627,6 +645,16 @@ def collect(now: float = None) -> dict:
         errors += u["errors"]
     except Exception as e:  # noqa: BLE001
         us, _ = {}, errors.append(f"us: {str(e)[:80]}")
+    try:
+        # EXTENDS tw_flow's CACHE; the board itself is assembled on read (see
+        # web_view). Capped per tick: a cold build is 30 trading days × 2
+        # requests and this runs inside the scanner's loop, so it fills in over
+        # a few passes rather than blocking the other two markets or leaning on
+        # a polite public endpoint all at once.
+        import tw_flow
+        tw_flow.tick(now=now, max_fetch=int(os.getenv("TW_FLOW_MAX_FETCH", "12")))
+    except Exception as e:  # noqa: BLE001 — 台股 never blocks the other markets
+        errors.append(f"tw: {str(e)[:80]}")
     return {"ts": now, "crypto": crypto, "us": us, "errors": errors[:8]}
 
 
@@ -658,7 +686,26 @@ def tick(now: float = None) -> dict:
 def web_view(market: str = "crypto") -> dict:
     """Everything the page needs, from disk. No network, so polling is free."""
     state = load()
-    board = state.get(market) or {}
+    if market == "tw":
+        # ⚠️ BUILT FROM tw_flow's OWN CACHE, not from this module's state file.
+        #
+        # Two reasons, and the second is the load-bearing one:
+        #   · the aggregation is a local read plus a sum — there is nothing to
+        #     gain by persisting a second copy of it;
+        #   · save() writes the WHOLE state dict, so any scanner still running
+        #     the previous code — one that has never heard of "tw" — would
+        #     drop the key on its next pass and the board would blink out
+        #     every thirty minutes until the stack restarted. Owning its own
+        #     file makes 台股 immune to that, today and at every future
+        #     deploy.
+        try:
+            import tw_flow
+            board = tw_flow.collect_tw()
+        except Exception as exc:  # noqa: BLE001 — an empty board, never a 500
+            print(f"[flow] tw view failed: {exc}")
+            board = {}
+    else:
+        board = state.get(market) or {}
     ranked = rank(board)
     rev = review(board)
     counts = {q: sum(1 for s in ranked if s["quadrant"] == q)

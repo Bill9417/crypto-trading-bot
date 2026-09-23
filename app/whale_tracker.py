@@ -266,6 +266,35 @@ _KIND = {
 }
 
 
+
+# Events whose anchor price is a REAL new fill. A fresh `open` (and the new leg
+# of a `flip`) sets the position's average entry to the price just traded, so
+# it is the market price at alert time. An `add` moves that average toward the
+# new fill without being it, and a `close`/`trim` has no price in this feed at
+# all — those are recorded with direction 0 so they still count in the
+# denominator, and never scored. Turning "we have no exit price" into a 0%
+# return is the fabricated-zero shape this project keeps re-learning.
+_PRICED_KINDS = ("open", "flip")
+
+
+def _note_followthrough(ev: dict, pos: dict) -> None:
+    """Record what we said about this coin, for followthrough.py. Fail-soft:
+    a ledger line must never interfere with an alert that already went out."""
+    try:
+        import followthrough
+        p = (pos or {}).get(ev.get("coin")) or {}
+        px = p.get("entry")
+        side = ev.get("side")
+        d = 0
+        if ev.get("kind") in _PRICED_KINDS and side in ("long", "short"):
+            d = 1 if side == "long" else -1
+        followthrough.note(
+            "whale", ev.get("coin"), px, d,
+            meta={"kind": ev.get("kind"), "side": side,
+                  "notional": p.get("notional"), "lev": p.get("lev")})
+    except Exception as exc:  # noqa: BLE001
+        print(f"[whale] followthrough note failed: {exc}")
+
 def build_alert(label: str, address: str, ev: dict, pos: dict, acct: float) -> str:
     """One 中文 whale-move card for the 清算 topic, in the shared house style
     (tg_format DIV + a monospace-aligned <pre> block). HTML parse_mode."""
@@ -430,6 +459,7 @@ def tick(client=None) -> int:
                                            kind="whale"):
                 sent += 1
                 print(f"[whale] {label} {ev['kind']} {ev.get('side','')} {ev['coin']}")
+                _note_followthrough(ev, pos)
         state[addr] = cur                     # advance baseline whether or not we alerted
 
     _save_state(state)

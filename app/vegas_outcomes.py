@@ -318,6 +318,18 @@ def stats(store: dict = None, horizons: tuple = None) -> dict:
     return out
 
 
+
+def _tagged(m: dict) -> dict:
+    """MEASURED plus `tag` / `short` / `short_en`, from its own CI."""
+    import reality
+    m = dict(m or {})
+    t = reality.tag_from_ci(m.get("mean_r"), m.get("lo"), m.get("hi"),
+                            m.get("n") or 0)
+    zh, en = reality.short_words(t)
+    m["tag"], m["short"], m["short_en"] = t, zh, en
+    return m
+
+
 def web_view(store: dict = None, limit: int = 20) -> dict:
     import vegas_reclaim as V
     store = load() if store is None else store
@@ -339,7 +351,12 @@ def web_view(store: dict = None, limit: int = 20) -> dict:
         "recent": recent[:limit],
         "open": open_rows[:limit],
         "live": stats(store),
-        "measured": V.MEASURED,
+        # ONE VERDICT VOCABULARY across the four engine panels. zones and
+        # flips carry a reality tag; these two carried only a 32-character
+        # sentence, so the compact header chip would have said a different
+        # KIND of thing here than there. Derived from this engine's own
+        # interval, so it cannot drift from the numbers beside it.
+        "measured": _tagged(V.MEASURED),
         "params": {
             "timeframe": V.TIMEFRAME, "vol_mult": V.VOL_MULT,
             "vol_loud": V.VOL_LOUD, "flip_window": V.FLIP_WINDOW,

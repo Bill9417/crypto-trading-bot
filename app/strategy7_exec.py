@@ -28,17 +28,25 @@ STATE_FILE = os.path.join(os.path.dirname(__file__), "s7_positions.json")
 
 LIVE = os.getenv("S7_LIVE", "false").strip().lower() in ("1", "true", "yes")
 ORDER_USDT = float(os.getenv("S7_ORDER_USDT", "50"))
-# 2x. The measured drawdown is -27.2% cumulative and the worst single trade
-# -19.4%; large caps also fall together, so leverage compounds correlated risk
-# exactly as it does for S6. At 2x the worst measured trade costs 39% of a
-# slot's margin and liquidation (-49.5%) is never reached.
+# 2x, and at 2x this is NOT free of liquidation risk. Re-measured 2026-09-06
+# on the 20-day exit that actually runs, walking real daily lows over 282
+# trades: the worst single trade is -65.0% and the worst adverse excursion
+# -80.0% (2025-10-10, the liquidation cascade — a real wick; every large cap
+# printed one, and they close far higher). FIVE trades (1.8%) reach the -50%
+# that wipes a 2x slot, and at 3x it would be 22 trades (7.8%). Large caps
+# fall together, so leverage compounds correlated risk exactly as for S6.
 LEVERAGE = int(os.getenv("S7_LEVERAGE", "2"))
 MAX_OPEN = int(os.getenv("S7_MAX_OPEN", "4"))
-# A survival stop only. The rule's exit is the 5-day SMA, typically 3 days
-# out; this is what stands behind it if the scanner is down. Wide on purpose:
-# tight stops are what broke the crypto version of this shape.
-# Wider than the worst measured trade (-19.4%), so it is a survival stop
-# and not a trading one. The rule exits on the 5-day SMA.
+# THE STOP IS LOAD-BEARING, which is a change. Under the old 10-day exit the
+# worst trade was -19.6% and nothing ever breached -20%, so this genuinely sat
+# outside everything measured. Under the 20-day exit 12.8% of trades touch
+# -25%, so it is part of the rule now and it has a price: walked on the real
+# path it costs about 0.70% per trade (+3.097% -> +2.394%), and it does not
+# pay for itself even on the weaker coins. What it buys is the tail — worst
+# trade -65.0% becomes -26.0%, and the five 2x liquidations do not happen.
+#
+# Do not tighten it. Every stop tested on this shape gets worse monotonically
+# as it tightens (-15% scores +1.580%), which is the same result S5 found.
 CATASTROPHE_STOP = float(os.getenv("S7_CATASTROPHE_STOP_PCT", "25")) / 100
 REST_HOURS = float(os.getenv("S7_REST_HOURS", "6"))
 MARGIN_BUFFER = 1.3
@@ -155,7 +163,7 @@ def consider(sig: dict, ticker: str, bybit_sym: str) -> dict:
             print(f"[s6-exec] ledger failed: {exc}")
         _tg(f"⏳ 掛單 {ticker} 做多 {ORDER_USDT:g} USDT × {LEVERAGE}x @ "
             f"{px:.4g}\nRSI2 {sig.get('rsi')} · 站上 SMA{S7.SMA_TREND}\n"
-            f"出場：收盤站上 {S7.SMA_EXIT} 日均（約 3 天）· 保命停損 "
+            f"出場：收盤站上 {S7.SMA_EXIT} 日均（實測平均約 10 天）· 保命停損 "
             f"−{CATASTROPHE_STOP*100:g}%")
         return {"ok": True, "reason": "resting"}
     except Exception as exc:  # noqa: BLE001
@@ -218,7 +226,7 @@ def guardian_tick(now_ts: float = None) -> int:
                         S7O.open_at(book, row["key"], fill, now_ts)
                     changed += 1
                     _tg(f"🟢 {ticker} 掛單成交 @ {fill:.4g}\n"
-                        f"出場：收盤站上 {_S7.SMA_EXIT} 日均（約 3 天）")
+                        f"出場：收盤站上 {_S7.SMA_EXIT} 日均（實測平均約 10 天）")
                     continue
                 if st == "gone":
                     state.pop(sym, None)

@@ -15,6 +15,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/app.css?v={{ asset_ver }}">
+    <script src="/static/theme.js?v={{ asset_ver }}"></script>
     <style>
         /* ════════════════════════════════════════════════════════════════
            REBUILT 2026-09-03.
@@ -32,9 +33,16 @@
            it measured, and the rule that actually pays is first.
            ════════════════════════════════════════════════════════════════ */
         :root {
-            --f-gold:#ffcf4b; --f-slate:#0a0b0f; --f-border:rgba(255,255,255,.10);
-            --f-muted:#93a3b8; --f-dim:#64748b; --f-text:#f2f6fb;
-            --f-long:#4ade80; --f-short:#f87171; --f-radius:16px;
+        /* Aliases, 2026-09-11. These names stay because the rules below
+           use them everywhere; the VALUES now come from app.css, so this
+           page cannot drift from the rest of the site again. See the
+           palette note in app.css for what was measured. */
+            --f-gold: var(--wolf-gold);     --f-slate: var(--wolf-slate);
+            --f-border: var(--wolf-border);
+            --f-muted: var(--wolf-muted);   --f-dim: var(--wolf-dim);
+            --f-text: var(--wolf-text);
+            --f-long: var(--long);          --f-short: var(--short);
+            --f-radius: var(--r-lg);
         }
         * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
         body { margin:0; background:var(--f-slate); background-image:var(--page-bg-glow);
@@ -45,7 +53,7 @@
 
         .hero { border:1px solid var(--f-border); border-radius:var(--f-radius);
                 padding:16px 18px; margin-bottom:14px;
-                background:linear-gradient(135deg, rgba(0,210,255,.10), rgba(167,139,250,.07) 45%, rgba(26,31,48,.92)); }
+                background:linear-gradient(135deg, color-mix(in srgb, var(--wolf-blue) 10%, transparent), color-mix(in srgb, var(--wolf-violet) 7%, transparent) 45%, rgba(26,31,48,.92)); }
         .hero h1 { margin:0 0 4px; font-size:clamp(1.15rem,2.6vw,1.5rem); font-weight:900; letter-spacing:-.02em; }
         .hero p { margin:0; font-size:.78rem; line-height:1.65; color:var(--f-muted); max-width:74ch; }
 
@@ -56,9 +64,9 @@
                 display:flex; flex-direction:column; }
         .ch { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:3px; }
         .ch h2 { margin:0; font-size:.95rem; font-weight:900; }
-        .badge { font-size:.68rem; font-weight:800; border-radius:7px; padding:2px 8px; white-space:nowrap; }
+        .badge { font-size:.68rem; font-weight:800; border-radius:var(--r-sm); padding:2px 8px; white-space:nowrap; }
         .badge.pos { color:#0b1a10; background:var(--f-long); }
-        .badge.neg { color:#fca5a5; background:rgba(239,68,68,.14); border:1px solid rgba(239,68,68,.35); }
+        .badge.neg { color:var(--down-soft); background:color-mix(in srgb, var(--short) 14%, transparent); border:1px solid color-mix(in srgb, var(--short) 35%, transparent); }
         .note { font-size:.68rem; color:var(--f-muted); line-height:1.6; margin-bottom:11px; }
 
         /* The funnel itself: a bar per stage, width proportional to survivors.
@@ -71,14 +79,17 @@
         .bar { grid-column:1 / -1; height:7px; border-radius:4px; background:rgba(255,255,255,.06);
                overflow:hidden; margin-top:-2px; }
         .bar > i { display:block; height:100%; border-radius:4px;
-                   background:linear-gradient(90deg,#29ddff,#4ade80); }
+                   background:linear-gradient(90deg,var(--wolf-blue),var(--long)); }
         .bar.zero > i { background:rgba(255,255,255,.14); }
         .bind { font-size:.7rem; font-weight:700; color:var(--f-gold);
-                background:rgba(255,207,75,.10); border:1px solid rgba(255,207,75,.3);
-                border-radius:9px; padding:6px 9px; margin-top:6px; line-height:1.5; }
+                background:color-mix(in srgb, var(--wolf-gold) 10%, transparent); border:1px solid color-mix(in srgb, var(--wolf-gold) 30%, transparent);
+                border-radius:var(--r-sm); padding:6px 9px; margin-top:6px; line-height:1.5; }
+        .rstamp { font-size:.74rem; font-weight:700; color:var(--wolf-muted);
+                  margin:2px 0 6px; letter-spacing:.02em; }
+        .rstamp.stale { color:var(--wolf-gold); }
         .closest { margin-top:auto; padding-top:10px; }
         .crow { display:grid; grid-template-columns:1fr auto auto; gap:8px; align-items:baseline;
-                padding:6px 8px; border-radius:9px; text-decoration:none; color:inherit;
+                padding:6px 8px; border-radius:var(--r-sm); text-decoration:none; color:inherit;
                 border:1px solid var(--f-border); background:rgba(255,255,255,.03); margin-bottom:5px;
                 min-height:32px; }
         .crow:hover { border-color:rgba(255,255,255,.2); }
@@ -90,7 +101,7 @@
                 gap:12px; align-items:stretch; }
         .diag .card { opacity:.72; }
         .empty { font-size:.72rem; color:var(--f-muted); line-height:1.7;
-                 border:1px dashed var(--f-border); border-radius:12px; padding:11px; }
+                 border:1px dashed var(--f-border); border-radius:var(--r-md); padding:11px; }
         .foot { font-size:.68rem; color:var(--f-dim); line-height:1.7; margin-top:14px; }
         .foot b { color:var(--f-muted); }
     </style>
@@ -130,6 +141,31 @@
         }).join('');
     }
 
+    // ⚠️ "今天" WAS A CLAIM NOBODY CHECKED. Each rule ships its own
+    // `ts` (readings_ts) and `day` (last_day), and this template used neither —
+    // grep for either returned nothing. So an S6 card built from Thursday's US
+    // close, 38.6 hours and two non-trading days earlier, was headed
+    // 「今天卡在：」/"Today the binding gate is:". The only other state the card
+    // could render was 「每日掃描還沒跑過」, which made a stale sweep look
+    // identical to one that had never run.
+    //
+    // A rule is "today" while its readings are younger than its own cadence:
+    // S7 sweeps daily, S6 only on a US trading day, so 30h is the threshold
+    // that survives a normal weekend without crying stale on a Tuesday.
+    var DAY_STALE_H = 30;
+    function ruleAge(r) {
+        if (!r.ts) return null;
+        return Math.max(0, Date.now() / 1000 - r.ts) / 3600;
+    }
+    function ruleStale(r) {
+        var a = ruleAge(r);
+        return a !== null && a > DAY_STALE_H;
+    }
+    // The word the card may use for "the moment these readings describe".
+    function whenWord(r) {
+        return ruleStale(r) ? t('這次掃描', 'this sweep') : t('今天', 'today');
+    }
+
     function ruleCard(r) {
         var v = r.verdict || {};
         var h = '<div class="card"><div class="ch"><h2>' + esc(ZH() ? r.name : (r.name_en || r.name)) + '</h2>' +
@@ -137,6 +173,15 @@
             (v.kind === 'pos' ? t('實測為正', 'measured positive')
                               : t('實測為負', 'measured negative')) + '</span></div>' +
             '<div class="note">' + esc((ZH() ? v.note : (v.note_en || v.note)) || '') + '</div>';
+        if (r.ready && (r.day || r.ts)) {
+            var a = ruleAge(r), st = ruleStale(r);
+            h += '<div class="rstamp' + (st ? ' stale' : '') + '">' +
+                 t('讀數 ', 'readings ') + esc(r.day || '') +
+                 (a !== null ? ' · ' + esc(window.wolfAgoSec ? window.wolfAgoSec(a * 3600)
+                                                             : Math.round(a) + 'h') : '') +
+                 (st ? ' · ' + t('這不是今天的盤', 'not today’s session') : '') +
+                 '</div>';
+        }
         if (!r.ready) {
             h += '<div class="empty">' + t('每日掃描還沒跑過（UTC 收盤後才跑）。',
                                            'The daily sweep has not run yet (it runs after the UTC close).') +
@@ -146,23 +191,30 @@
         h += stages(r.stages || []);
         if (r.binding && r.binding.n > 0) {
             h += '<div class="bind">' +
-                 t('今天卡在：', 'Today the binding gate is: ') +
+                 t(whenWord(r) + '卡在：', 'The binding gate ' + (ruleStale(r) ? 'this sweep' : 'today') + ' is: ') +
                  '<b>' + esc(ZH() ? r.binding.label : r.binding.label_en) + '</b> — ' +
                  t('擋掉 ', 'it removed ') + r.binding.n + t(' 檔。', '.') + '</div>';
         }
         h += '<div class="closest">';
         if (r.fired) {
-            h += '<div class="sub">' + t('今天符合的', 'qualifying today') + '</div>';
+            h += '<div class="sub">' + t('這次掃描符合的', 'qualifying') + '</div>';
         } else {
             h += '<div class="sub">' + t('最接近的（還差幾點 RSI）', 'closest (RSI points still needed)') + '</div>';
         }
         h += (r.closest || []).length
             ? r.closest.map(function (c) {
-                return '<a class="crow" href="/coin/' + encodeURIComponent(c.base) + '">' +
-                    '<b>' + esc(c.base) + '</b>' +
+                // A row with no id is not a link. encodeURIComponent(null) is
+                // the string "null", so an unnamed row used to render as a
+                // clickable /coin/null — a dead page reached from a card that
+                // looked fine. Degrade to a non-link row instead, which also
+                // makes a future id-key mismatch visible rather than silent.
+                var body = '<b>' + esc(c.base || '—') + '</b>' +
                     '<span class="n">RSI ' + c.rsi + ' · ' +
                     (c.above_pct >= 0 ? '+' : '') + c.above_pct + '%</span>' +
-                    '<span class="need">' + (c.need > 0 ? ('−' + c.need) : '✓') + '</span></a>';
+                    '<span class="need">' + (c.need > 0 ? ('−' + c.need) : '✓') + '</span>';
+                return c.base
+                    ? '<a class="crow" href="/coin/' + encodeURIComponent(c.base) + '">' + body + '</a>'
+                    : '<div class="crow">' + body + '</div>';
               }).join('')
             : '<div class="empty">' + t('沒有任何一檔站上趨勢線。',
                                         'Nothing is above its trend line.') + '</div>';

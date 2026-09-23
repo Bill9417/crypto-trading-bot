@@ -14,10 +14,12 @@ simplest thing that works for "my dad reads it on his phone":
     messages go THERE only, so nobody receives duplicates.
   · LINE_TO (comma-separated user/group IDs) forces explicit recipients.
 
-Quota: the free plan allows 200 push messages/month, counted PER RECIPIENT.
-One daily digest (~22 trading days) plus occasional SL/TP-hit alerts fits
-2–3 family members comfortably — which is why only tw_stocks (the 14:00
-digest) and tw_intraday level hits go to LINE, not every mover alert.
+Quota: the free plan allows 200 push messages/month, counted PER RECIPIENT —
+and a GROUP is billed as every member in it. 爸爸's group has 4, so one push
+costs 4 and the real budget is 50 pushes a month, not 200. Every push here
+therefore goes through line_budget, which knows that multiplier, paces the
+month, and drops the lowest-priority notice rather than the stop-loss alert.
+See line_budget.py for the tiers and the arithmetic that made this necessary.
 
 Everything here is failure-safe: a LINE outage logs and returns False,
 never raises into the scanner loop. `_post` is the single network
@@ -42,9 +44,10 @@ MAX_LEN = 4900          # LINE text-message limit is 5000 chars
 BATCH = 5               # API limit: 5 message objects per call
 
 WELCOME_GROUP = ("✅ 已連接台股訊號！\n"
-                 "每個交易日 08:00 會收到美股收盤摘要（開盤前參考），\n"
-                 "14:00 收到台股掃描（進場參考/停損/目標），\n"
-                 "盤中觸到停損或目標也會即時提醒。\n"
+                 "每個交易日 08:00 會收到一則晨間摘要：\n"
+                 "　美股收盤 ＋ 今日台股進場參考/停損/目標。\n"
+                 "盤中觸到停損或目標會即時提醒。\n"
+                 "隨時輸入「訊號」「美股」「現況」可免費查詢最新狀況。\n"
                  "輸入「說明」可查看指令。")
 
 HELP_MSG = ("📖 台股天地指令：\n"
@@ -136,6 +139,29 @@ def targets() -> list:
     ids = _load_ids()
     groups = [g for g, m in (ids.get("groups") or {}).items() if m.get("active")]
     return list(config.LINE_TO) + groups
+
+
+def recipient_count() -> int:
+    """How many people ONE push is actually billed to.
+
+    LINE charges a push per recipient, and a group is billed as every member
+    in it — so the family group of 4 makes every message cost 4 against the
+    200/month plan. Nothing used to measure this, which is why the budget was
+    silently 4x over. Broadcast (no groups, no LINE_TO) has no member API; we
+    assume 1 and let the daily reconcile against LINE's own counter correct it.
+    """
+    total = 0
+    for to in targets():
+        if not str(to).startswith("C"):        # user/room id — bills as one
+            total += 1
+            continue
+        try:
+            code, body = _get(f"https://api.line.me/v2/bot/group/{to}/members/count")
+            total += int(json.loads(body).get("count") or 1) if code == 200 else 1
+        except Exception as exc:  # noqa: BLE001 — a count outage must not block a send
+            print(f"[line] member count error: {exc}")
+            total += 1
+    return total or 1
 
 
 # ── webhook (app.py /line/webhook) ───────────────────────────────────────────
@@ -347,6 +373,34 @@ QUOTA_STATE_FILE = os.path.join(os.path.dirname(__file__), "line_quota_state.jso
 _quota_state = {"date": ""}
 
 
+def _budget_warning(q: dict) -> str:
+    """The owner-facing quota note, or '' when there is nothing to say.
+
+    Reported in PUSHES, not units: '48 則' is meaningless when every message
+    is billed to 4 people. What the owner needs to know is how many more
+    times LINE will ring, and whether the group has outgrown the free plan
+    entirely — the one problem no allocation policy can solve."""
+    try:
+        import line_budget
+        st, ok_plan = line_budget.status(), line_budget.feasible()
+    except Exception:  # noqa: BLE001 — fall back to the raw LINE numbers
+        st, ok_plan = {}, True
+    limit, used = q.get("limit"), q.get("used")
+    m = st.get("members") or 0
+    if m and not ok_plan:
+        return (f"📱 LINE 群組已 {m} 人,每則訊息計 {m} 則額度 — "
+                f"免費方案 {limit} 則已不足以支撐每日晨間摘要(需 {(22 + 4) * m} 則)。"
+                f"請考慮縮減群組人數或升級方案;目前會優先保住價位提醒。")
+    if not (limit and used is not None and used >= limit * QUOTA_WARN_RATIO):
+        return ""
+    left = max(0, limit - used)
+    per = f",約剩 {left // m} 次推播" if m else ""
+    return (f"📱 LINE 推播額度警告:本月已用 {used}/{limit} 則{per}"
+            f"(群組 {m} 人,每則計 {m} 則)。"
+            f"低優先訊息會自動讓路,價位提醒保留額度;"
+            f"群組指令的免費回覆不受影響 — 下月 1 號重置。")
+
+
 def quota_status():
     """{'limit': int|None, 'used': int} from LINE's quota APIs, or None."""
     try:
@@ -385,19 +439,23 @@ def quota_tick() -> bool:
     q = quota_status()
     if not q:
         return True
+    try:                                   # LINE is the authority on both
+        import line_budget                 # numbers the budget needs
+        line_budget.sync(limit=q.get("limit"), used=q.get("used"),
+                         n_members=recipient_count())
+    except Exception as exc:  # noqa: BLE001 — a reconcile must never break a sweep
+        print(f"[line] budget sync error: {exc}")
     tmp = QUOTA_STATE_FILE + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump({**q, "checked_at": time.time()}, f)
     os.replace(tmp, QUOTA_STATE_FILE)
-    if q.get("limit") and q["used"] >= q["limit"] * QUOTA_WARN_RATIO:
-        print(f"[line] quota warning: {q['used']}/{q['limit']} used")
+    warn = _budget_warning(q)
+    if warn:
+        print(f"[line] {warn.splitlines()[0]}")
         try:
-            import telegram_utils
-            telegram_utils.send_message(
-                f"📱 LINE 推播額度警告:本月已用 {q['used']}/{q['limit']} 則。"
-                f"額度用完後推播會靜默停止(群組指令的免費回覆不受影響)— "
-                f"下月 1 號自動重置。",
-                force=True, channel="private")   # quota is an ops concern
+            import telegram_utils                # Telegram has no quota — the
+            telegram_utils.send_message(         # warning must never cost a push
+                warn, force=True, channel="private")   # quota is an ops concern
         except Exception as exc:  # noqa: BLE001
             print(f"[line] quota warn send failed: {exc}")
     return True
@@ -467,11 +525,25 @@ def _chunks(text: str) -> list:
     return out
 
 
-def _push_messages(msgs: list) -> bool:
+def _push_messages(msgs: list, tier: str = "ops", defer_text: str = "") -> bool:
     """Push pre-built LINE message objects to subscribed groups/LINE_TO,
     broadcasting when neither exists. Shared by send() (plain text) and the
-    Flex-card senders — the only difference is who builds the message dicts."""
+    Flex-card senders — the only difference is who builds the message dicts.
+
+    Every push passes the budget first. `tier` decides who yields when the
+    month runs short: 價位提醒 ('alert') outranks the digest, which outranks
+    the notices nobody asked for. A refusal is RECORDED, not swallowed, so the
+    next message that gets through can say what was withheld."""
     if not enabled() or not msgs:
+        return False
+    import line_budget
+    ok_budget, why, _c = line_budget.allow(tier, len(msgs))
+    if not ok_budget:
+        print(f"[line] budget refused {tier} push: {why}")
+        if defer_text and line_budget.deferrable(tier):
+            line_budget.defer(tier, defer_text)   # ride the next paid-for push
+        else:
+            line_budget.note_skipped(tier)
         return False
     tos = targets()
     ok = True
@@ -491,19 +563,28 @@ def _push_messages(msgs: list) -> bool:
             except Exception as exc:  # noqa: BLE001 — never kill the scanner
                 print(f"[line] {path} error: {exc}")
                 ok = False
+    if ok:
+        line_budget.record(tier, len(msgs))
     return ok
 
 
-def send(text: str) -> bool:
+def send(text: str, tier: str = "ops") -> bool:
     """Push to subscribed groups/LINE_TO; broadcast when neither exists.
     Quick-reply buttons ride on the LAST chunk (LINE shows whichever message
-    the user is currently viewing — putting it there keeps it visible)."""
+    the user is currently viewing — putting it there keeps it visible).
+
+    `tier` is the budget priority (see line_budget). It defaults to the LOWEST
+    so that a caller which has not thought about the monthly quota can only
+    ever spend the throwaway share — never the stop-loss alerts'.
+
+    Note a long text costs MORE: _chunks splits past MAX_LEN and LINE bills
+    每則 × 每人, so a 2-chunk message to a 4-person group is 8 of the 200."""
     if not (text or "").strip():
         return False
     msgs = [{"type": "text", "text": c} for c in _chunks(text)]
     if msgs:
         msgs[-1] = {**msgs[-1], "quickReply": QUICK_REPLY}
-    return _push_messages(msgs)
+    return _push_messages(msgs, tier, defer_text=text)
 
 
 def send_lifecycle(text: str) -> bool:
@@ -521,7 +602,103 @@ def send_lifecycle(text: str) -> bool:
     """
     if not config.LINE_LIFECYCLE_NOTICE:
         return False
-    return send(text)
+    return send(text, tier="ops")
+
+
+# ── the one scheduled push of the day ────────────────────────────────────────
+# 爸爸 used to get TWO messages: 美股收盤 at 08:00 and 台股掃描 at 14:00. At
+# 4 members × 2 pushes × 22 trading days that is 176 of the 200-unit monthly
+# plan before a single stop-loss alert — which is why the quota died on the
+# 22nd and the last week of every month went silent.
+#
+# They are now one 08:00 message, and the merge COSTS NOTHING in content: the
+# 14:00 scan already writes "進場參考（明日開盤附近）", so its picks were always
+# for the next session. Delivered at 08:00 they arrive an hour before the open,
+# next to the overnight US context you would want before acting on them,
+# instead of the previous afternoon.
+#
+# Deliberately one plain-text object, not the Flex carousel: LINE bills per
+# message object per member, so a second object would cost the same 4 units as
+# the separate message we just removed. The carousel is still used when the TW
+# digest has to go out on its own (see send_tw_digest).
+TW_STATE = os.path.join(os.path.dirname(__file__), "tw_stocks_state.json")
+TW_PLAN_MAX_AGE_DAYS = 4          # a long weekend, not a stale week
+
+
+def tw_plan_text(now=None) -> str:
+    """Today's 台股 plan as the 14:00 scan wrote it, or '' when there is no
+    fresh one. Age-gated: a plan from last week is not today's plan, and
+    printing it anyway would be the worst kind of wrong — actionable and
+    stale."""
+    try:
+        with open(TW_STATE, "r", encoding="utf-8") as f:
+            st = json.load(f) or {}
+    except Exception:  # noqa: BLE001 — no scan state = nothing to attach
+        return ""
+    plain, ran = (st.get("last_digest_plain") or "").strip(), st.get("last_run_date")
+    if not (plain and ran):
+        return ""
+    try:
+        age = (now or datetime.now()).date() - datetime.strptime(ran, "%Y-%m-%d").date()
+    except Exception:  # noqa: BLE001 — unparseable date = treat as stale
+        return ""
+    return plain if 0 <= age.days <= TW_PLAN_MAX_AGE_DAYS else ""
+
+
+def build_morning_brief(us_plain: str, now=None) -> str:
+    """美股收盤 + 今日台股計畫 in one message, plus whatever the budget had to
+    withhold. Trimmed to a single chunk — a second chunk would double the cost
+    of the one message that must never be cut."""
+    parts = [(us_plain or "").strip()]
+    tw = tw_plan_text(now)
+    if tw:
+        parts.append(tw)
+    held = deferred_text(now)
+    if held:
+        parts.append(held)
+    note = skipped_note(now=now)
+    if note:
+        parts.append(note)
+    text = "\n\n────────────\n\n".join(p for p in parts if p)
+    if len(text) > MAX_LEN:                # keep it to ONE billable object
+        keep = MAX_LEN - len(us_plain) - 80
+        text = (us_plain.strip() + "\n\n────────────\n\n"
+                + tw[:max(0, keep)].rstrip() + "\n…（完整清單見網站）")
+    return text
+
+
+def send_morning_brief(us_plain: str, now=None) -> bool:
+    """The single scheduled LINE push, sent once per TWSE trading morning."""
+    ok = send(build_morning_brief(us_plain, now), tier="daily")
+    if ok:
+        skipped_note(clear=True, now=now)  # reported, so stop repeating it
+    return ok
+
+
+def deferred_text(now=None) -> str:
+    """Messages the budget could not afford when they happened, riding out on
+    a push that was already going anyway. Stamped with the time they were
+    raised so a stop-loss hit never reads as if it just occurred."""
+    try:
+        import line_budget
+        held = line_budget.take_deferred(now)
+    except Exception:  # noqa: BLE001 — never block the brief on the queue
+        return ""
+    if not held:
+        return ""
+    lines = ["📬 稍早未即時發送的提醒："]
+    for h in held:
+        body = " ".join((h.get("text") or "").split())
+        lines.append(f"・[{h.get('at', '')}] {body[:160]}")
+    return "\n".join(lines)
+
+
+def skipped_note(clear: bool = False, now=None) -> str:
+    try:
+        import line_budget
+        return line_budget.skipped_note(clear=clear, now=now)
+    except Exception:  # noqa: BLE001 — the note is a courtesy, never a blocker
+        return ""
 
 
 # ── Flex Message cards — 進場/停損/目標 as a tappable carousel ────────────────
@@ -582,7 +759,7 @@ def send_tw_digest(now, reg: dict, setups: list, plain_fallback: str) -> bool:
     if not enabled():
         return False
     if reg.get("ok") and setups:
-        if _push_messages([build_digest_flex(now, setups)]):
+        if _push_messages([build_digest_flex(now, setups)], tier="daily"):
             return True
         print("[line] digest flex send failed — falling back to plain text")
-    return send(plain_fallback)
+    return send(plain_fallback, tier="daily")

@@ -500,7 +500,8 @@ def test_scorecard_tick_sends_once_and_marks_state(monkeypatch, tmp_path):
 
     sent = []
     monkeypatch.setattr(line_push, "enabled", lambda: True)
-    monkeypatch.setattr(line_push, "send", lambda text: sent.append(text) or True)
+    monkeypatch.setattr(line_push, "send",
+                        lambda text, tier="ops": sent.append(text) or True)
 
     assert tw_stocks.scorecard_tick() is True
     assert sent and "本週" in sent[0]

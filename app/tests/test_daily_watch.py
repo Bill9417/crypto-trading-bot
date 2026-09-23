@@ -188,5 +188,26 @@ def test_no_tier_is_hidden_when_the_list_fits(monkeypatch):
     assert W.top(n=10)["tier_hidden"] == 0
 
 
-def test_the_default_is_ten():
-    assert W.TOP_N == 10
+def test_the_default_is_five_and_the_cut_stays_disclosed(monkeypatch):
+    """Five is a DISPLAY LENGTH, and the two halves of that are pinned together.
+
+    This was ten, defended by the argument that five "hid most of a tier and
+    made the boundary look meaningful". The half of that which is real is the
+    boundary, not the length: the list ranks by breadth and rows inside a tier
+    are tied, so ANY default short enough to read cuts inside a tie. What makes
+    a cut honest is the payload saying how deep the tie ran — `tier_hidden`,
+    which the card renders as 共 26 檔，只列出 3.
+
+    So the length and the disclosure are asserted in one test on purpose. A
+    future change that shortens the list further is fine; one that shortens it
+    while dropping the depth would put a boundary on the page that the data
+    does not have, and this is the test that should fail for it.
+    """
+    assert W.TOP_N == 5
+    many = {f"C{i:02d}": {"s2": {"note": "做多", "side": "long"},
+                          "zone": {"note": "做多", "side": "long"}}
+            for i in range(12)}
+    monkeypatch.setattr(W, "_sightings", _fake(many))
+    d = W.top()
+    assert len(d["top"]) == 5
+    assert d["tier_hidden"] == 12 - 5, "the cut is no longer disclosed"

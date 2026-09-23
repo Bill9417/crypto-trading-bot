@@ -157,11 +157,101 @@ def test_public_pages_do_not_reference_tokens_they_cannot_see():
     src = re.sub(r"/\*.*?\*/", " ", src, flags=re.S)
     src = re.sub(r"\{#.*?#\}", " ", src, flags=re.S)
     defined = set(re.findall(r"^\s*(--[a-z0-9-]+)\s*:", src, re.M))
-    used = set(re.findall(r"var\(\s*(--[a-z0-9-]+)", src))
-    dangling = sorted(used - defined)
+
+    # A var() that NAMES ITS OWN FALLBACK cannot produce this bug: the
+    # declaration still resolves. --accent and --card-glow are deliberately
+    # not in :root — they are set per element (a card's rail colour, a card's
+    # corner glow) and every reader spells out what it means without one. What
+    # must be defined is a BARE var(), which is the shape the 2026-08-15
+    # incident actually had: --bg pointed at a bare var(--wolf-slate).
+    #
+    # The scan is nesting-aware and keeps walking past each "var(", so the
+    # inner token of `var(--accent, var(--gold))` is examined on its own pass
+    # and still has to be defined here. Nothing is waved through by having a
+    # fallback — only the outer name is, and only because the fallback is what
+    # renders.
+    def var_uses(text):
+        out, i = [], 0
+        while True:
+            j = text.find("var(", i)
+            if j < 0:
+                return out
+            k, depth = j + 4, 1
+            while k < len(text) and depth:
+                depth += {"(": 1, ")": -1}.get(text[k], 0)
+                k += 1
+            name, _, fb = text[j + 4:k - 1].partition(",")
+            out.append((name.strip(), fb.strip() or None))
+            i = j + 4
+
+    uses = var_uses(src)
+    assert uses, "the var() scan matched nothing — it would pass any stylesheet"
+    bare = {n for n, fb in uses if fb is None}
+    dangling = sorted(bare - defined)
     assert not dangling, (
-        f"_public_style.html uses {dangling} but does not define them, and "
-        f"these pages never load app.css — they will resolve to nothing")
+        f"_public_style.html uses {dangling} with no fallback and does not "
+        f"define them, and these pages never load app.css — they will resolve "
+        f"to nothing")
+
+    # ⚠️ THE SAME HOLE, ONE FILE OVER. This only ever read the partial, and the
+    # pages that include it can reach for a token just as easily. The 2026-09-11
+    # palette sweep rewrote eight literals in us.html to var(--long)/var(--short)
+    # — every one of those declarations would have been invalid, which on these
+    # two pages means unreadable rather than merely unstyled.
+    for page in ("tw.html", "us.html"):
+        psrc = open(os.path.join(here, "templates", page), encoding="utf-8").read()
+        assert "app.css" not in psrc, (
+            f"{page} now links app.css — if that is deliberate, this whole "
+            "self-contained rule goes with it")
+        psrc = re.sub(r"/\*.*?\*/", " ", psrc, flags=re.S)
+        psrc = re.sub(r"\{#.*?#\}", " ", psrc, flags=re.S)
+        psrc = re.sub(r"<script.*?</script>", " ", psrc, flags=re.S)
+        own = set(re.findall(r"^\s*(--[a-z0-9-]+)\s*:", psrc, re.M))
+        gap = sorted(set(re.findall(r"var\(\s*(--[a-z0-9-]+)\s*\)", psrc))
+                     - defined - own)
+        assert not gap, (
+            f"{page} reads {gap}, which is defined only in app.css — a page "
+            "that never loads app.css gets an INVALID declaration, not an "
+            "unstyled one")
+
+
+def test_the_public_mirror_agrees_with_the_stylesheet_it_mirrors():
+    """These values are copied from app.css BY HAND, because the pages cannot
+    read it. A second copy of a measurement is the drift this repo keeps
+    paying for — so the copy is checked against the original rather than
+    trusted. Only the roles both files actually share are compared.
+    """
+    import os
+    import re
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def tokens(path):
+        src = open(path, encoding="utf-8").read()
+        src = re.sub(r"/\*.*?\*/", " ", src, flags=re.S)
+        # Whitespace-insensitive: rgba(28,31,40,.94) and rgba(28, 31, 40, 0.94)
+        # are the same colour, and a guard that calls them drift is a guard
+        # people learn to edit rather than obey.
+        def norm(v):
+            v = re.sub(r"\s+", "", v.strip().lower())
+            return re.sub(r"(?<![0-9])0\.", ".", v)
+        return {m[0]: norm(m[1])
+                for m in re.findall(r"(--[a-z0-9-]+)\s*:\s*([^;]+);", src)}
+
+    css = tokens(os.path.join(here, "static", "app.css"))
+    pub = tokens(os.path.join(here, "templates", "_public_style.html"))
+    SAME = {"--bg": "--wolf-slate", "--text": "--wolf-text",
+            "--muted": "--wolf-muted", "--green": "--long",
+            "--red": "--short", "--amber": "--wolf-amber",
+            "--gold": "--wolf-gold", "--card": "--wolf-card",
+            "--line": "--wolf-border"}
+    # --blue is deliberately NOT mirrored: these pages are read in daylight
+    # from a LINE link, where the site cyan is too light. Listed by name here
+    # so the exception is a decision rather than an omission.
+    drift = {k: (pub.get(k), css.get(v)) for k, v in SAME.items()
+             if k in pub and v in css and pub[k] != css[v]}
+    assert not drift, (
+        "the public mirror has drifted from app.css — {name: (public, app.css)}: "
+        f"{drift}")
 
 
 def test_the_public_background_still_matches_the_rest_of_the_site():

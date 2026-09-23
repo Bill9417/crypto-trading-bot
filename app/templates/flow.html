@@ -13,6 +13,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/app.css?v={{ asset_ver }}">
+    <script src="/static/theme.js?v={{ asset_ver }}"></script>
 <style>
 * { box-sizing: border-box; }
 body {
@@ -34,22 +35,22 @@ body {
 .fl-top h1 { font-size: 1.02rem; font-weight: 900; margin: 0; letter-spacing: .2px; }
 .fl-top h1 span { color: var(--wolf-muted); font-weight: 600; font-size: .74rem;
                   margin-left: 7px; letter-spacing: .06em; }
-.fl-seg { display: flex; gap: 3px; padding: 3px; border-radius: 999px;
+.fl-seg { display: flex; gap: 3px; padding: 3px; border-radius: var(--r-pill);
           background: rgba(255,255,255,.05); border: 1px solid var(--wolf-border); }
 /* 32px touch floor — these were 26px. */
 .fl-seg button {
     min-height: 32px;
     border: 0; background: transparent; color: var(--wolf-muted); cursor: pointer;
     font: 700 .76rem/1 'Inter','Noto Sans TC',sans-serif; padding: 7px 14px;
-    border-radius: 999px; transition: background .15s, color .15s;
+    border-radius: var(--r-pill); transition: background .15s, color .15s;
 }
 .fl-seg button.on { background: var(--wolf-gold); color: #1a1408; }
 .fl-when { margin-left: auto; font-size: .72rem; color: var(--wolf-muted);
            display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .fl-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px;
-           border-radius: 999px; background: rgba(255,255,255,.05);
+           border-radius: var(--r-pill); background: rgba(255,255,255,.05);
            border: 1px solid var(--wolf-border); font-size: .69rem; font-weight: 600; }
-.fl-chip.warn { border-color: rgba(255,210,87,.4); color: var(--wolf-gold); }
+.fl-chip.warn { border-color: color-mix(in srgb, var(--wolf-gold) 40%, transparent); color: var(--wolf-gold); }
 
 /* ── cards ─────────────────────────────────────────────────────────────── */
 .card {
@@ -75,8 +76,8 @@ body {
     position: relative; overflow: hidden;
     border-left: 3px solid var(--wolf-blue);
     background:
-        radial-gradient(70% 130% at 0% 0%, rgba(41,221,255,.09), transparent 62%),
-        radial-gradient(60% 120% at 100% 0%, rgba(255,210,87,.055), transparent 60%),
+        radial-gradient(70% 130% at 0% 0%, color-mix(in srgb, var(--wolf-blue) 9%, transparent), transparent 62%),
+        radial-gradient(60% 120% at 100% 0%, color-mix(in srgb, var(--wolf-gold) 6%, transparent), transparent 60%),
         var(--wolf-card);
 }
 .hero-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
@@ -130,7 +131,7 @@ body {
 .tag {
     display: inline-flex; align-items: baseline; gap: 5px; padding: 6px 10px;
     min-height: 32px;
-    margin: 2px 5px 2px 0; border-radius: 7px; font-size: .78rem; font-weight: 700;
+    margin: 2px 5px 2px 0; border-radius: var(--r-sm); font-size: .78rem; font-weight: 700;
     background: rgba(255,255,255,.05); border: 1px solid var(--wolf-border);
     border-bottom-width: 2px; text-decoration: none; color: var(--wolf-text);
 }
@@ -192,7 +193,7 @@ body {
 .btn-s {
     min-height: 32px;
     border: 1px solid var(--wolf-border); background: rgba(255,255,255,.05);
-    color: var(--wolf-muted); border-radius: 999px; cursor: pointer;
+    color: var(--wolf-muted); border-radius: var(--r-pill); cursor: pointer;
     font: 700 .72rem/1 'Inter','Noto Sans TC',sans-serif; padding: 6px 12px;
 }
 .btn-s:hover { color: var(--wolf-text); border-color: var(--wolf-border-hi); }
@@ -203,7 +204,7 @@ body {
 .tip {
     position: absolute; pointer-events: none; opacity: 0; z-index: 9;
     background: rgba(12,14,20,.97); border: 1px solid var(--wolf-border-hi);
-    border-radius: 10px; padding: 9px 11px; font-size: .74rem; line-height: 1.6;
+    border-radius: var(--r-md); padding: 9px 11px; font-size: .74rem; line-height: 1.6;
     box-shadow: 0 10px 30px rgba(0,0,0,.6); max-width: 240px;
     transition: opacity .12s;
 }
@@ -220,7 +221,7 @@ body {
 /* ── sector table ──────────────────────────────────────────────────────── */
 .sec-list { display: grid; gap: 8px; }
 .sec {
-    border: 1px solid var(--wolf-border); border-radius: 12px; overflow: hidden;
+    border: 1px solid var(--wolf-border); border-radius: var(--r-md); overflow: hidden;
     background: rgba(255,255,255,.02);
 }
 .sec-row {
@@ -256,7 +257,7 @@ body {
             min-width: 0; }
 .sec-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sec-name i { font-style: normal; font-size: 0.68rem; font-weight: 700;
-              color: var(--q); border: 1px solid var(--q); border-radius: 5px;
+              color: var(--q); border: 1px solid var(--q); border-radius: var(--r-sm);
               padding: 1px 5px; flex: 0 0 auto; opacity: .85; }
 .sec-flow { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
 .sec-ret { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -273,7 +274,7 @@ body {
 .mem { display: flex; flex-wrap: wrap; gap: 5px; }
 .mem a {
     display: inline-flex; align-items: baseline; gap: 5px; padding: 3px 8px;
-    border-radius: 7px; background: rgba(255,255,255,.04);
+    border-radius: var(--r-sm); background: rgba(255,255,255,.04);
     border: 1px solid var(--wolf-border); font-size: .72rem; font-weight: 700;
     text-decoration: none; color: var(--wolf-text);
 }
@@ -303,6 +304,7 @@ table.rev td.pk { font-weight: 700; }
     <h1>💧 <span id="t-title">資金流向</span><span id="t-title-sub">CAPITAL FLOW</span></h1>
     <div class="fl-seg" id="mkt">
       <button data-m="crypto" class="on" id="t-mk-crypto">加密貨幣</button>
+      <button data-m="tw" id="t-mk-tw">台股</button>
       <button data-m="us" id="t-mk-us">美股</button>
     </div>
     <div class="fl-when" id="when"></div>
@@ -321,11 +323,11 @@ table.rev td.pk { font-weight: 700; }
         <div class="dial">
           <svg viewBox="0 0 200 112" aria-hidden="true">
             <defs><linearGradient id="dg" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%"   stop-color="#ff4d6d"/>
+              <stop offset="0%"   stop-color="var(--short)"/>
               <stop offset="28%"  stop-color="#ff8a5c"/>
-              <stop offset="52%"  stop-color="#ffd257"/>
+              <stop offset="52%"  stop-color="var(--wolf-gold)"/>
               <stop offset="76%"  stop-color="#8ee06b"/>
-              <stop offset="100%" stop-color="#2ee88a"/>
+              <stop offset="100%" stop-color="var(--long)"/>
             </linearGradient></defs>
             <path class="dial-track" d="M18 100 A82 82 0 0 1 182 100"/>
             <path class="dial-fill" id="dial-fill" stroke="url(#dg)"
@@ -412,7 +414,7 @@ const $ = s => document.querySelector(s);
 const ZH = (window.wolfLang && window.wolfLang() === 'zh');
 const L = (zh, en) => ZH ? zh : en;
 
-const QC = { rising:'#2ee88a', rotating:'#ffd257', watching:'#29ddff', ebbing:'#ff4d6d' };
+const QC = { rising:WOLF.long, rotating:WOLF.gold, watching:WOLF.blue, ebbing:WOLF.short };
 const QN = ZH ? { rising:'漲潮', rotating:'輪動', watching:'觀望', ebbing:'退潮' }
               : { rising:'Rising', rotating:'Rotating', watching:'Waiting', ebbing:'Ebbing' };
 const QD = ZH ? { rising:'資金加速流入', rotating:'資金流入但放緩',
@@ -430,6 +432,7 @@ const COPY = {
      an English title it just says the same thing twice. */
   't-title-sub': L('CAPITAL FLOW',''),
   't-mk-crypto':L('加密貨幣','Crypto'),
+  't-mk-tw':    L('台股','TW stocks'),
   't-mk-us':    L('美股','US stocks'),
   't-sent':     L('資金情緒','Capital sentiment'),
   't-g0':       L('資金撤離','Money leaving'),
@@ -457,14 +460,41 @@ const HTML = {
                + 'This is the only number on the page that can be publicly wrong.'),
 };
 
-let DATA = null, MARKET = 'crypto', DAY = -1, PLAYING = null, FILTER = null;
+/* The market comes from the URL when one is named there. `?market=` was
+   accepted by the route and ignored by the page, so a link to a specific
+   board — a bookmark, or one sent to somebody — always landed on crypto.
+   Validated against the three that exist rather than trusted: an unknown
+   value falls back instead of asking the API for a board that is not there. */
+const MARKETS = ['crypto', 'tw', 'us'];
+let DATA = null, DAY = -1, PLAYING = null, FILTER = null;
+let MARKET = (() => {
+  try {
+    const m = new URLSearchParams(location.search).get('market');
+    return MARKETS.includes(m) ? m : 'crypto';
+  } catch (e) { return 'crypto'; }
+})();
 const secName = s => (ZH ? s.sector : (s.sector_en || s.sector));
+/* 檔 covers both in 中文; English does not. A TWSE industry reporting
+   "96 coins" is the kind of wrong word that makes a reader distrust the
+   numbers next to it. */
+const memberWord = n => L(' 檔', MARKET === 'crypto' ? ' coins' : ' stocks');
 
 /* $ formatting — the axis and every number on the page share one function so a
    sector can never read +$3.7B in the table and +3700M in the tooltip. */
+/* ⚠️ 台股 FLOWS ARE NEW TAIWAN DOLLARS. Printing +$13.8B over a TWSE filing
+   states a figure roughly thirty times the real one in the currency a reader
+   assumes — and it is the same glyph, so nothing looks wrong. 台股 is counted
+   the way Taiwan counts it, in 億 (one hundred million), which is also how the
+   TWSE and every local board report it. */
 function usd(v, dp) {
   if (v === null || v === undefined || isNaN(v)) return '—';
   const s = v < 0 ? '−' : '+', a = Math.abs(v);
+  if (MARKET === 'tw') {
+    if (a >= 1e12) return s + (a/1e12).toFixed(dp ?? 2) + '兆';
+    if (a >= 1e8)  return s + (a/1e8).toFixed(dp ?? 1) + '億';
+    if (a >= 1e4)  return s + (a/1e4).toFixed(0) + '萬';
+    return s + a.toFixed(0);
+  }
   if (a >= 1e9) return s + '$' + (a/1e9).toFixed(dp ?? 2) + 'B';
   if (a >= 1e6) return s + '$' + (a/1e6).toFixed(dp ?? 1) + 'M';
   if (a >= 1e3) return s + '$' + (a/1e3).toFixed(0) + 'K';
@@ -656,7 +686,7 @@ function paint() {
 
   if (F.empty) {
     POS.clear();
-    cx.fillStyle = '#8b93a7'; cx.font = '600 13px Inter, sans-serif';
+    cx.fillStyle = WOLF.muted; cx.font = '600 13px Inter, sans-serif';
     cx.textAlign = 'center';
     cx.fillText(L('這一天沒有足夠的資料','Not enough data for this day'), W/2, H/2);
     return false;
@@ -722,7 +752,7 @@ function paint() {
   HIT = [];
   for (const t of F.lay) {
     const c = POS.get(t.p.sector); if (!c) continue;
-    const col = QC[t.p.quadrant] || '#8b93a7';
+    const col = QC[t.p.quadrant] || WOLF.muted;
     /* A radial fill lit from the top-left gives the disc a body; a flat wash
        reads as a hole punched in the page. */
     const g = cx.createRadialGradient(c.x - c.r*.35, c.y - c.r*.4, c.r*.1, c.x, c.y, c.r);
@@ -758,9 +788,9 @@ function paint() {
     if (!fits(c.x, c.y + 5, w, h)) continue;
     drawn.push({ x: c.x, y: c.y + 5, w, h });
     cx.textAlign = 'center';
-    cx.fillStyle = '#f3f5f8'; cx.fillText(nm, c.x, c.y - 1);
+    cx.fillStyle = WOLF.text; cx.fillText(nm, c.x, c.y - 1);
     cx.font = '700 9px Inter, sans-serif';
-    cx.fillStyle = QC[t.p.quadrant] || '#8b93a7';
+    cx.fillStyle = QC[t.p.quadrant] || WOLF.muted;
     cx.fillText(usd(t.p.f, 1), c.x, c.y + 11);
   }
   return moving;
@@ -776,8 +806,8 @@ cv.addEventListener('mousemove', e => {
   tip.innerHTML = `<b>${secName(p)}</b> · <span style="color:${QC[p.quadrant]}">${QN[p.quadrant]||'—'}</span><br>`
     + L('5 日資金流 ','5d flow ') + `<span class="${cls(p.f)}">${usd(p.f)}</span><br>`
     + L('5 日報酬 ','5d return ') + `<span class="${cls(p.r)}">${p.has_r ? pct(p.r) : '—'}</span>`
-    + (p.ticker ? `<br><span style="color:#8b93a7">${p.ticker}</span>`
-                : `<br><span style="color:#8b93a7">${p.n}${L(' 檔',' coins')}</span>`);
+    + (p.ticker ? `<br><span style="color:var(--wolf-muted)">${p.ticker}</span>`
+                : `<br><span style="color:var(--wolf-muted)">${p.n}${memberWord(p.n)}</span>`);
   tip.style.opacity = 1;
   tip.style.left = Math.min(b.width - 250, hit.x + 14) + 'px';
   tip.style.top  = Math.max(0, hit.y - 46) + 'px';
@@ -796,7 +826,10 @@ function render() {
         + (d.unmapped ? ` · ${d.unmapped}${L(' 檔未分類',' unclassified')}` : '') + `</span>` : '')
     + (d.sectors.length ? `<span class="fl-chip">${d.sectors.length}${L(' 個板塊',' sectors')}</span>` : '')
     + (age !== null ? `<span class="fl-chip${d.stale?' warn':''}">${d.stale?'⚠ ':''}`
-        + L(`更新於 ${age} 分鐘前`, `updated ${age} min ago`) + `</span>` : '');
+        /* The unit comes from i18n.js like everywhere else: this line was
+           the last place on the site printing 分鐘前 / "min ago". */
+        + L('更新於 ', 'updated ') + (window.wolfAgoSec ? window.wolfAgoSec(age * 60) : '')
+        + `</span>` : '');
 
   /* sentiment */
   const s = d.sentiment || {};
@@ -816,7 +849,8 @@ function render() {
   $('#dial-needle').style.transform = `rotate(${-90 + 1.8 * (s.score ?? 50)}deg)`;
   $('#hero-date').textContent = d.days.length ? `（${d.days[last]}）` : '';
   $('#hero-title').textContent = L('今日重點','Today\u2019s read') + ' · '
-      + (MARKET === 'crypto' ? L('加密貨幣','Crypto') : L('美股','US stocks'));
+      + (MARKET === 'crypto' ? L('加密貨幣','Crypto')
+         : MARKET === 'tw' ? L('台股','TW stocks') : L('美股','US stocks'));
 
   /* in / out */
   const tag = (x, sign) => `<a class="tag ${sign>0?'pos-b':'neg-b'}" href="#sec-${encodeURIComponent(x.sector)}">`
@@ -875,12 +909,25 @@ function render() {
   document.querySelectorAll('.qv').forEach(el => countTo(el, +el.dataset.n, 700));
 
   /* what the flow number IS — different per market, and never conflated */
+  /* THREE MARKETS, THREE DIFFERENT QUANTITIES — and the page has to say which
+     one it is showing, because "資金流向" over a proxy and over a filed record
+     are not the same claim. 台股 is the only one that is neither derived nor
+     estimated: the TWSE publishes the net buy figure itself. */
   $('#sec-sub').innerHTML = MARKET === 'crypto'
     ? L('資金流 = <b>未平倉合約張數的變化 × 價格</b>，也就是實際被開倉或平倉的錢。'
         + '刻意不用「未平倉金額」的變化：價格漲的時候，它會在沒有人開倉的日子顯示資金流入。',
         'Flow = <b>change in open contracts × price</b> — money actually opening or closing positions. '
         + 'Deliberately NOT the change in OI notional: that reads as an inflow on days when price rose '
         + 'and nobody opened anything.')
+    : MARKET === 'tw'
+    ? L('資金流 = <b>三大法人買賣超股數 × 收盤價</b>，直接來自證交所每日申報。'
+        + '這是三個市場裡<b>唯一不是推估</b>的：外資、投信、自營商買了幾張、賣了幾張，是公布出來的數字，'
+        + '不是從成交量回推的。股數要乘上股價 —— 一百萬張 20 元和一百萬張 2,000 元差了一百倍。',
+        'Flow = <b>institutional net shares × close</b>, straight from the TWSE\u2019s daily filing. '
+        + 'The <b>only one of the three markets that is not an estimate</b>: how many shares foreign '
+        + 'institutions, investment trusts and dealers bought and sold is published, not inferred from '
+        + 'volume. Shares are multiplied by price because a million shares of a NT$20 stock and a million '
+        + 'of a NT$2,000 stock are two orders of magnitude apart.')
     : L('資金流 = <b>成交金額 × 當日收盤在高低區間的位置</b>（Chaikin 資金流）。'
         + '這是<b>推估值</b>，不是實際申贖資料 — 美股沒有免費的法人買賣超公開資料。',
         'Flow = <b>dollar volume × where the close landed in the day\u2019s range</b> (Chaikin money flow). '
@@ -894,7 +941,7 @@ function render() {
   const bmax = Math.max(1, ...shown.map(x => Math.abs(x.flow_5d || 0)));
   const barW = v => Math.sqrt(Math.abs(v || 0) / bmax) * 49;
   $('#secs').innerHTML = shown.length ? shown.map(x => `
-    <div class="sec" id="sec-${encodeURIComponent(x.sector)}" style="--q:${QC[x.quadrant]||'#8b93a7'}">
+    <div class="sec" id="sec-${encodeURIComponent(x.sector)}" style="--q:${QC[x.quadrant]||WOLF.muted}">
       <div class="sec-row">
         <span class="sec-dot"></span>
         <span class="sec-name"><span>${secName(x)}</span><i>${QN[x.quadrant]||'—'}</i></span>
@@ -904,13 +951,12 @@ function render() {
             : `right:50%;width:${barW(x.flow_5d)}%;transform-origin:right`}"></i></span>
         <span class="sec-flow ${cls(x.flow_5d)}">${usd(x.flow_5d)}</span>
         <span class="sec-ret ${cls(x.ret_5d)}">${pct(x.ret_5d)}</span>
-        <span class="sec-n">${x.ticker || (x.n + L(' 檔',' coins'))}</span>
+        <span class="sec-n">${x.ticker || (x.n + memberWord(x.n))}</span>
         <canvas class="spark" data-s="${(x.spark||[]).join(',')}"></canvas>
       </div>
       <div class="sec-body">${
         x.members && x.members.length
-          ? '<div class="mem">' + x.members.slice(0,14).map(m =>
-              `<a href="/coin/${m.base}">${m.base} <em class="${cls(m.flow_5d)}">${usd(m.flow_5d,1)}</em></a>`).join('') + '</div>'
+          ? '<div class="mem">' + x.members.slice(0,14).map(memChip).join('') + '</div>'
           : `<span class="empty">${x.ticker
               ? L(`${x.ticker} 這檔 ETF 就是這個板塊本身，沒有成分股明細。`,
                   `${x.ticker} is the sector itself — this ETF has no per-member breakdown here.`)
@@ -922,6 +968,25 @@ function render() {
   document.querySelectorAll('.sec-row').forEach(r =>
       r.onclick = () => r.parentElement.classList.toggle('open'));
   document.querySelectorAll('.spark').forEach(drawSpark);
+
+  /* A member is not one shape. Crypto members carry base/flow_5d; a 台股
+     member carries code/name/flow and is NOT on Binance. The old chip read
+     m.base and m.flow_5d for every market, so the whole 台股 board rendered
+     "undefined —" and every chip pointed at a /coin page that cannot exist.
+     Read what the market actually sends, and only link where there is
+     somewhere real to go. */
+  function memChip(m) {
+    const isTW = MARKET === 'tw';
+    const id = m.base || m.code || '';
+    const val = (m.flow_5d === undefined || m.flow_5d === null) ? m.flow : m.flow_5d;
+    const label = (isTW && m.name) ? (id + ' ' + m.name) : id;
+    const body = label + ' <em class="' + cls(val) + '">' + usd(val, 1) + '</em>';
+    if (!isTW) return '<a href="/coin/' + encodeURIComponent(id) + '">' + body + '</a>';
+    /* 台股 has no /coin page — a dead internal link is worse than none, so
+       this goes to the exchange quote page instead. */
+    return '<a href="https://tw.stock.yahoo.com/quote/' + encodeURIComponent(id)
+         + '.TW" target="_blank" rel="noopener">' + body + '</a>';
+  }
 
   /* review table */
   if (!rv.n) {
@@ -1000,8 +1065,20 @@ $('#play').onclick = () => {
 };
 document.querySelectorAll('#mkt button').forEach(b => b.onclick = () => {
   document.querySelectorAll('#mkt button').forEach(x => x.classList.toggle('on', x === b));
-  MARKET = b.dataset.m; stop(); DAY = -1; FILTER = null; load();
+  MARKET = b.dataset.m; stop(); DAY = -1; FILTER = null;
+  // replaceState, not pushState: switching tabs is not a navigation, and
+  // filling the back button with them would strand anyone trying to leave.
+  try {
+    const u = new URL(location.href);
+    if (MARKET === 'crypto') u.searchParams.delete('market');
+    else u.searchParams.set('market', MARKET);
+    history.replaceState(null, '', u);
+  } catch (e) { /* the board still switches */ }
+  load();
 });
+/* The chosen tab has to LOOK chosen on first paint too. */
+document.querySelectorAll('#mkt button').forEach(
+  b => b.classList.toggle('on', b.dataset.m === MARKET));
 window.addEventListener('resize', draw);
 
 /* static copy, written once in whichever language is active */

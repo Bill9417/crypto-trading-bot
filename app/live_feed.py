@@ -45,9 +45,22 @@ import time
 
 _DIR = os.path.dirname(os.path.abspath(__file__))
 
-# feed name -> the state file whose mtime means "there is new data".
+# feed name -> the state file whose mtime means "there is new data", or a
+# TUPLE of them when one card is fed by more than one writer.
+#
 # The name is what the browser subscribes to; it matches the card's data-card
 # id where there is one, so the wiring reads the same on both sides.
+#
+# ── WHY A TUPLE IS ALLOWED ──────────────────────────────────────────────────
+# 📐 中樞 is the case that forced it. That engine follows the split every daily
+# sweep here uses — czsc_scan_state.json is owned by the sweep and holds the
+# READINGS (the whole scanned universe, rewritten once a day), while
+# czsc_state.json is owned by the engine and holds the FIRES (rarely, and
+# sometimes not for days). The card renders both. Watching either one alone
+# gives a wrong answer in a different direction: watch only the fires and a
+# fresh daily scan never reaches the browser, watch only the scan and a fire
+# does not. `age` then takes the NEWEST of them, which is the honest reading
+# of "when was this card's data last written".
 FEEDS = {
     "zones": "zone_outcomes.json",
     "flips": "flip_outcomes.json",
@@ -55,14 +68,29 @@ FEEDS = {
     "thrust": "thrust_state.json",
     "vegas": "vegas_state.json",
     "watch": "daily_watch.json",
-    "s4": "strategy4_signals.json",
+    # "s4" WAS HERE. Removed 2026-09-20: the engine was deleted on 2026-08-26
+    # and strategy4_signals.json has not been written since 14:33 that day, so
+    # the feed could never fire again. Nothing subscribed to it, but every SSE
+    # payload still carried its age — a 25-day-old number in a map whose whole
+    # purpose is to say how fresh a card is. The file stays on disk (top_picks
+    # still reads it, correctly gated through _fresh, which is why the retired
+    # signal does not show up anywhere); what is removed is the claim that it
+    # is a live feed.
     "signals": "strategy2_signals.json",
     "scan": "scan_results.json",
     "oi": "crowd_radar_state.json",
     "outcomes": "signal_outcomes.json",
     "whale": "whale_state.json",
     "liq": "liquidations_buffer.json",
+    # Both files, for the reason in the comment above the dict.
+    "czsc": ("czsc_scan_state.json", "czsc_state.json"),
+    "flow": "flow_board.json",
 }
+
+
+def _paths(name) -> tuple:
+    """A feed's files, whether it was declared as one name or several."""
+    return (name,) if isinstance(name, str) else tuple(name)
 
 POLL_SEC = float(os.getenv("LIVE_FEED_POLL_SEC", "1.0"))
 
@@ -94,10 +122,18 @@ def snapshot() -> dict:
     the first time the file appeared."""
     out = {}
     for feed, name in FEEDS.items():
-        try:
-            out[feed] = os.path.getmtime(os.path.join(_DIR, name))
-        except OSError:
-            continue
+        # The NEWEST of the feed's files. A multi-file feed changes when ANY
+        # of its writers writes, and its age is however long ago that was —
+        # taking the oldest instead would age a freshly-scanned card by
+        # however long it has been since it last fired.
+        stamps = []
+        for one in _paths(name):
+            try:
+                stamps.append(os.path.getmtime(os.path.join(_DIR, one)))
+            except OSError:
+                continue
+        if stamps:
+            out[feed] = max(stamps)
     return out
 
 

@@ -654,6 +654,21 @@ def scan_once(client, recent: list, last_alert: dict, pending: list) -> list:
                         force=True)
                 except Exception as exc:  # noqa: BLE001 — alert must never kill the sweep
                     print(f"[strategy2] mover alert failed {sym}: {exc}")
+                # DOES A PUMP KEEP GOING? The alert is framed as market news
+                # and carries no recommendation, but a 🚀 on the board is read
+                # as one, so the continuation is worth measuring. Direction is
+                # the direction it JUST moved — the claim being tested is
+                # "it carries on", which is the one every reader infers.
+                try:
+                    import followthrough
+                    followthrough.note(
+                        "mover", sym, mv.get("price"),
+                        1 if mv["chg_1h"] > 0 else -1, ts=now_ts,
+                        meta={"chg_1h": mv.get("chg_1h"),
+                              "chg_24h": mv.get("chg_24h"),
+                              "vol_mult": mv.get("vol_mult")})
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[strategy2] mover followthrough failed: {exc}")
 
         if res.get("signal"):
             direction = res["signal"]
@@ -805,6 +820,33 @@ def scan_once(client, recent: list, last_alert: dict, pending: list) -> list:
               f"insufficient history — compute_signal cannot fire on ANY of "
               f"them. Fetching {CANDLES} candles, meter needs "
               f"{S2.SIGNAL_MIN_CANDLES}. This is not a quiet market.")
+
+    # 👀 每日觀察清單 — fold this sweep's sightings into today's tally here, on
+    # the scanner's cadence, instead of only when somebody opens the dashboard.
+    #
+    # ⚠️ THE TALLY IS WHAT STAMPS EACH COIN'S ANCHOR PRICE. Leaving it to page
+    # loads meant "the price when the third engine agreed" was in fact "the
+    # price the next time a human looked", which on a quiet evening is hours
+    # later and several percent away. Runs LAST because it reads the state
+    # files this sweep has just written, _write() included.
+    #
+    # Costs no exchange call: every source is a file, and `tickers` is the bulk
+    # snapshot this sweep already paid for. The base → symbol map comes from
+    # the exchange's own market list rather than from gluing "/USDT:USDT" onto
+    # a base name — a base is not an asset id, and that shortcut is the one
+    # that once sized a live order 344x wrong.
+    try:
+        import daily_watch
+        _mk = getattr(getattr(client, "exchange", None), "markets", None) or {}
+        _by_base = {}
+        for _sym in tickers:
+            _m = _mk.get(_sym) or {}
+            if _m.get("swap") and _m.get("quote") == "USDT" and _m.get("base"):
+                _by_base[_m["base"]] = _sym
+        daily_watch.refresh(price_of=lambda b: (
+            tickers.get(_by_base.get(b)) or {}).get("last"))
+    except Exception as exc:  # noqa: BLE001 — a watchlist never kills a sweep
+        print(f"[watch] refresh failed: {exc}")
     return recent
 
 
@@ -1105,6 +1147,19 @@ def main() -> None:
                       f"fired {_zb.get('fired')} · errors {_zb.get('errors')}")
         except Exception as exc:  # noqa: BLE001
             print(f"[zone-bybit] sweep error: {exc}")
+        # 📮 What happened after the alert-only detectors spoke. Runs before
+        # the strategy sweeps because it is pure bookkeeping on rows that are
+        # already hours old — nothing downstream waits on it, and a slow
+        # settle must not delay a signal.
+        try:
+            import followthrough
+            _ft = followthrough.tick(client)
+            if _ft.get("settled") or _ft.get("errors"):
+                print(f"[followthrough] settled {_ft['settled']}"
+                      f" · checked {_ft['checked']} · pending {_ft['pending']}"
+                      f" · errors {_ft['errors']}")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[followthrough] settle error: {exc}")
         # 📉📈 S5 順勢回檔 — pullback inside an uptrend, 24h hold, PAPER.
         # The only rule in this stack that measured positive out-of-sample on
         # coins it was never fitted on (+0.203%, n=475). Its interval still
@@ -1132,8 +1187,11 @@ def main() -> None:
             print(f"[s6] sweep error: {exc}")
         # 🐋 S7 大幣波段 — the same RSI(2) shape on Bybit's OWN daily candles,
         # large caps only. Once a UTC day; a no-op the rest of the time. The
-        # only rule here whose MEDIAN trade is positive (+2.395%), which is
-        # what "資金持續成長" actually requires.
+        # only rule here whose MEDIAN trade is positive, which is what
+        # "資金持續成長" actually requires. No figure quoted here on purpose —
+        # this comment said +2.395%, which was the pre-2026-09-06 study on the
+        # OLD exit (SMA5/10d); the rule has run SMA20/20d since 09-03 and its
+        # median is +4.769%. _s7_params()["measured"] is the one copy.
         try:
             import strategy7_scan
             _s7 = strategy7_scan.tick()
@@ -1142,6 +1200,19 @@ def main() -> None:
                       f" · holding {_s7.get('held')} · errors {_s7.get('errors')}")
         except Exception as exc:  # noqa: BLE001
             print(f"[s7] sweep error: {exc}")
+        # 📐 中樞 — 缠論 structure, once per UTC day. OBSERVATION ONLY: the
+        # 三買/三賣 entry measured no edge (labs/czsc_lab.py), so this places
+        # nothing and czsc_scan passes on_fire=None explicitly. What it is for
+        # is the reading it keeps for every coin it scans — where price sits
+        # relative to the range that coin's own market overlapped.
+        try:
+            import czsc_scan
+            _cz = czsc_scan.tick()
+            if not _cz.get("skipped") and not _cz.get("error"):
+                print(f"[czsc] swept {_cz.get('scanned')} · fired {_cz.get('fired')}"
+                      f" · readings {_cz.get('readings')} · errors {_cz.get('errors')}")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[czsc] sweep error: {exc}")
         try:
             import strategy7_exec
             _s7g = strategy7_exec.guardian_tick()

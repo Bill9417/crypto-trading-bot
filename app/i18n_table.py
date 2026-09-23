@@ -30,7 +30,9 @@ WHAT IS DELIBERATELY NOT TRANSLATED:
 
 # ── card titles and page chrome ──────────────────────────────────────────────
 TITLES = {
-    "📒 交易紀錄": "📒 Trade Log", "交易紀錄": "Trade Log",
+    "🎯 今日作戰室": "🎯 Today’s Desk", "今日作戰室": "Today’s Desk",
+    "🧲 BTC 牽引力": "🧲 BTC’s Grip", "BTC 牽引力": "BTC’s Grip",
+    "📮 警報追蹤": "📮 Alert Follow-Through", "警報追蹤": "Alert Follow-Through",
     # S5. Longer keys first is what the generator already guarantees, and it
     # is what stops the SUB entry '順勢' rewriting the inside of '順勢回檔'
     # — which it did, rendering the tab as "with trend回檔".
@@ -43,6 +45,14 @@ TITLES = {
     "🏆 綜合前三名 買/賣": "🏆 Top 3 Combined Buy/Sell",
     "👀 每日觀察清單": "👀 Daily Watchlist",
     "🌊 隧道翻多": "🌊 Tunnel Reclaim",
+    "📐 中樞": "📐 Pivot Range",
+    "在這頁篩選幣種…": "Filter this board by coin…",
+    "缠論結構 · 日線 · 市場現在站在哪":
+        "Chan structure · daily · where the market stands",
+    "中樞＝連續三段走勢重疊出來的價格區間，也就是市場真的待過的地方。不是誰挑的均線或回看天數。":
+        "A pivot range is the band three consecutive swings overlap in — "
+        "the price the market actually spent time at. Not a moving average "
+        "or a lookback anyone picked.",
     "⚡ 隧道上方爆量": "⚡ Volume Thrust",
     "📦 供需區進場": "📦 Supply / Demand Zones",
     "🚀 壓力翻支撐": "🚀 Resistance→Support Flip",
@@ -86,6 +96,8 @@ TITLES = {
 
 # ── subtitles: what each card is ─────────────────────────────────────────────
 SUBTITLES = {
+    "今天的盤有多少只是 BTC 一個決定":
+        "how much of today's board is one BTC decision",
     "EMA200 翻正 · 站回 Vegas 隧道 · 爆量":
         "EMA200 turns up · reclaims the Vegas tunnel · volume surge",
     "1 小時線；EMA200 由紅翻綠、收盤站回 EMA144/169 隧道上方，同時買方爆量":
@@ -174,6 +186,26 @@ VERDICTS = {
         " — this system has never verified that it predicts direction.",
     "幾個獨立訊號同時指向同一邊": "how many independent signals point the same way",
     "幾個獨立引擎同時指向這一邊": "how many independent engines point this way",
+    # 幣種分析 · the composite-lean banner. The whole block is JS-built, so
+    # these are the strings the phrase table has to reach after render.
+    "綜合傾向 · ": "Composite lean · ",
+    "八項因子的方向統計 —— 不是加權分數，也不是預測":
+        "Direction tally of eight factors - not a weighted score, not a forecast",
+    "偏多 / 偏空（中性 ": "long / short (neutral ",
+    # The radar's reference window, which grew from 5 days to 10 with the span
+    # ladder. Kept as its own phrase because the sentence in front of it is
+    # already an entry and the number is what changed.
+
+    # Tails left behind when a longer neighbouring phrase matched first —
+    # each was rendering as a Chinese fragment inside an otherwise English
+    # line on the dashboard.
+    "5 分線也在同一個區域": "the 5m is in the same zone too",
+    "，來回成本 ÷ 停損距離 = 每筆扣掉的 R":
+        ", round-trip ÷ stop distance = the R deducted per trade",
+
+    # The emphasis banner on a 3-vote pick. Split so the count stays a number
+    # the substring translator does not have to see.
+    "個獨立引擎同時指向這一邊": "independent engines point this way",
     "資料僅供參考，不構成投資建議。台股掃描每個交易日更新一次，美股為前一交易日收盤。":
         "For reference only; not investment advice. The TW scan updates once "
         "per trading day; US figures are the previous session's close.",
@@ -265,6 +297,18 @@ WORDS = {
     "策略七 · 大幣波段": "Strategy 7 · Large-cap Swing",
     "策略八 · 三線動能": "Strategy 8 · Three-line Momentum",
     "尚未結算": "not settled yet", "已結算": "settled",
+    # ⚠️ "前" is a ONE-CHARACTER key and Chinese has no word boundaries, so it
+    # rewrites the inside of any word starting with it. Live on 2026-09-11 it
+    # turned 前值 ("previous value") into "top 值" on the macro-calendar cards —
+    # half-translated, and it made a reading look like a rank. unsafe_substrings()
+    # exists to catch exactly this and could not: it checks against a corpus of
+    # what the pages actually render, and macro events only appear on the days
+    # there are any. LONGER KEYS WIN, so the fix is to name the word.
+    # The separator has to ride along: "· 前" is a THREE-character key and
+    # therefore wins over a two-character 前值 under longest-first. The corpus
+    # checker is what said so — eyeballing this is what produced the bug.
+    "· 前值 ": "· prev ", "· 前值": "· prev",
+    "前值 ": "prev ", "前值": "prev",
     "前": "top", "交易": "trades", "未平倉": "open interest",
     "未平倉額": "OI notional", "罕見度": "rarity", "多空比": "long/short",
     "跟單": "Copy trading", "準備模式": "dry-run mode", "目前為": "currently",
@@ -359,6 +403,74 @@ SUB_OK = {
     "檔（依成交量排序，回測用的也是流動性前 ": " coins (by volume; the backtest used the top ",
     " 名）": ")",
     "檔（美股永續已排除 ": " coins (equity perps excluded: ",
+    # 檔加密永續 above already consumes the 檔, so the shorter key could never
+    # match what is left. This is the whole clause, and it is longer, so
+    # longest-first reaches it first.
+    "檔加密永續（美股永續已排除 ": "crypto perps (equity perps excluded: ",
+    # The 籌碼集中度 factor VALUE is server-built and _factor()'s key set is
+    # pinned, so this one has to go through the table. Two CJK characters,
+    # hence SUB_OK; the leading " vs " keeps it off the funding note, which
+    # also contains 常態.
+    " vs 常態": " vs normal",
+    # The zones drawer labels its replay cuts 「回測 2R · …」 so they cannot be
+    # read against the live 3R row in the same grid.
+    "回測 2R · ": "2R backtest · ",
+    # ⚠️ TIE-BREAK. 「· 前」 (→ "· top ") and 「前半段」 are BOTH three characters,
+    # so longest-first is a tie and the wrong one won: 「回測 2R · 前半段」 came
+    # out as "2R backtest · top 半段". A four-character key beats both.
+    "· 前半段": "· first half",
+    "· 後半段": "· second half",
+    "　到期 ": "  expired ",
+    "實盤 3R 紀錄": "Live 3R record",
+    # 做多/做空 are two characters and only swap as a WHOLE node, so inside
+    # 「回測 2R · 做多」 they never matched. Prefixed keys, vetted as substrings.
+    "· 做多": "· long", "· 做空": "· short",
+    # These four ablation labels were ALREADY in the table — keyed with a
+    # TRAILING SPACE that the strings do not have in this context, so they
+    # never matched and the panel rendered 「只有回到above tunnel」. Keys must be
+    # exactly what is on screen.
+    "只有回到隧道上方": "reclaim alone", "＋EMA200 翻正": "+EMA200 turn",
+    "＋量能爆發": "+volume surge", "三個條件全滿足": "all three conditions",
+    # trade_costs.cost_note() builds 「手續費 X%/邊 + 滑價 Ybp/邊，…」. 手續費 and
+    # 滑價 matched; the unit suffix did not, leaving "0.055%/邊" mid-sentence.
+    "%/邊": "%/side", "bp/邊": "bp/side",
+    "MACD>訊號": "MACD>sig",
+    "停損 −": "stop −",
+    # The basis paragraph's connectives. The values between them are engine
+    # -specific and carry numbers; these are the scaffolding.
+    "🧾 這筆紀錄是這樣算的：進場 ": "🧾 How this record is kept: entry ",
+    "｜停損 ": " | stop ", "｜停利 ": " | target ",
+    "同一根 K 同時觸發停損與停利": "stop and target hit on the same bar",
+    "最多同時 ": "at most ", " 筆（滿了就跳過並計數）": " open (full = skipped and counted)",
+    " 小時內沒觸發就用最後收盤價結算": "h with no trigger settles at the last close",
+    # The exact tail of that same sentence. NOT a bare 「 檔）」: tw.html ends a
+    # different sentence the same way, and this key must not reach into it.
+    " 檔），其中 ": "), of which ",
+    "已分類；未分類 ": "classified; unclassified ",
+    # The crowd radar's reference window, which grew from 5 days to 10 with the
+    # span ladder. Two CJK characters, so it needs vetting to be replaced
+    # inside the sentence it lives in rather than as a whole node.
+    "10 天比": "10 days",
+    # 幣種分析 · the two factor rows reworked 2026-09-07. "多空比 · 散戶" already
+    # matched and left 帳戶 stranded mid-line, which is what these longer,
+    # earlier-matching keys are for.
+    #
+    # LABELS AND WHOLE NOTES ONLY. The readings that interleave numbers
+    # ("大戶 -9%、散戶 -2% …") are NOT here: a substring table cannot assemble a
+    # sentence around a number, and trying produced "whales 9%% above normal"
+    # and half-translated lines. Those carry a note_en from the server, the
+    # same way lean/lean_en does.
+    "多空比 · 散戶帳戶": "Long/short · retail accounts",
+    "籌碼集中度 · 大戶 vs 散戶": "Positioning · whales vs retail",
+    "大戶與散戶都在自己的常態附近": "whales and retail both near their own normal",
+    "大戶與散戶都接近中性": "whales and retail both near neutral",
+    "沒有基準可比，不判讀": "no baseline to compare against - no read",
+    "缺少大戶或散戶多空比，沒有讀數": "whale or retail ratio missing - no reading",
+    "只看不投票：36 種背離規則實測，沒有一種贏過隨機進場":
+        "shown, never counted: 36 divergence rules measured, none beat random entry",
+    "未平倉歷史不足，沒有讀數": "not enough open-interest history - no reading",
+    "24 小時資料不足": "not enough 24h data",
+    "沒有多空比資料": "no long/short data",
     " 檔不列入。": " left out.",
     "，其中 ": ", of which ",
     # ── the 2026-08-30 coverage pass. Each of these is a FRAGMENT assembled
@@ -634,6 +746,21 @@ SUB_OK = {
     " 檔沒列出": " not listed", " 檔加密永續": " crypto perps",
     " 個引擎的還有": " engines, another ",
     "今天追蹤 ": "tracking ", "上線前回測 ": "pre-launch backtest ",
+    # 🗓 The macro-calendar cards. Live content — they exist only on the days
+    # there are high-impact releases, which is why they were never in the
+    # corpus and blew /market's budget from 11 to 27 the first CPI day after
+    # the coverage test was written.
+    # 🐋 the OI table's own headers and footnote.
+    "慣例讀法": "the conventional reading", "期間": "window",
+    "🗓 總經數據 · ": "🗓 Macro data · ", "總經數據": "Macro data",
+    " 分鐘後 · ": " min from now · ", " 分鐘後": " min from now",
+    "預測 ": "forecast ",
+    "（美國）": " (US)",
+    "高影響數據即將公布 — 有槓桿部位的注意波動。":
+        "A high-impact release is due — watch the volatility if you are leveraged.",
+    # 🐋 OI 異常 carries TWO times per row — when the run started and when it
+    # last re-fired — so both labels have to survive the English page.
+    "首次 / 最新": "first / latest", "首次 ": "first ", "最新 ": "latest ",
     "站上隧道後用 ": "after clearing the tunnel, ",
 }
 

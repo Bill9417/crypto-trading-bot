@@ -55,6 +55,7 @@
        is read second, and on the phone drawer sometimes not at all. #}
     <div class="wsb-group">Overview</div>
     <a href="{{ url_for('index') }}" class="wsb-item{% if request.endpoint == 'index' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-grid"/></svg><span>Overview</span></a>
+    <a href="/desk" class="wsb-item{% if request.endpoint == 'desk_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-target"/></svg><span>今日作戰室</span></a>
     <a href="/market" class="wsb-item{% if request.endpoint == 'market' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-pulse"/></svg><span>Market Pulse</span></a>
     {# Literal href like its neighbours — url_for on a route the running
        process has not imported yet would 500 the whole nav (see line 15). #}
@@ -71,6 +72,7 @@
     <div class="wsb-group">Strategy</div>
     <a href="/strategies" class="wsb-item{% if request.endpoint in ('strategies', 'strategy2') %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-layers"/></svg><span>Strategies</span></a>
     <a href="/reality" class="wsb-item{% if request.endpoint == 'reality_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-sliders"/></svg><span>Reality Check</span></a>
+    <a href="/receipts" class="wsb-item{% if request.endpoint == 'receipts_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-target"/></svg><span>警報追蹤</span></a>
 
     {# 紀錄 — what actually happened, as against what a rule claims. Kept apart
        from Strategy on purpose: this project's whole posture is that the two
@@ -82,7 +84,6 @@
     {% if current_user.is_admin %}
     <a href="{{ url_for('performance') }}" class="wsb-item{% if request.endpoint == 'performance' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-bars"/></svg><span>Performance</span></a>
     {% endif %}
-    <a href="/trades" class="wsb-item{% if request.endpoint == 'trades_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-book"/></svg><span>Trade Log</span></a>
 
     <div class="wsb-group">Stocks</div>
     <a href="/tw" class="wsb-item{% if request.endpoint == 'tw_page' %} on{% endif %}"><svg class="wsb-ico" viewBox="0 0 24 24"><use href="#wi-bank"/></svg><span>TW Stocks</span></a>
@@ -134,7 +135,8 @@
     'strategies': ('Strategies', 'wi-layers'), 'strategy2': ('Strategies', 'wi-layers'),
     'funnel': ('Signal Funnel', 'wi-filter'), 'performance': ('Performance', 'wi-bars'),
 'reality_page': ('Reality Check', 'wi-sliders'),
-    'trades_page': ('交易紀錄', 'wi-book'),
+    'desk_page': ('今日作戰室', 'wi-target'),
+    'receipts_page': ('警報追蹤', 'wi-target'),
     'tw_page': ('TW Stocks', 'wi-bank'), 'us_page': ('US Stocks', 'wi-flag'),
     'stocks_page': ('Market Board', 'wi-line'), 'copy_page': ('Copy Trading', 'wi-users'),
     'account': ('Binance', 'wi-wallet'), 'bybit_page': ('Bybit', 'wi-coins'),

@@ -242,6 +242,38 @@ def _no_live_side_effects(request, monkeypatch, tmp_path):
                         str(tmp_path / "crowd_radar_state.json"))
     monkeypatch.setattr(crowd_radar, "_tradfi_cache",
                         {"ts": 0.0, "symbols": frozenset()})
+    # 👀 每日觀察清單 and 📮 the follow-through ledger. NEITHER was redirected,
+    # and both are written by an ordinary page load: any test that renders the
+    # dashboard calls /api/daily_watch, which calls refresh(), which folds
+    # today's sightings into the REAL tally — and, since the watchlist started
+    # recording its crossings, appends REAL rows to the REAL ledger with
+    # whatever prices the test environment happened to hand it.
+    #
+    # run_all.sh runs this suite as its pre-flight gate, so that is a write to
+    # the production record on every restart. That is precisely how the S6 book
+    # was destroyed (see the note above); this is the same defect, found before
+    # it cost anything rather than after.
+    #
+    # ⚠️ REDIRECT A PRODUCTION PATH, NEVER A DELIBERATE ONE. This fixture is
+    # function-scoped and these stores are read by long-lived MODULE fixtures:
+    # test_phone_layout seeds a known watchlist once and keeps one browser page
+    # open across thirteen tests. The panel repolls every five minutes, so in a
+    # short run it repainted from the seed and in a LONG one it repainted from
+    # whatever empty tmp_path the current test happened to own — the same file
+    # passing alone and failing in the suite, which is the worst shape a test
+    # can have. So: if a caller has already pointed the store somewhere outside
+    # the app directory, that is a decision, and it is left alone.
+    _app_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def _redirect(mod, attr, name):
+        cur = os.path.abspath(getattr(mod, attr, "") or "")
+        if cur.startswith(_app_dir + os.sep):         # still the real file
+            monkeypatch.setattr(mod, attr, str(tmp_path / name))
+
+    import daily_watch
+    _redirect(daily_watch, "STATE_FILE", "daily_watch.json")
+    import followthrough
+    _redirect(followthrough, "STORE_FILE", "followthrough.json")
     # Learned Bybit position modes: redirect the file AND reset the in-process
     # cache, or a test that trips the hedge-retry would teach the real engines
     # that a live symbol is hedge mode and mis-index the next real order.
@@ -259,6 +291,14 @@ def _no_live_side_effects(request, monkeypatch, tmp_path):
     monkeypatch.setattr(line_push, "IDS_FILE", str(tmp_path / "line_ids.json"))
     monkeypatch.setattr(line_push, "TUNNEL_LOG", str(tmp_path / "cloudflared.log"))
     monkeypatch.setattr(line_push, "QUOTA_STATE_FILE", str(tmp_path / "line_quota.json"))
+    monkeypatch.setattr(line_push, "TW_STATE", str(tmp_path / "tw_stocks_state.json"))
+    # The push BUDGET ledger is real spend against a real 200/month plan. A
+    # test that records into it burns 爸爸's quota for the month, and one that
+    # reads it makes the suite pass or fail on the calendar. Redirect it, and
+    # start every test from a clean, fully-funded month.
+    import line_budget
+    monkeypatch.setattr(line_budget, "LEDGER_FILE", str(tmp_path / "line_budget.json"))
+    line_budget.sync(limit=200, n_members=1)
     # real LINE credentials live in .env (which this process loads) — blank
     # them so enabled() is False unless a test opts in with its own fakes
     monkeypatch.setattr(_cfg, "LINE_CHANNEL_ID", "")

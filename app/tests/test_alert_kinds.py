@@ -21,10 +21,43 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import alert_prefs as AP  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# A keyword ARGUMENT at a call site, not any assignment named `kind`.
-# daily_watch._edge_from_book computes a local `kind = "neg"`, which the
-# looser pattern read as a sender passing an unregistered kind.
 KIND_RE = re.compile(r'[(,]\s*kind\s*=\s*"([a-z0-9_]+)"')
+# The two functions whose `kind=` is the MUTE vocabulary. Narrowed to these
+# call sites twice now, both times for the same reason: `kind` is an ordinary
+# word and other things legitimately use it.
+#   · daily_watch._edge_from_book computes a local `kind = "neg"` — fixed by
+#     requiring a keyword argument rather than any assignment;
+#   · followthrough has its OWN kind vocabulary (oi_radar, whale, mover,
+#     watch) which is a detector name and has nothing to do with muting, and
+#     `best_horizon(store, kind="watch")` read as a sender passing an
+#     unregistered alert kind.
+# Matching the CALL, not the keyword, is what the docstring above always meant.
+SENDERS = ("send_message(", "is_muted(")
+
+
+def _call_args(src: str) -> str:
+    """Every SENDERS call's argument text, concatenated.
+
+    Paren-depth matched, because these calls run to a dozen lines and a
+    line-based window silently misses the ones that do not fit it — the same
+    failure the bilingual guard had with its four-line lookback.
+    """
+    out = []
+    for fn in SENDERS:
+        at = src.find(fn)
+        while at >= 0:
+            i, depth = at + len(fn) - 1, 0
+            while i < len(src):
+                if src[i] == "(":
+                    depth += 1
+                elif src[i] == ")":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                i += 1
+            out.append(src[at:i])
+            at = src.find(fn, i)
+    return "\n".join(out)
 
 
 def _used():
@@ -33,7 +66,8 @@ def _used():
         name = os.path.basename(path)
         if name in ("alert_prefs.py", "telegram_utils.py"):
             continue
-        for k in KIND_RE.findall(open(path, encoding="utf-8").read()):
+        src = open(path, encoding="utf-8").read()
+        for k in KIND_RE.findall(_call_args(src)):
             used.setdefault(k, []).append(name)
     return used
 

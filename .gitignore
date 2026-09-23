@@ -54,6 +54,11 @@ us_market_state.json
 tw_intraday_state.json
 restart_state.json
 crowd_radar_state.json
+# 📐 中樞 — the daily sweep's clock + universe readings, and the fired rows.
+# Runtime state on whichever machine runs the scan, same as every engine above;
+# committing it means merge conflicts on a file whose value is being unedited.
+czsc_scan_state.json
+czsc_state.json
 app/cache/
 cache/
 strategy4_state.json
@@ -62,6 +67,7 @@ strategy4_outcomes.json
 line_ids.json
 site_link_state.json
 line_quota_state.json
+line_budget_state.json
 tg_sent_log.json
 tg_autoclean_state.json
 watchdog_state.json
@@ -140,3 +146,7 @@ btc_hourly.json
 # tracked), nothing is lost by deleting it.
 app/flow_board.json
 .preflight_green
+# Re-fetchable caches (not records): TWSE 三大法人 pull + the rival-score lab's
+# candle cache (7.7 MB). Rebuilt on demand; committing them only bloats history.
+tw_flow_cache.json
+app/labs/.rival_cache.json

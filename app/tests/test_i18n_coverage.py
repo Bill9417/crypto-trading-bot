@@ -39,7 +39,6 @@ BUDGET = {
     "/copy": 15,
     "/market": 11,
     "/reality": 8,
-    "/trades": 6,
     "/coin": 4,
     "/strategies": 4,
     "/health": 2,

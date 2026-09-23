@@ -367,6 +367,24 @@ def web_view(now=None) -> dict:
             "status": "new" if s.get("date") == last_run else "tracking",
             "price": price, "price_s": _px(price) if price else None,
             "change_pct": q.get("change_pct"),
+            # ⚠️ ALWAYS PRESENT, None when there is no quote to measure from.
+            #
+            # These two used to be CREATED inside `if price:` and were simply
+            # absent otherwise — and an absent key is not the same as a null one
+            # to the template that reads it. Jinja resolves a missing attribute
+            # to Undefined, and `Undefined is not none` is TRUE, so
+            #     {% if s.dist_pct is not none %} … '%+.1f' % s.dist_pct
+            # passed its guard and then raised UndefinedError, 500-ing the whole
+            # of /us — a PUBLIC page, whose own route docstring promises it is
+            # fail-soft. It broke precisely when the quote feed was unavailable,
+            # which is the one moment the last-good snapshot matters.
+            #
+            # The same trap was found three times in this template before and
+            # fixed at the reader each time. Fixing it at the WRITER is what
+            # stops a fourth: a row whose shape changes with the weather cannot
+            # be rendered safely by anyone.
+            "dist_pct": None,
+            "buy_zone": False,
         }
         if price:
             row["dist_pct"] = round((price - ref) / ref * 100, 1)

@@ -58,6 +58,7 @@ def sweep(client=None, now_ts: float = None) -> dict:
     held = _open_symbols(store)
     out = {"scanned": 0, "fired": 0, "errors": 0, "opened": 0,
            "held": len(held)}
+    readings = []
     for sym in universe(client):
         if sym in held:                    # one position per coin
             continue
@@ -69,6 +70,20 @@ def sweep(client=None, now_ts: float = None) -> dict:
         finally:
             time.sleep(PACE_SEC)
         out["scanned"] += 1
+        # KEEP WHERE EVERY COIN SITS, not only the ones that fire. The bars
+        # are already fetched and the detector already computes both numbers,
+        # so the universe's position against the rule is free on every pass —
+        # and it is the only thing that separates "nothing fired" from
+        # "nothing is anywhere near", which is the distinction 今日作戰室 has
+        # to draw. A reading never breaks a sweep.
+        try:
+            r = S5.reading(rows)
+            if r:
+                r["base"] = sym.split("/")[0]
+                r["sym"] = sym
+                readings.append(r)
+        except Exception:  # noqa: BLE001
+            pass
         try:
             sig = S5.signal(rows)
         except Exception as exc:  # noqa: BLE001
@@ -97,6 +112,10 @@ def sweep(client=None, now_ts: float = None) -> dict:
                 print(f"[s5] exec error {sym}: {exc}")
     if out["fired"]:
         S5O.save(store)
+    # Handed back rather than written here: tick() owns the one atomic write
+    # of the state file, and a second writer racing it is how an update is
+    # silently lost. Same seam as daily_sweep.DailySweep.
+    out["readings"] = readings
     return out
 
 
@@ -116,6 +135,11 @@ def tick(client=None, now_ts: float = None) -> dict:
         return {"skipped": True}
     res = sweep(client, now_ts)
     state["last_sweep"] = now_ts
+    readings = res.pop("readings", None)
+    if readings is not None:
+        state["readings"] = readings
+        state["readings_ts"] = now_ts
+    res["readings"] = len(readings or ())
     tmp = f"{STATE_FILE}.{os.getpid()}.tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f)

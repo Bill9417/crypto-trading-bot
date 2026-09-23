@@ -203,31 +203,34 @@ def test_the_endpoint_ships_the_verdict_with_the_rows():
         "the rows can be rendered without the verdict that qualifies them"
 
 
-def test_the_card_reads_the_verdict_rather_than_hardcoding_it():
-    """A number typed into the template freezes while the module moves on —
-    this repo has shipped that exact drift before."""
+def test_the_dashboard_no_longer_draws_the_mirror():
+    """Removed 2026-09-13 at the owner's request, pointing at its own verdict
+    card: 「I don't need this on the web」.
+
+    The removal agrees with the measurement two tests above — 358 backtested
+    trades at -0.003R against its own null. Not "unproven": measured, and found
+    to be nothing. A shape with no edge, no entry, no stop and no target was
+    taking room on the board it could not earn.
+
+    What is pinned here is that it STAYS gone as a board, and that the detector
+    underneath did not go with it.
+    """
     html = open(os.path.join(ROOT, "templates", "index.html"), encoding="utf-8").read()
-    i = html.index("flip-short-note")
-    blk = html[i:html.index("function record(d)", i)]
-    assert "m.edge_vs_null" in blk and "m.net" in blk, \
-        "the card does not read the measured numbers from the payload"
-    # Strip BOTH comment styles. The first version stripped only HTML
-    # comments, so a JS `//` comment explaining why the number is not printed
-    # was itself read as printing it. Fourth time this repo has matched prose
-    # instead of code.
-    code = re.sub(r"<!--.*?-->", "", blk, flags=re.S)
+    code = re.sub(r"<!--.*?-->", "", html, flags=re.S)
+    code = re.sub(r"/\*.*?\*/", " ", code, flags=re.S)
     code = "\n".join(re.sub(r"//.*$", "", ln) for ln in code.split("\n"))
-    assert not re.search(r"[+-]0\.\d{3}R", code), \
-        "a measured number is hardcoded in the template"
+    for gone in ("flip-short-wrap", "flip-short-row", "flip-short-note",
+                 "paintShorts"):
+        assert gone not in code, f"the breakdown mirror is back on the dashboard ({gone})"
 
 
-def test_the_shapes_cannot_render_without_the_verdict():
-    html = open(os.path.join(ROOT, "templates", "index.html"), encoding="utf-8").read()
-    # To the END of the function, not a fixed 2,600 characters — the window
-    # was outgrown the moment the card gained rows, and a guard that fails
-    # because the code got longer teaches nothing.
-    i = html.index("function paintShorts")
-    end = html.index("function record(d)", i)
-    blk = html[i:end]
-    assert "flip-short-note" in blk, \
-        "paintShorts can draw rows without ever writing the verdict line"
+def test_the_detector_and_its_payload_survived_the_removal():
+    """Only the BOARD went. breakout_flip still finds the shape and /api/flips
+    still ships it with its verdict, so /coin or any future surface can render
+    it — and if one ever does, test_the_endpoint_ships_the_verdict_with_the_rows
+    still forces the verdict to travel with the rows."""
+    import breakout_flip
+    assert breakout_flip.MEASURED_SHORT["n"] == 358
+    src = open(os.path.join(ROOT, "app.py"), encoding="utf-8").read()
+    assert 'view["shorts"]' in src and "short_measured" in src, \
+        "the payload lost the mirror when the board went"

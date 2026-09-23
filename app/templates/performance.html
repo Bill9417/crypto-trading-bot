@@ -14,12 +14,16 @@
     <meta name="theme-color" content="#0a0b0f">
     <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
     <link rel="stylesheet" href="/static/app.css?v={{ asset_ver }}">
+    <script src="/static/theme.js?v={{ asset_ver }}"></script>
     <style>
         :root {
-            --binance: #f0b90b;
+        /* Aliases, 2026-09-11. These names stay because the rules below
+           use them everywhere; the VALUES now come from app.css, so this
+           page cannot drift from the rest of the site again. See the
+           palette note in app.css for what was measured. */
+            --binance: #f0b90b;   /* an exchange's brand colour is not a theme choice */
             --bybit: #f7a600;
-            --sim: #00d2ff;
-            --radius: 14px;
+            --sim: var(--wolf-blue);
         }
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         body {
@@ -29,7 +33,7 @@
         }
         .num { font-variant-numeric: tabular-nums; }
         .mono { font-family: 'JetBrains Mono', monospace; }
-        .win { color: var(--long, #10b981); } .loss { color: var(--short, #ef4444); }
+        .win { color: var(--long, #4ade80); } .loss { color: var(--short, #f87171); }
         .muted { color: var(--wolf-muted); }
         .page-wrap { max-width: var(--page-max); margin: 0 auto; padding: 12px 16px 60px; }
 
@@ -41,35 +45,35 @@
             display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
         }
         .brand { display: flex; align-items: center; gap: 12px; }
-        .brand-icon { font-size: 2rem; line-height: 1; filter: drop-shadow(0 0 6px rgba(0,210,255,.35)); }
+        .brand-icon { font-size: 2rem; line-height: 1; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--wolf-blue) 35%, transparent)); }
         .brand h1 { font-size: 1.15rem; font-weight: 800; margin: 0; letter-spacing: -.4px; }
         .brand h1 span { color: var(--sim); }
         .brand-sub { font-size: .75rem; color: var(--wolf-muted); margin-top: 2px; }
         .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
         .sel {
             background: rgba(255,255,255,.04); border: 1px solid var(--wolf-border); color: var(--wolf-text);
-            font-size: .78rem; font-weight: 600; padding: 8px 10px; border-radius: 9px; cursor: pointer; outline: none;
+            font-size: .78rem; font-weight: 600; padding: 8px 10px; border-radius: var(--r-sm); cursor: pointer; outline: none;
         }
         .sel option { background: #0f121e; }
         .btn-wolf {
             background: var(--sim); border: none; color: #000; font-weight: 800; font-size: .8rem;
-            padding: 9px 18px; border-radius: 10px; cursor: pointer; transition: transform .15s;
+            padding: 9px 18px; border-radius: var(--r-md); cursor: pointer; transition: transform .15s;
         }
         .btn-wolf:hover { filter: brightness(1.08); transform: translateY(-1px); }
         .btn-danger {
-            background: transparent; border: 1.5px solid rgba(239,68,68,.35); color: var(--short);
-            font-weight: 700; font-size: .76rem; padding: 8px 14px; border-radius: 10px; cursor: pointer;
+            background: transparent; border: 1.5px solid color-mix(in srgb, var(--short) 35%, transparent); color: var(--short);
+            font-weight: 700; font-size: .76rem; padding: 8px 14px; border-radius: var(--r-md); cursor: pointer;
         }
-        .btn-danger:hover { background: rgba(239,68,68,.12); }
+        .btn-danger:hover { background: color-mix(in srgb, var(--short) 12%, transparent); }
 
         /* ── Circuit banner (compact) ── */
         .cb {
             display: flex; align-items: center; gap: 10px 20px; flex-wrap: wrap;
-            padding: 10px 16px; margin-bottom: 12px; border-radius: 12px; border: 1px solid; font-size: .8rem;
+            padding: 10px 16px; margin-bottom: 12px; border-radius: var(--r-md); border: 1px solid; font-size: .8rem;
         }
-        .cb.ok { background: rgba(16,185,129,.07); border-color: rgba(16,185,129,.3); }
-        .cb.halted { background: rgba(239,68,68,.1); border-color: rgba(239,68,68,.45); animation: cbPulse 2s infinite; }
-        @keyframes cbPulse { 0%,100% { box-shadow: 0 0 0 rgba(239,68,68,0); } 50% { box-shadow: 0 0 18px rgba(239,68,68,.35); } }
+        .cb.ok { background: color-mix(in srgb, var(--long) 7%, transparent); border-color: color-mix(in srgb, var(--long) 30%, transparent); }
+        .cb.halted { background: color-mix(in srgb, var(--short) 10%, transparent); border-color: color-mix(in srgb, var(--short) 45%, transparent); animation: cbPulse 2s infinite; }
+        @keyframes cbPulse { 0%,100% { box-shadow: 0 0 0 rgba(239,68,68,0); } 50% { box-shadow: 0 0 18px color-mix(in srgb, var(--short) 35%, transparent); } }
         .cb b { font-weight: 800; }
         .cb .stat { color: var(--wolf-muted); font-size: .74rem; }
         .cb .stat b { color: var(--wolf-text); }
@@ -79,13 +83,13 @@
             position: sticky; top: 8px; z-index: 30;
             display: flex; gap: 6px; flex-wrap: wrap;
             background: rgba(10,12,20,.85); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-            border: 1px solid var(--wolf-border); border-radius: 13px; padding: 6px; margin-bottom: 16px;
+            border: 1px solid var(--wolf-border); border-radius: var(--r-lg); padding: 6px; margin-bottom: 16px;
             box-shadow: var(--shadow);
         }
         .tab {
             flex: 1 1 auto; text-align: center; background: transparent; border: 1px solid transparent;
             color: var(--wolf-muted); font: inherit; font-size: .8rem; font-weight: 700;
-            padding: 9px 14px; border-radius: 9px; cursor: pointer; white-space: nowrap; transition: .15s;
+            padding: 9px 14px; border-radius: var(--r-sm); cursor: pointer; white-space: nowrap; transition: .15s;
         }
         .tab:hover { color: var(--wolf-text); background: rgba(255,255,255,.05); }
         .tab.active { background: var(--wolf-text); color: #0b0e14; }
@@ -112,7 +116,7 @@
 
         /* ── Real-account stat cells ── */
         .rp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 10px; }
-        .rp-cell { background: rgba(255,255,255,.03); border: 1px solid var(--wolf-border); border-radius: 10px; padding: 10px 11px; }
+        .rp-cell { background: rgba(255,255,255,.03); border: 1px solid var(--wolf-border); border-radius: var(--r-md); padding: 10px 11px; }
         .rp-k { font-size: 0.68rem; text-transform: uppercase; letter-spacing: .04em; color: var(--wolf-muted); font-weight: 700; margin-bottom: 3px; }
         .rp-v { font-size: .95rem; font-weight: 800; font-variant-numeric: tabular-nums; }
         .rp-v.win { color: var(--long); } .rp-v.loss { color: var(--short); }
@@ -138,27 +142,27 @@
             display: inline-flex; align-items: center; min-height: 32px; padding: 0 8px; }
         .ov-link:hover { color: var(--wolf-text); }
         .sim-chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
-        .sim-chip { background: rgba(255,255,255,.03); border: 1px solid var(--wolf-border); border-radius: 11px; padding: 12px 14px; text-align: center; }
+        .sim-chip { background: rgba(255,255,255,.03); border: 1px solid var(--wolf-border); border-radius: var(--r-md); padding: 12px 14px; text-align: center; }
         .sim-chip .k { font-size: 0.68rem; text-transform: uppercase; letter-spacing: .05em; color: var(--wolf-muted); font-weight: 700; }
         .sim-chip .v { font-size: 1.3rem; font-weight: 900; margin-top: 4px; }
         .engine-strip {
             display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
             background: rgba(124,58,237,.1); border: 1px solid rgba(124,58,237,.35);
-            border-radius: 12px; padding: 9px 14px; margin-bottom: 14px; font-size: .8rem;
+            border-radius: var(--r-md); padding: 9px 14px; margin-bottom: 14px; font-size: .8rem;
         }
-        .engine-strip .tag { font-size: .68rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #a78bfa; }
+        .engine-strip .tag { font-size: .68rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--wolf-violet); }
 
         /* ── Sim stat cards ── */
         .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 14px; }
         .stat-card {
-            background: rgba(15,18,30,.55); border: 1px solid var(--wolf-border); border-radius: 13px;
+            background: rgba(15,18,30,.55); border: 1px solid var(--wolf-border); border-radius: var(--r-lg);
             padding: 16px; text-align: center; display: flex; flex-direction: column; justify-content: center; align-items: center;
         }
         .stat-label { font-size: 0.68rem; font-weight: 800; text-transform: uppercase; color: var(--wolf-muted); letter-spacing: .08em; margin-bottom: 7px; }
         .stat-value { font-size: 1.45rem; font-weight: 800; line-height: 1.15; }
         .stat-sub { font-size: .68rem; color: var(--wolf-muted); margin-top: 5px; }
         .stat-clickable { cursor: pointer; transition: transform .12s, border-color .15s; }
-        .stat-clickable:hover { transform: translateY(-2px); border-color: rgba(0,210,255,.35); }
+        .stat-clickable:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--wolf-blue) 35%, transparent); }
         .tap-hint { font-size: 0.68rem; color: var(--sim); font-weight: 700; }
         .circular-progress { position: relative; width: 68px; height: 68px; margin-bottom: 8px; }
         .circle-bg { fill: none; stroke: rgba(255,255,255,.05); stroke-width: 2.8; }
@@ -168,19 +172,19 @@
         /* ── Charts ── */
         .charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
         @media (max-width: 960px) { .charts-row { grid-template-columns: 1fr; } }
-        .chart-box { background: rgba(15,18,30,.5); border: 1px solid var(--wolf-border); border-radius: 13px; padding: 16px; }
+        .chart-box { background: rgba(15,18,30,.5); border: 1px solid var(--wolf-border); border-radius: var(--r-lg); padding: 16px; }
         .chart-title { font-size: .72rem; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; color: var(--wolf-muted); margin-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,.05); padding-bottom: 7px; }
 
         /* ── Direction split / edge tables ── */
         .dir-split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
         @media (max-width: 640px) { .dir-split { grid-template-columns: 1fr; } }
-        .dir-col { border: 1px solid var(--wolf-border); border-radius: 12px; padding: 13px 15px; }
-        .dir-long { background: rgba(16,185,129,.05); border-color: rgba(16,185,129,.25); }
-        .dir-short { background: rgba(239,68,68,.05); border-color: rgba(239,68,68,.25); }
+        .dir-col { border: 1px solid var(--wolf-border); border-radius: var(--r-md); padding: 13px 15px; }
+        .dir-long { background: color-mix(in srgb, var(--long) 5%, transparent); border-color: color-mix(in srgb, var(--long) 25%, transparent); }
+        .dir-short { background: color-mix(in srgb, var(--short) 5%, transparent); border-color: color-mix(in srgb, var(--short) 25%, transparent); }
         .dir-head { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
-        .dir-tag { font-size: .68rem; font-weight: 800; letter-spacing: .05em; padding: 3px 10px; border-radius: 999px; }
-        .dir-tag.long { background: rgba(16,185,129,.2); color: #34d399; }
-        .dir-tag.short { background: rgba(239,68,68,.2); color: #f87171; }
+        .dir-tag { font-size: .68rem; font-weight: 800; letter-spacing: .05em; padding: 3px 10px; border-radius: var(--r-pill); }
+        .dir-tag.long { background: color-mix(in srgb, var(--long) 20%, transparent); color: var(--long); }
+        .dir-tag.short { background: color-mix(in srgb, var(--short) 20%, transparent); color: var(--short); }
         .dir-stats > div { display: flex; justify-content: space-between; align-items: baseline; font-size: .8rem; padding: 3px 0; }
         .dir-stats > div span { color: var(--wolf-muted); font-size: .68rem; text-transform: uppercase; }
         .dir-stats > div b { font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -192,35 +196,35 @@
 
         /* ── Calendar ── */
         .cal-head { display: flex; align-items: center; justify-content: center; gap: 16px; margin-bottom: 10px; font-weight: 700; font-size: .85rem; }
-        .cal-nav { background: rgba(255,255,255,.06); border: 1px solid var(--wolf-border); color: var(--wolf-text); width: 28px; height: 28px; border-radius: 8px; cursor: pointer; }
+        .cal-nav { background: rgba(255,255,255,.06); border: 1px solid var(--wolf-border); color: var(--wolf-text); width: 28px; height: 28px; border-radius: var(--r-sm); cursor: pointer; }
         .cal-dow, .cal-grid { display: grid; grid-template-columns: repeat(7,1fr); gap: 4px; }
         .cal-dow { margin-bottom: 4px; }
         .cal-dow span { text-align: center; font-size: 0.68rem; color: var(--wolf-muted); text-transform: uppercase; }
-        .cal-cell { aspect-ratio: 1; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 0.68rem; border: 1px solid rgba(255,255,255,.05); position: relative; }
+        .cal-cell { aspect-ratio: 1; border-radius: var(--r-sm); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 0.68rem; border: 1px solid rgba(255,255,255,.05); position: relative; }
         .cal-cell.empty { background: transparent; border-color: transparent; }
         .cal-cell.blank { background: rgba(255,255,255,.015); }
         .cal-day-num { position: absolute; top: 3px; left: 5px; font-size: 0.68rem; color: var(--wolf-muted); }
         .cal-pnl { font-weight: 800; font-size: 0.68rem; }
-        .cal-cell.cal-win { background: rgba(16,185,129,.18); border-color: rgba(16,185,129,.35); }
-        .cal-cell.cal-win .cal-pnl { color: #34d399; }
-        .cal-cell.cal-loss { background: rgba(239,68,68,.16); border-color: rgba(239,68,68,.32); }
-        .cal-cell.cal-loss .cal-pnl { color: #f87171; }
+        .cal-cell.cal-win { background: color-mix(in srgb, var(--long) 18%, transparent); border-color: color-mix(in srgb, var(--long) 35%, transparent); }
+        .cal-cell.cal-win .cal-pnl { color: var(--long); }
+        .cal-cell.cal-loss { background: color-mix(in srgb, var(--short) 16%, transparent); border-color: color-mix(in srgb, var(--short) 32%, transparent); }
+        .cal-cell.cal-loss .cal-pnl { color: var(--short); }
 
         /* ── Trade log ── */
         .filter-bar {
             display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;
-            padding: 11px 14px; background: rgba(255,255,255,.03); border-radius: 12px; border: 1px solid rgba(255,255,255,.06);
+            padding: 11px 14px; background: rgba(255,255,255,.03); border-radius: var(--r-md); border: 1px solid rgba(255,255,255,.06);
         }
         .filter-group { display: flex; gap: 6px; flex-wrap: wrap; }
         .filter-btn {
             background: transparent; border: 1px solid rgba(255,255,255,.1); color: var(--wolf-muted);
-            font: inherit; font-weight: 600; font-size: .72rem; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+            font: inherit; font-weight: 600; font-size: .72rem; padding: 6px 12px; border-radius: var(--r-sm); cursor: pointer;
         }
         .filter-btn:hover { color: var(--wolf-text); border-color: rgba(255,255,255,.2); }
         .filter-btn.active { background: var(--sim); color: #000; font-weight: 700; border-color: var(--sim); }
         .filter-search {
             flex: 1; min-width: 160px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.12);
-            color: var(--wolf-text); font: inherit; font-size: .78rem; padding: 8px 13px; border-radius: 8px; outline: none;
+            color: var(--wolf-text); font: inherit; font-size: .78rem; padding: 8px 13px; border-radius: var(--r-sm); outline: none;
         }
         .filter-search:focus { border-color: var(--sim); }
         .result-count { font-size: .72rem; font-weight: 700; color: var(--wolf-muted); margin-left: auto; white-space: nowrap; }
@@ -228,12 +232,12 @@
 
         .perf-cards { display: flex; flex-direction: column; gap: 10px; }
         .perf-card {
-            border: 1px solid rgba(255,255,255,.07); border-radius: 14px;
+            border: 1px solid rgba(255,255,255,.07); border-radius: var(--r-lg);
             background: rgba(30,36,56,.5); overflow: hidden;
         }
-        .perf-card:hover { border-color: rgba(0,210,255,.18); }
-        .perf-card.status-win { box-shadow: inset 3px 0 0 var(--long); background: rgba(16,185,129,.04); }
-        .perf-card.status-loss { box-shadow: inset 3px 0 0 var(--short); background: rgba(239,68,68,.04); }
+        .perf-card:hover { border-color: color-mix(in srgb, var(--wolf-blue) 18%, transparent); }
+        .perf-card.status-win { box-shadow: inset 3px 0 0 var(--long); background: color-mix(in srgb, var(--long) 4%, transparent); }
+        .perf-card.status-loss { box-shadow: inset 3px 0 0 var(--short); background: color-mix(in srgb, var(--short) 4%, transparent); }
         .perf-card.status-pending { box-shadow: inset 3px 0 0 var(--sim); }
         .perf-row-grid {
             display: grid; grid-template-columns: minmax(140px,1.4fr) 92px 92px minmax(0,1fr) minmax(0,1fr) minmax(120px,1.1fr) auto;
@@ -245,25 +249,25 @@
         .cell .cl { font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; color: var(--wolf-muted); }
         .cell-asset a { color: var(--sim); font-weight: 800; text-decoration: none; font-size: .9rem; }
         .cell-asset small { color: var(--wolf-muted); font-size: .68rem; }
-        .status-badge { display: inline-block; font-size: 0.68rem; font-weight: 900; padding: 4px 10px; border-radius: 9px; text-transform: uppercase; letter-spacing: .4px; text-align: center; }
+        .status-badge { display: inline-block; font-size: 0.68rem; font-weight: 900; padding: 4px 10px; border-radius: var(--r-sm); text-transform: uppercase; letter-spacing: .4px; text-align: center; }
         .status-pending { background: rgba(255,255,255,.06); color: var(--wolf-muted); border: 1px solid rgba(255,255,255,.1); }
-        .status-tp, .status-tp1, .status-tp2 { background: rgba(16,185,129,.15); color: var(--long); border: 1px solid rgba(16,185,129,.2); }
-        .status-sl { background: rgba(239,68,68,.15); color: var(--short); border: 1px solid rgba(239,68,68,.2); }
+        .status-tp, .status-tp1, .status-tp2 { background: color-mix(in srgb, var(--long) 15%, transparent); color: var(--long); border: 1px solid color-mix(in srgb, var(--long) 20%, transparent); }
+        .status-sl { background: color-mix(in srgb, var(--short) 15%, transparent); color: var(--short); border: 1px solid color-mix(in srgb, var(--short) 20%, transparent); }
         .status-manual_close { background: rgba(255,193,7,.1); color: #ffc107; border: 1px solid rgba(255,193,7,.3); }
-        .status-tp1_partial { background: rgba(34,197,94,.18); color: #bbf7d0; border: 1px solid rgba(34,197,94,.3); }
-        .side-badge { font-size: 0.68rem; font-weight: 800; padding: 3px 9px; border-radius: 7px; text-align: center; display: inline-block; }
-        .side-long { background: rgba(16,185,129,.15); color: var(--long); }
-        .side-short { background: rgba(239,68,68,.15); color: var(--short); }
+        .status-tp1_partial { background: color-mix(in srgb, var(--long) 18%, transparent); color: #bbf7d0; border: 1px solid color-mix(in srgb, var(--long) 30%, transparent); }
+        .side-badge { font-size: 0.68rem; font-weight: 800; padding: 3px 9px; border-radius: var(--r-sm); text-align: center; display: inline-block; }
+        .side-long { background: color-mix(in srgb, var(--long) 15%, transparent); color: var(--long); }
+        .side-short { background: color-mix(in srgb, var(--short) 15%, transparent); color: var(--short); }
         .pnl-big { font-weight: 800; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
         .lights-dots { display: flex; gap: 3px; }
         .light-dot { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.1); }
-        .light-dot.on { background: var(--long); box-shadow: 0 0 5px rgba(16,185,129,.6); }
+        .light-dot.on { background: var(--long); box-shadow: 0 0 5px color-mix(in srgb, var(--long) 60%, transparent); }
         .cell-price-line { font-size: .74rem; font-family: 'JetBrains Mono', monospace; color: #cbd5e1; white-space: nowrap; }
-        .btn-mini-close { font-size: .68rem; background: rgba(255,193,7,.1); color: #ffc107; border: 1px solid rgba(255,193,7,.3); border-radius: 7px; padding: 4px 10px; cursor: pointer; }
-        .btn-mini-del { font-size: .68rem; background: transparent; color: var(--short); border: 1px solid rgba(239,68,68,.3); border-radius: 7px; padding: 4px 8px; cursor: pointer; }
+        .btn-mini-close { font-size: .68rem; background: rgba(255,193,7,.1); color: #ffc107; border: 1px solid rgba(255,193,7,.3); border-radius: var(--r-sm); padding: 4px 10px; cursor: pointer; }
+        .btn-mini-del { font-size: .68rem; background: transparent; color: var(--short); border: 1px solid color-mix(in srgb, var(--short) 30%, transparent); border-radius: var(--r-sm); padding: 4px 8px; cursor: pointer; }
 
         .live-summary-bar {
-            background: rgba(10,12,22,.88); padding: 14px 26px; border-radius: 15px;
+            background: rgba(10,12,22,.88); padding: 14px 26px; border-radius: var(--r-lg);
             display: flex; justify-content: space-between; align-items: center; gap: 14px;
             position: sticky; bottom: 16px; z-index: 40; border: 1px solid var(--wolf-border);
             backdrop-filter: blur(12px); box-shadow: 0 16px 48px rgba(0,0,0,.5); margin-top: 14px;
@@ -275,33 +279,94 @@
         /* ── Modals ── */
         .pnl-modal-overlay { display: none; position: fixed; inset: 0; z-index: 2000; background: rgba(0,0,0,.6); backdrop-filter: blur(4px); align-items: flex-start; justify-content: center; padding: 60px 16px; }
         .pnl-modal-overlay.open { display: flex; }
-        .pnl-modal { background: #0f1320; border: 1px solid rgba(255,255,255,.1); border-radius: 16px; width: 100%; max-width: 460px; max-height: 80vh; overflow-y: auto; padding: 20px; }
+        .pnl-modal { background: #0f1320; border: 1px solid rgba(255,255,255,.1); border-radius: var(--r-lg); width: 100%; max-width: 460px; max-height: 80vh; overflow-y: auto; padding: 20px; }
         .pnl-modal-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }
         .pnl-modal-title { font-size: 1rem; font-weight: 800; }
         .pnl-modal-sub { font-size: .7rem; color: var(--wolf-muted); margin-top: 2px; }
-        .pnl-modal-close { background: rgba(255,255,255,.06); border: 1px solid var(--wolf-border); color: var(--wolf-text); width: 30px; height: 30px; border-radius: 9px; cursor: pointer; }
+        .pnl-modal-close { background: rgba(255,255,255,.06); border: 1px solid var(--wolf-border); color: var(--wolf-text); width: 30px; height: 30px; border-radius: var(--r-sm); cursor: pointer; }
         .pnl-summary { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; margin-bottom: 14px; }
-        .pnl-sum-item { background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.06); border-radius: 11px; padding: 9px 11px; text-align: center; }
+        .pnl-sum-item { background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.06); border-radius: var(--r-md); padding: 9px 11px; text-align: center; }
         .pnl-sum-item span { display: block; font-size: 0.68rem; text-transform: uppercase; color: var(--wolf-muted); margin-bottom: 3px; }
         .pnl-sum-item b { font-size: 1rem; font-weight: 800; }
-        .pnl-sum-total { border-color: rgba(0,210,255,.3); background: rgba(0,210,255,.06); }
+        .pnl-sum-total { border-color: color-mix(in srgb, var(--wolf-blue) 30%, transparent); background: color-mix(in srgb, var(--wolf-blue) 6%, transparent); }
         .pnl-table-head { display: grid; grid-template-columns: 1fr 1.4fr .8fr; gap: 8px; font-size: 0.68rem; text-transform: uppercase; color: var(--wolf-muted); font-weight: 700; padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,.08); }
         .pnl-row { display: grid; grid-template-columns: 1fr 1.4fr .8fr; gap: 8px; align-items: center; padding: 9px 8px; border-bottom: 1px solid rgba(255,255,255,.04); font-size: .8rem; }
         .pnl-table-head span:last-child, .pnl-row span:last-child { text-align: right; }
         .pnl-sym { font-weight: 700; } .pnl-sym small { color: var(--wolf-muted); margin-left: 4px; font-size: .68rem; }
-        .pnl-badge { font-size: 0.68rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
-        .pnl-badge.b-tp { background: rgba(16,185,129,.18); color: #34d399; }
-        .pnl-badge.b-sl { background: rgba(239,68,68,.18); color: #f87171; }
+        .pnl-badge { font-size: 0.68rem; font-weight: 700; padding: 3px 8px; border-radius: var(--r-pill); white-space: nowrap; }
+        .pnl-badge.b-tp { background: color-mix(in srgb, var(--long) 18%, transparent); color: var(--long); }
+        .pnl-badge.b-sl { background: color-mix(in srgb, var(--short) 18%, transparent); color: var(--short); }
         .pnl-badge.b-partial { background: rgba(124,58,237,.2); color: #c084fc; }
-        .pnl-badge.b-pending { background: rgba(0,210,255,.15); color: var(--sim); }
+        .pnl-badge.b-pending { background: color-mix(in srgb, var(--wolf-blue) 15%, transparent); color: var(--sim); }
         .pnl-badge.b-other { background: rgba(255,255,255,.08); color: var(--wolf-muted); }
         .pnl-val { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
         .pnl-empty { padding: 22px; text-align: center; color: var(--wolf-muted); }
 
         ::-webkit-scrollbar { width: 9px; height: 9px; }
         ::-webkit-scrollbar-track { background: rgba(255,255,255,.02); }
-        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.14); border-radius: 999px; }
-        :focus-visible { outline: 2px solid var(--sim); outline-offset: 2px; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.14); border-radius: var(--r-pill); }
+        :focus-visible { outline: 2px solid var(--sim); outline-offset: 2px; border-radius: var(--r-sm); }
+
+        /* ── 📒 實盤紀錄 ─────────────────────────────────────────────────── */
+        /* One group per UNIT, because the three families are not the same kind
+           of object: a -0.31R zone trade, a -0.31% S5 trade and a -0.31% 24h
+           reading on an engine that took no position at all. Grouping them is
+           how the page refuses to add them up. */
+        .fr-grp { margin-bottom: 16px; }
+        .fr-grp > h4 { margin: 0 0 3px; font-size: .74rem; font-weight: 900;
+                       letter-spacing: .04em; color: var(--wolf-champagne); }
+        .fr-grp > .fr-note { margin: 0 0 9px; font-size: .7rem; line-height: 1.6;
+                             color: var(--wolf-muted); max-width: 78ch; }
+        .fr-row { display: grid; align-items: center; gap: 10px;
+                  grid-template-columns: 150px 74px 96px 96px 78px 1fr;
+                  padding: 9px 2px; border-bottom: 1px solid var(--wolf-border); }
+        .fr-row:last-child { border-bottom: 0; }
+        .fr-row.head { padding: 0 2px 6px; font-size: .6rem; font-weight: 900;
+                       letter-spacing: .08em; text-transform: uppercase;
+                       color: var(--wolf-muted); border-bottom: 1px solid var(--wolf-border); }
+        .fr-nm b { display: block; font-size: .84rem; font-weight: 800; }
+        .fr-nm i { font-style: normal; font-size: .66rem; color: var(--wolf-dim); }
+        .fr-n { font-variant-numeric: tabular-nums; font-weight: 800; font-size: .8rem; }
+        .fr-n u { display: block; text-decoration: none; font-weight: 600;
+                  font-size: .62rem; color: var(--wolf-dim); }
+        .fr-v { font-variant-numeric: tabular-nums; font-weight: 800; font-size: .84rem; }
+        .fr-v small { display: block; font-weight: 600; font-size: .62rem;
+                      color: var(--wolf-dim); }
+        .fr-tag { justify-self: start; font-size: .68rem; font-weight: 800;
+                  padding: 2px 8px; border-radius: var(--r-pill); }
+        .fr-spark { display: flex; align-items: flex-end; gap: 3px; height: 26px; }
+        .fr-spark > i { flex: 1 1 0; min-width: 4px; border-radius: 2px; opacity: .85; }
+        .fr-mrow { display: grid; grid-template-columns: 150px 1fr; gap: 10px;
+                   align-items: center; padding: 7px 2px;
+                   border-bottom: 1px solid var(--wolf-border); }
+        .fr-mrow:last-child { border-bottom: 0; }
+        .fr-mcell { display: flex; gap: 8px; flex-wrap: wrap; }
+        .fr-m { font-size: .66rem; font-variant-numeric: tabular-nums;
+                padding: 3px 8px; border-radius: var(--r-sm);
+                background: rgba(255,255,255,.04); white-space: nowrap; }
+        .fr-m b { font-weight: 800; }
+        .fr-filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+        .fr-f { font-size: .7rem; font-weight: 700; padding: 6px 11px;
+                border-radius: var(--r-pill); cursor: pointer;
+                border: 1px solid var(--wolf-border); background: transparent;
+                color: var(--wolf-muted); font-family: inherit; min-height: 32px; }
+        .fr-f.on { color: var(--wolf-slate); background: var(--wolf-champagne);
+                   border-color: var(--wolf-champagne); }
+        .fr-table { width: 100%; border-collapse: collapse; font-size: .74rem; }
+        .fr-table th { text-align: left; padding: 6px 8px; font-size: .62rem;
+                       text-transform: uppercase; letter-spacing: .05em;
+                       color: var(--wolf-muted); font-weight: 800; }
+        .fr-table td { padding: 7px 8px; border-top: 1px solid var(--wolf-border);
+                       font-variant-numeric: tabular-nums; }
+        @media (max-width: 820px) {
+            .fr-row { grid-template-columns: 1fr 1fr; row-gap: 4px; }
+            .fr-row.head { display: none; }
+            .fr-nm { grid-column: 1 / -1; }
+            .fr-spark { grid-column: 1 / -1; }
+            .fr-mrow { grid-template-columns: 1fr; }
+            .fr-f, .fr-m, .fr-table { font-size: .78rem; }
+            .fr-nm i, .fr-n u, .fr-v small { font-size: .74rem; }
+        }
     </style>
 </head>
 <body>
@@ -333,6 +398,37 @@
 
         <div class="nav-standalone">{% include '_nav.html' %}</div>
 
+        <!-- ⚠️ THE ONE THING THIS PAGE MUST NOT LET YOU CONFUSE. The forward
+             record below is PAPER — no order was placed for any of it — and the
+             Binance / Bybit tabs are real money. They are not two views of the
+             same thing and they are not meant to reconcile.
+
+             What stood here before was a reconciliation banner, and it was
+             right for the page it was on: the old tracked record contained
+             PHANTOM entries — signals scored as trades even though the order
+             skipped or failed — so stating the gap made them visible. With that
+             record retired there is no gap to state; every engine here is paper
+             BY DESIGN. So the banner states the design instead.
+
+             The exchange figure is printed only when the exchange could
+             actually be read. A dash is not a zero. -->
+        <div class="cb ok" style="align-items:flex-start;">
+            <span>📄</span>
+            <b data-i18n-t="實盤紀錄是紙上紀錄|The forward record is paper"></b>
+            <span class="stat" style="font-weight:600;"
+                  data-i18n-t="下面每一筆都沒有真的下單。左邊兩個分頁才是真錢。|Nothing below placed an order. The two tabs to the left are the real money."></span>
+            {% if reconcile.exchange_trades is not none %}
+            <span class="stat" style="margin-left:auto;">
+                <span data-i18n-t="交易所實際淨損益|Exchange realised P&amp;L"></span>
+                <b class="{{ 'win' if (reconcile.exchange_net or 0) >= 0 else 'loss' }}">{{ reconcile.exchange_net }} USDT</b>
+                <span class="muted">· {{ reconcile.exchange_trades }} <span data-i18n-t="筆成交|fills"></span></span>
+            </span>
+            {% else %}
+            <span class="stat muted" style="margin-left:auto;"
+                  data-i18n-t="讀不到交易所紀錄|exchange record unavailable"></span>
+            {% endif %}
+        </div>
+
         {% set cb = analytics.circuit %}
         <div class="cb {{ 'halted' if cb.halted else 'ok' }}">
             <span>{{ '🛑' if cb.halted else '✅' }}</span>
@@ -344,11 +440,10 @@
         </div>
 
         <div class="tabs" id="tabs">
-            <button class="tab active" data-tab="overview"><span class="dot" style="background:#a78bfa;"></span>Overview</button>
+            <button class="tab active" data-tab="overview"><span class="dot" style="background:var(--wolf-violet);"></span>Overview</button>
             <button class="tab" data-tab="binance"><span class="dot" style="background:var(--binance);"></span>Binance · Real</button>
             <button class="tab" data-tab="bybit"><span class="dot" style="background:var(--bybit);"></span>Bybit · Real</button>
-            <button class="tab" data-tab="signals"><span class="dot" style="background:var(--sim);"></span>Strategy 1 · Signals</button>
-            <button class="tab" data-tab="log"><span class="dot" style="background:#8a99ad;"></span>Trade Log</button>
+            <button class="tab" data-tab="record"><span class="dot" style="background:var(--sim);"></span><span data-i18n-t="實盤紀錄|Forward record"></span></button>
         </div>
 
         <!-- ════════ OVERVIEW ════════ -->
@@ -428,16 +523,17 @@
             </script>
             {% endif %}
 
+            <!-- ⚠️ SIX CHIPS OF STRATEGY 1 STATISTICS were here — win rate,
+                 total P&L, profit factor, expectancy, streak, drawdown — all
+                 computed from the 84 rows described above. Replaced by the
+                 record the dry-run engines actually kept. -->
             <div class="panel sim">
-                <div class="panel-title"><span>🤖 Strategy 1 tracked signals — quick read</span><span class="hint" style="text-transform:none;letter-spacing:0;">simulation · full detail in the Signals tab</span></div>
-                <div class="sim-chips">
-                    <div class="sim-chip"><div class="k">Win rate</div><div class="v {{ 'win' if stats.win_rate >= 50 else 'loss' if (stats.wins + stats.losses) > 0 else '' }}">{{ stats.win_rate }}%</div><div class="hint">{{ stats.wins }}W · {{ stats.losses }}L</div></div>
-                    <div class="sim-chip"><div class="k">Total P&L</div><div class="v {{ 'win' if stats.total_pnl >= 0 else 'loss' }}">{{ "+" if stats.total_pnl > 0 }}{{ stats.total_pnl }}%</div><div class="hint">{{ stats.total }} signals</div></div>
-                    <div class="sim-chip"><div class="k">Profit factor</div><div class="v {{ 'win' if stats.profit_factor >= 1.5 else 'loss' if stats.profit_factor < 1.0 else '' }}">{{ stats.profit_factor_display }}</div><div class="hint">wins ÷ losses</div></div>
-                    <div class="sim-chip"><div class="k">Expectancy</div><div class="v {{ 'win' if stats.expectancy > 0 else 'loss' if stats.expectancy < 0 else '' }}">{{ "+" if stats.expectancy > 0 }}{{ stats.expectancy }}%</div><div class="hint">per closed trade</div></div>
-                    <div class="sim-chip"><div class="k">Streak</div><div class="v {{ 'win' if stats.streak_type == 'win' else 'loss' if stats.streak_type == 'loss' else '' }}">{{ stats.streak if stats.streak_type else '—' }}{{ ' 🔥' if stats.streak_type == 'win' else ' ❄️' if stats.streak_type == 'loss' else '' }}</div><div class="hint">{{ stats.streak_type or 'no closed trades' }}</div></div>
-                    <div class="sim-chip"><div class="k">Max drawdown</div><div class="v {{ 'loss' if analytics.max_drawdown < 0 else '' }}">{{ analytics.max_drawdown }}%</div><div class="hint">worst equity dip</div></div>
+                <div class="panel-title">
+                    <span>📒 <span data-i18n-t="實盤紀錄 · 摘要|Forward record — summary"></span></span>
+                    <span class="hint" style="text-transform:none;letter-spacing:0;"
+                          data-i18n-t="每個引擎上線後真正發生的事|what each engine has actually done since going live"></span>
                 </div>
+                <div class="sim-chips" id="fr-summary"><div class="hint">…</div></div>
             </div>
         </div>
 
@@ -472,7 +568,7 @@
                 <div id="rp-diag-wrap" style="display:none;margin-top:14px;grid-template-columns:minmax(240px,5fr) minmax(280px,7fr);gap:14px;">
                     <div>
                         <div class="rp-k" style="margin-bottom:6px;">Symbol P&L · worst first</div>
-                        <div id="rp-symbols" style="max-height:190px;overflow-y:auto;font-size:.72rem;border:1px solid var(--wolf-border);border-radius:9px;padding:4px 8px;background:rgba(255,255,255,.02);"></div>
+                        <div id="rp-symbols" style="max-height:190px;overflow-y:auto;font-size:.72rem;border:1px solid var(--wolf-border);border-radius:var(--r-sm);padding:4px 8px;background:rgba(255,255,255,.02);"></div>
                     </div>
                     <div>
                         <div class="rp-k" style="margin-bottom:6px;">Trading hours · net P&L by hour (local)</div>
@@ -511,7 +607,7 @@
                 </div>
                 <div id="bp-symbols-wrap" style="display:none;margin-top:14px;">
                     <div class="rp-k" style="margin-bottom:6px;">Symbol P&L</div>
-                    <div id="bp-symbols" style="max-height:150px;overflow-y:auto;font-size:.72rem;border:1px solid var(--wolf-border);border-radius:9px;padding:4px 8px;background:rgba(255,255,255,.02);"></div>
+                    <div id="bp-symbols" style="max-height:150px;overflow-y:auto;font-size:.72rem;border:1px solid var(--wolf-border);border-radius:var(--r-sm);padding:4px 8px;background:rgba(255,255,255,.02);"></div>
                 </div>
                 <div id="bp-rows" style="margin-top:12px;font-size:.74rem;"></div>
                 <p class="hint" style="margin:10px 0 0;">Straight from Bybit's closed-position records for BTC/SOL/HYPE/XAUT. Bybit reports each close already net of fees, so there is no separate fee/funding line — <b>net = realized</b>.</p>
@@ -519,373 +615,70 @@
         </div>
 
         <!-- ════════ STRATEGY 1 SIGNALS (SIM) ════════ -->
-        <div class="tab-pane" id="tab-signals">
-            <p class="hint" style="margin:0 2px 12px;">The bot's <b>tracked/simulated</b> signal record — how the strategy performs on paper, independent of real order fills. Scope: <b>{{ perf_strategy.name }}</b>.</p>
+        <!-- ⚠️ REMOVED 2026-09-13 with the record they displayed: the Strategy 1
+             signals tab (four Chart.js canvases, a P&L calendar, an MAE/MFE
+             autopsy), the trade log, and two modals nothing could open any more
+             because their triggers lived in that tab.
 
-            {# Reconciliation against the exchanges. Saying the two "differ on
-               purpose" is true but left the SIZE of the gap to the reader —
-               and a tracked record full of signals the account never traded
-               reads as a track record when it is a simulation. #}
-            {% if reconcile and reconcile.verdict %}
-            <div class="hint" style="margin:0 2px 14px;padding:11px 13px;border-radius:10px;
-                 border:1px solid {{ '#f0525288' if reconcile.verdict == 'phantom'
-                                     else ('#f59e0b66' if reconcile.verdict == 'diverged' else '#8a99ad33') }};
-                 background:{{ 'rgba(240,82,82,.08)' if reconcile.verdict == 'phantom'
-                               else ('rgba(245,158,11,.07)' if reconcile.verdict == 'diverged' else 'rgba(138,153,173,.06)') }};">
-                {{ '⚠️' if reconcile.verdict != 'ok' else '✅' }} <b>對帳</b> ·
-                {{ reconcile.note | safe }}
-                {% if reconcile.exchange_net is not none %}
-                <br><span style="opacity:.8">交易所實際淨損益
-                    <b>{{ '%+.2f' % reconcile.exchange_net }}</b> USDT
-                    （Binance + Bybit 合計，含手續費）</span>
-                {% endif %}
-            </div>
-            {% endif %}
+             Every figure came from 84 rows in signals.db whose P&L took exactly
+             three values — -4.0% (34 rows), +2.0% (20), +6.0% (14) — the bracket
+             levels. The record was the bracket replayed against itself. Backed
+             up, wiped, and S1's writer switched off. -->
+        <!-- 📒 實盤紀錄 — the forward record. Distinct from /strategies, which
+             states what each rule MEASURED before it went live, and from
+             /reality, which holds the studies. This is what happened SINCE.
 
-            <div class="stats-grid">
-                <div class="stat-card">
-                    <div class="circular-progress">
-                        <svg viewBox="0 0 36 36"><path class="circle-bg" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/><path class="circle" stroke-dasharray="{{ stats.win_rate }}, 100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/></svg>
-                        <div class="percentage">{{ stats.win_rate }}%</div>
-                    </div>
-                    <div class="stat-label">Combined Win Rate</div>
-                    <div class="stat-sub"><span class="win">{{ tier_stats.combined.wins }}W</span> · <span class="loss">{{ tier_stats.combined.losses }}L</span></div>
-                </div>
-                <div class="stat-card stat-clickable" onclick="openTierBreakdown('4')">
-                    <div class="stat-label">4-Light <span class="tap-hint">tap ⓘ</span></div>
-                    <div class="stat-value {% if tier_stats.lights_4.win_rate >= 50 %}win{% elif tier_stats.lights_4.closed > 0 %}loss{% endif %}">{{ tier_stats.lights_4.win_rate }}%</div>
-                    <div class="stat-sub">{{ tier_stats.lights_4.wins }}W · {{ tier_stats.lights_4.losses }}L · {{ tier_stats.lights_4.total }} signals</div>
-                </div>
-                <div class="stat-card stat-clickable" onclick="openTierBreakdown('5')">
-                    <div class="stat-label">5-Light <span class="tap-hint">tap ⓘ</span></div>
-                    <div class="stat-value {% if tier_stats.lights_5.win_rate >= 50 %}win{% elif tier_stats.lights_5.closed > 0 %}loss{% endif %}">{{ tier_stats.lights_5.win_rate }}%</div>
-                    <div class="stat-sub">{{ tier_stats.lights_5.wins }}W · {{ tier_stats.lights_5.losses }}L · {{ tier_stats.lights_5.total }} signals</div>
-                </div>
-                <div class="stat-card stat-clickable" onclick="openTierBreakdown('6')" style="border-color:rgba(124,58,237,.3);">
-                    <div class="stat-label" style="color:#c084fc;">6+ Light <span class="tap-hint">tap ⓘ</span></div>
-                    <div class="stat-value {% if tier_stats.lights_6plus.win_rate >= 50 %}win{% elif tier_stats.lights_6plus.closed > 0 %}loss{% endif %}">{{ tier_stats.lights_6plus.win_rate }}%</div>
-                    <div class="stat-sub">{{ tier_stats.lights_6plus.wins }}W · {{ tier_stats.lights_6plus.losses }}L · {{ tier_stats.lights_6plus.total }} signals</div>
-                </div>
-                <div class="stat-card stat-clickable" onclick="openPnlBreakdown()">
-                    <div class="stat-label">Total PnL <span class="tap-hint">tap ⓘ</span></div>
-                    <div class="stat-value {% if stats.total_pnl >= 0 %}win{% else %}loss{% endif %}">{{ "+" if stats.total_pnl > 0 }}{{ stats.total_pnl }}%</div>
-                    <div class="stat-sub">{{ stats.total }} qualified signals</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-label">Edge Health (R)</div>
-                    <div style="display:flex;gap:12px;align-items:baseline;">
-                        <span class="stat-value win" style="font-size:1.05rem;">+{{ stats.avg_win_r }}R</span>
-                        <span class="muted">/</span>
-                        <span class="stat-value loss" style="font-size:1.05rem;">{{ stats.avg_loss_r }}R</span>
-                    </div>
-                    <div class="stat-sub">expectancy <b class="{% if stats.expectancy_r > 0 %}win{% elif stats.expectancy_r < 0 %}loss{% endif %}">{{ "+" if stats.expectancy_r > 0 }}{{ stats.expectancy_r }}R</b> / trade ({{ stats.decided }} closed)</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-label">Avg Duration</div>
-                    <div class="stat-value">{{ stats.avg_duration_hrs }}h</div>
-                    <div class="stat-sub">per closed trade</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-label">Drawdown</div>
-                    <div class="stat-value {{ 'loss' if analytics.max_drawdown < 0 else '' }}">{{ analytics.max_drawdown }}%</div>
-                    <div class="stat-sub">{% if analytics.current_drawdown < 0 %}underwater {{ analytics.current_drawdown }}% for {{ analytics.dd_duration_days }}d{% else %}equity at highs ✓{% endif %}</div>
-                </div>
-            </div>
-
-            <div class="charts-row">
-                <div class="chart-box">
-                    <div class="chart-title">Equity Curve &amp; Drawdown</div>
-                    <div style="position:relative;height:250px;"><canvas id="pnlGrowthChart"></canvas></div>
-                </div>
-                <div class="chart-box">
-                    <div class="chart-title">Win Rate by Conviction Tier</div>
-                    <div style="position:relative;height:250px;"><canvas id="convictionWinRateChart"></canvas></div>
-                </div>
-            </div>
-
-            <div class="chart-box" style="margin-bottom:14px;">
-                <div class="chart-title">LONG vs SHORT — Direction Split</div>
-                <div class="dir-split">
-                    {% set dl = analytics.direction_split.LONG %}
-                    {% set ds = analytics.direction_split.SHORT %}
-                    <div class="dir-col dir-long">
-                        <div class="dir-head"><span class="dir-tag long">LONG</span><span class="hint">{{ dl.signals }} signals</span></div>
-                        <div class="dir-stats">
-                            <div><span>Win rate</span><b class="{{ 'win' if dl.win_rate >= 50 else 'loss' if dl.total > 0 else '' }}">{{ dl.win_rate }}%</b></div>
-                            <div><span>W / L</span><b>{{ dl.wins }}W · {{ dl.losses }}L</b></div>
-                            <div><span>Open now</span><b>{{ dl.open }}</b></div>
-                            <div><span>Expectancy</span><b class="{{ 'win' if dl.expectancy > 0 else 'loss' if dl.expectancy < 0 else '' }}">{{ "+" if dl.expectancy > 0 }}{{ dl.expectancy }}%</b></div>
-                            <div><span>Total P&L</span><b class="{{ 'win' if dl.total_pnl > 0 else 'loss' if dl.total_pnl < 0 else '' }}">{{ "+" if dl.total_pnl > 0 }}{{ dl.total_pnl }}%</b></div>
-                        </div>
-                    </div>
-                    <div class="dir-col dir-short">
-                        <div class="dir-head"><span class="dir-tag short">SHORT</span><span class="hint">{{ ds.signals }} signals</span></div>
-                        {% if ds.signals == 0 %}
-                        <div class="hint" style="padding:12px 2px;">No shorts tracked yet.</div>
-                        {% else %}
-                        <div class="dir-stats">
-                            <div><span>Win rate</span><b class="{{ 'win' if ds.win_rate >= 50 else 'loss' if ds.total > 0 else '' }}">{{ ds.win_rate }}%</b></div>
-                            <div><span>W / L</span><b>{{ ds.wins }}W · {{ ds.losses }}L</b></div>
-                            <div><span>Open now</span><b>{{ ds.open }}</b></div>
-                            <div><span>Expectancy</span><b class="{{ 'win' if ds.expectancy > 0 else 'loss' if ds.expectancy < 0 else '' }}">{{ "+" if ds.expectancy > 0 }}{{ ds.expectancy }}%</b></div>
-                            <div><span>Total P&L</span><b class="{{ 'win' if ds.total_pnl > 0 else 'loss' if ds.total_pnl < 0 else '' }}">{{ "+" if ds.total_pnl > 0 }}{{ ds.total_pnl }}%</b></div>
-                        </div>
-                        {% endif %}
-                    </div>
-                </div>
-            </div>
-
-            <div class="charts-row">
-                <div class="chart-box">
-                    <div class="chart-title">Edge by SMC Zone</div>
-                    <div class="edge-head"><span>Zone</span><span>Trades</span><span>Win %</span><span>Expectancy</span></div>
-                    {% for zone, e in analytics.edge_by_smc.items() %}
-                    <div class="edge-row">
-                        <span class="edge-name">{{ zone }}</span><span>{{ e.total }}</span>
-                        <span class="{{ 'win' if e.win_rate >= 50 else 'loss' if e.total > 0 else '' }}">{{ e.win_rate }}%</span>
-                        <span class="{{ 'win' if e.expectancy > 0 else 'loss' if e.expectancy < 0 else '' }}">{{ "+" if e.expectancy > 0 }}{{ e.expectancy }}%</span>
-                    </div>
-                    {% else %}
-                    <div class="pnl-empty">No closed trades yet.</div>
-                    {% endfor %}
-                </div>
-                <div class="chart-box">
-                    <div class="chart-title">Edge by 4H Trend Alignment</div>
-                    <div class="edge-head"><span>Type</span><span>Trades</span><span>Win %</span><span>Expectancy</span></div>
-                    {% for name, e in analytics.edge_by_trend.items() %}
-                    <div class="edge-row">
-                        <span class="edge-name">{{ name }}</span><span>{{ e.total }}</span>
-                        <span class="{{ 'win' if e.win_rate >= 50 else 'loss' if e.total > 0 else '' }}">{{ e.win_rate }}%</span>
-                        <span class="{{ 'win' if e.expectancy > 0 else 'loss' if e.expectancy < 0 else '' }}">{{ "+" if e.expectancy > 0 }}{{ e.expectancy }}%</span>
-                    </div>
-                    {% endfor %}
-                    <div class="hint" style="margin-top:8px;font-style:italic;">Tip: if "Contrary" expectancy is negative, tighten the 4H trend filter.</div>
-                </div>
-            </div>
-
-            <div class="charts-row">
-                <div class="chart-box">
-                    <div class="chart-title">Monthly P&L Calendar</div>
-                    <div class="cal-head">
-                        <button class="cal-nav" onclick="calShift(-1)">‹</button>
-                        <span id="cal-month-label">—</span>
-                        <button class="cal-nav" onclick="calShift(1)">›</button>
-                    </div>
-                    <div class="cal-dow"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
-                    <div id="cal-grid" class="cal-grid"></div>
-                </div>
-                <div class="chart-box">
-                    <div class="chart-title">Win Rate by Hour &amp; Weekday (entry time)</div>
-                    <div style="position:relative;height:120px;margin-bottom:8px;"><canvas id="hourChart"></canvas></div>
-                    <div style="position:relative;height:105px;"><canvas id="weekdayChart"></canvas></div>
-                </div>
-            </div>
-
-            <div class="panel sim" id="autopsy-panel" style="display:none;">
-                <div class="panel-title"><span>🔬 Trade Autopsy — how far trades went before they ended</span><span id="autopsy-meta" class="hint" style="text-transform:none;letter-spacing:0;">analyzing…</span></div>
-                <p class="hint" style="margin:0 0 10px;">
-                    Each dot is one closed tracked trade. <b>Right</b> = went far against you (MAE); <b>up</b> = was well in profit at some point (MFE).
-                    <span class="loss">High dots that still lost = gave it back</span> (stop/target tuning) · <span class="loss">dots hugging the bottom = straight losers</span> (entry quality).
-                </p>
-                <svg id="autopsy-svg" viewBox="0 0 560 280" style="width:100%;max-width:860px;height:auto;display:block;"></svg>
-                <div id="autopsy-note" style="font-size:.7rem;margin-top:8px;line-height:1.6;"></div>
-            </div>
-        </div>
-
-        <!-- ════════ TRADE LOG ════════ -->
-        <div class="tab-pane" id="tab-log">
-            {% if queued_signals %}
+             A backtest is an argument; this is the outcome, and where the two
+             disagree that disagreement is the most useful thing on the page.
+             So n travels beside every number: S7 measured +3.097% per trade
+             over its full history and has two settled trades here. Two trades
+             refute nothing, and the page must not let that read as a verdict. -->
+        <div class="tab-pane" id="tab-record">
             <div class="panel">
-                <div class="panel-title" style="cursor:pointer;" onclick="toggleQueuedSection()">
-                    <span>⏳ Queued entries waiting for price touch ({{ queued_signals|length }})</span>
-                    <span id="queued-toggle-icon">▼</span>
+                <div class="panel-title">
+                    <span>📒 <span data-i18n-t="實盤紀錄|Forward record"></span></span>
+                    <span class="hint" id="fr-meta" style="text-transform:none;letter-spacing:0;">…</span>
                 </div>
-                <div class="perf-cards" id="queued-cards-body">
-                    {% for q in queued_signals %}
-                    <div class="perf-card status-pending queued-perf-card"
-                         data-queued-symbol="{{ q.symbol }}" data-queued-direction="{{ q.direction }}"
-                         data-queued-entry="{{ q.entry }}" data-queued-tp="{{ q.tp }}" data-queued-sl="{{ q.sl }}"
-                         data-queued-rsi="{{ q.rsi }}" data-queued-reason="{{ q.record_status_reason or '' }}">
-                        <div class="perf-row-grid">
-                            <div class="cell cell-asset"><span class="cl">Queued</span>
-                                <a href="{{ q.tv_url }}" target="_blank">{{ q.symbol }}</a>
-                                <small>{{ q.direction }}</small>
-                            </div>
-                            <div class="cell"><span class="cl">Current</span><span class="cell-price-line" data-label="Current Price">{{ "%.6f"|format(q.current_price or 0) }}</span></div>
-                            <div class="cell"><span class="cl">Entry</span><span class="cell-price-line">{{ "%.6f"|format(q.entry or 0) }}</span></div>
-                            <div class="cell"><span class="cl">TP / SL</span><span class="cell-price-line win">{{ "%.6f"|format(q.tp or 0) }}</span><span class="cell-price-line loss">{{ "%.6f"|format(q.sl or 0) }}</span></div>
-                            <div class="cell"><span class="cl">RSI</span><span>{{ "%.1f"|format(q.rsi or 0) }}</span></div>
-                            <div class="cell" style="grid-column:span 2;"><span class="cl">Note</span><span class="hint">{{ q.record_status_reason or 'queued until price reaches entry' }}</span></div>
-                            {% if user.is_admin %}
-                            <div class="cell">
-                                <form method="POST" action="{{ url_for('remove_queued_signal') }}" onsubmit="return confirm('Remove this queued signal?')">
-                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                    <input type="hidden" name="symbol" value="{{ q.symbol }}">
-                                    <input type="hidden" name="direction" value="{{ q.direction }}">
-                                    <button type="submit" class="btn-mini-del">Remove</button>
-                                </form>
-                            </div>
-                            {% endif %}
-                        </div>
-                    </div>
-                    {% endfor %}
-                </div>
+                <div id="fr-groups"><div class="hint">…</div></div>
             </div>
-            {% endif %}
 
             <div class="panel">
-                <div class="filter-bar">
-                    <div class="filter-group">
-                        <button class="filter-btn active" data-filter-status="ALL">All</button>
-                        <button class="filter-btn" data-filter-status="WINS">Wins</button>
-                        <button class="filter-btn" data-filter-status="LOSSES">Losses</button>
-                        <button class="filter-btn" data-filter-status="PENDING">Pending</button>
-                    </div>
-                    <div class="filter-group">
-                        <button class="filter-btn active" data-filter-dir="ALL">Both</button>
-                        <button class="filter-btn" data-filter-dir="LONG">LONG</button>
-                        <button class="filter-btn" data-filter-dir="SHORT">SHORT</button>
-                    </div>
-                    <div class="filter-group">
-                        <button class="filter-btn active" data-filter-lights="ALL">All lights</button>
-                        <button class="filter-btn" data-filter-lights="4">4</button>
-                        <button class="filter-btn" data-filter-lights="5">5</button>
-                        <button class="filter-btn" data-filter-lights="6">6+</button>
-                    </div>
-                    <div class="filter-group">
-                        <button class="filter-btn active" data-filter-range="ALL">All time</button>
-                        <button class="filter-btn" data-filter-range="1">24H</button>
-                        <button class="filter-btn" data-filter-range="7">7D</button>
-                        <button class="filter-btn" data-filter-range="30">30D</button>
-                    </div>
-                    <input type="text" id="symbol-search" class="filter-search" placeholder="🔍 Symbol…" autocomplete="off">
-                    <select id="sort-select" class="sel" style="font-size:.74rem;">
-                        <option value="newest">Newest first</option>
-                        <option value="oldest">Oldest first</option>
-                        <option value="pnl_desc">PnL: high → low</option>
-                        <option value="pnl_asc">PnL: low → high</option>
-                        <option value="lights_desc">Lights: high → low</option>
-                    </select>
-                    <div id="result-count" class="result-count">— trades</div>
+                <div class="panel-title">
+                    <span>🗓 <span data-i18n-t="逐月紀錄|Month by month"></span></span>
+                    <span class="hint" style="text-transform:none;letter-spacing:0;"
+                          data-i18n-t="一個數字看不出「一直在賠」和「某個月崩掉」的差別|one lifetime number cannot tell a steady bleed from one bad month"></span>
                 </div>
-
-                <div class="perf-cards" id="perf-cards-body">
-                    {% if records %}
-                    {% for r in records %}
-                    <div class="perf-card {% if r.status in ['TP', 'TP1', 'TP2'] %}status-win{% elif r.status == 'SL' %}status-loss{% else %}status-pending{% endif %}"
-                         id="row-{{ r.id }}"
-                         data-symbol="{{ r.symbol }}"
-                         data-status="{% if r.status in ['TP', 'TP1', 'TP2'] %}WIN{% elif r.status == 'SL' %}LOSS{% else %}PENDING{% endif %}"
-                         data-direction="{{ r.direction }}"
-                         data-lights="{{ r.lights_count or 0 }}"
-                         data-pnl="{{ r.pnl_pct if r.pnl_pct is not none else '' }}"
-                         data-ts="{{ r.timestamp.timestamp()|int if r.timestamp else 0 }}">
-                        <div class="perf-row-grid">
-                            <div class="cell cell-asset">
-                                <a href="{{ r.tv_url }}" target="_blank">{{ r.symbol }}</a>
-                                <small>{{ r.timestamp.strftime('%m-%d %H:%M') }}{% if r.exit_timestamp %} → {{ r.exit_timestamp.strftime('%m-%d %H:%M') }}{% else %} · <span style="color:var(--sim);">active</span>{% endif %}</small>
-                                <div style="display:flex;gap:7px;align-items:center;margin-top:2px;">
-                                    <span class="side-badge {{ 'side-long' if r.direction == 'LONG' else 'side-short' }}">{{ r.direction }}</span>
-                                    <div class="lights-dots">{% for i in range(5) %}<div class="light-dot {{ 'on' if i < r.lights_count else '' }}"></div>{% endfor %}</div>
-                                    {% if r.smc_zone %}<small class="muted">{{ r.smc_zone }}</small>{% endif %}
-                                </div>
-                            </div>
-                            <div class="cell" style="align-items:center;text-align:center;">
-                                <span class="status-badge status-{{ r.status|lower }}">{{ r.status }}</span>
-                            </div>
-                            <div class="cell pnl-cell {% if r.pnl_pct and r.pnl_pct > 0 %}win{% elif r.pnl_pct and r.pnl_pct < 0 %}loss{% endif %}" style="align-items:center;">
-                                <span class="cl">PnL</span>
-                                <span class="pnl-big pnl-val">{% if r.pnl_pct is not none %}{{ "+" if r.pnl_pct > 0 }}{{ "%.2f"|format(r.pnl_pct) }}%{% else %}—{% endif %}</span>
-                            </div>
-                            <div class="cell">
-                                <span class="cl">Entry / Current</span>
-                                <span class="cell-price-line">{{ "%.6f"|format(r.entry_price or 0) }}</span>
-                                <span class="cell-price-line current-price-val muted">—</span>
-                            </div>
-                            <div class="cell">
-                                <span class="cl">Exit</span>
-                                <span class="cell-price-line exit-price-val">{% if r.exit_price is not none %}{{ "%.6f"|format(r.exit_price or 0) }}{% else %}—{% endif %}</span>
-                            </div>
-                            <div class="cell">
-                                <span class="cl">Targets</span>
-                                {% if r.status == 'TP1_PARTIAL' %}
-                                <span class="cell-price-line win">TP2 {{ "%.6f"|format(r.tp2_price or 0) }}</span>
-                                <span class="cell-price-line">trail {{ "%.6f"|format(r.entry_price or 0) }}</span>
-                                {% else %}
-                                <span class="cell-price-line win">TP {{ "%.6f"|format(r.tp1_price or 0) }}</span>
-                                <span class="cell-price-line loss">SL {{ "%.6f"|format(r.sl_price or 0) }}</span>
-                                {% endif %}
-                                {% if r.rr_ratio %}<small style="color:var(--sim);font-weight:700;">RR {{ r.rr_ratio }}x</small>{% endif %}
-                            </div>
-                            {% if user.is_admin %}
-                            <div class="cell" style="flex-direction:row;gap:6px;align-items:center;">
-                                {% if r.status == 'PENDING' or r.status == 'TP1_PARTIAL' %}
-                                <form method="POST" action="{{ url_for('manual_close_signal', signal_id=r.id) }}" onsubmit="return confirm('Manually close this pending signal?')">
-                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                    <button type="submit" class="btn-mini-close">Close</button>
-                                </form>
-                                {% endif %}
-                                <form method="POST" action="{{ url_for('delete_signal', signal_id=r.id) }}" onsubmit="return confirm('Delete this record?')">
-                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                    <button type="submit" class="btn-mini-del">✕</button>
-                                </form>
-                            </div>
-                            {% else %}
-                            <div class="cell"></div>
-                            {% endif %}
-                        </div>
-                    </div>
-                    {% endfor %}
-                    {% else %}
-                    <div class="pnl-empty">No qualified signal records yet — waiting for 4+ light setups.</div>
-                    {% endif %}
-                </div>
+                <div id="fr-months"><div class="hint">…</div></div>
             </div>
 
-            <div class="live-summary-bar" id="live-summary" style="display:none;">
-                <div class="summary-item"><span class="summary-label">Active trades</span><span class="summary-value" id="active-count">0</span></div>
-                <div class="summary-item"><span class="summary-label">Current live PnL</span><span class="summary-value" id="total-live-pnl">0.00%</span></div>
-                <div class="summary-item"><span class="summary-label">Total (closed + live)</span><span class="summary-value" id="grand-total-pnl">0.00%</span></div>
-            </div>
-        </div>
-
-        <!-- Modals -->
-        <div id="pnl-modal" class="pnl-modal-overlay" onclick="if(event.target===this)closePnlBreakdown()">
-            <div class="pnl-modal">
-                <div class="pnl-modal-head">
-                    <div><div class="pnl-modal-title">Total PnL Breakdown</div><div class="pnl-modal-sub">Every qualified trade contributing to the total</div></div>
-                    <button class="pnl-modal-close" onclick="closePnlBreakdown()">✕</button>
+            <div class="panel">
+                <div class="panel-title">
+                    <span>🧾 <span data-i18n-t="每一筆結算|Every settled trade"></span></span>
+                    <span class="hint" id="fr-log-meta" style="text-transform:none;letter-spacing:0;">…</span>
                 </div>
-                <div class="pnl-summary">
-                    <div class="pnl-sum-item"><span>Realized</span><b id="pnl-realized" class="win">+0%</b></div>
-                    <div class="pnl-sum-item"><span>Open (partials)</span><b id="pnl-open">+0%</b></div>
-                    <div class="pnl-sum-item pnl-sum-total"><span>Total</span><b id="pnl-total" class="win">+0%</b></div>
+                <div class="fr-filters" id="fr-filters"></div>
+                <div style="overflow-x:auto;">
+                    <table class="fr-table"><thead><tr>
+                        <th data-i18n-t="出場時間|Closed"></th>
+                        <th data-i18n-t="引擎|Engine"></th>
+                        <th data-i18n-t="幣種|Symbol"></th>
+                        <th data-i18n-t="方向|Side"></th>
+                        <th style="text-align:right" data-i18n-t="進場|Entry"></th>
+                        <th style="text-align:right" data-i18n-t="出場|Exit"></th>
+                        <th style="text-align:right" data-i18n-t="結果|Result"></th>
+                    </tr></thead><tbody id="fr-log"></tbody></table>
                 </div>
-                <div class="pnl-table-head"><span>Symbol</span><span>Status</span><span>P&L</span></div>
-                <div id="pnl-table-body"></div>
-            </div>
-        </div>
-        <div id="tier-modal" class="pnl-modal-overlay" onclick="if(event.target===this)closeTierBreakdown()">
-            <div class="pnl-modal">
-                <div class="pnl-modal-head">
-                    <div><div class="pnl-modal-title" id="tier-title">Tier Breakdown</div><div class="pnl-modal-sub" id="tier-sub"></div></div>
-                    <button class="pnl-modal-close" onclick="closeTierBreakdown()">✕</button>
-                </div>
-                <div class="pnl-summary" style="grid-template-columns:repeat(4,1fr);">
-                    <div class="pnl-sum-item"><span>Wins</span><b id="tier-wins" class="win">0</b></div>
-                    <div class="pnl-sum-item"><span>Losses</span><b id="tier-losses" class="loss">0</b></div>
-                    <div class="pnl-sum-item"><span>Still in</span><b id="tier-open" style="color:#c084fc;">0</b></div>
-                    <div class="pnl-sum-item pnl-sum-total"><span>Win rate</span><b id="tier-wr">0%</b></div>
-                </div>
-                <div class="pnl-table-head"><span>Symbol</span><span>Status</span><span>P&L</span></div>
-                <div id="tier-table-body"></div>
             </div>
         </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script>
-        const ANALYTICS = {{ analytics|tojson }};
+        /* ANALYTICS was serialised here for the P&L and tier modals, which went
+           with the record they described. `analytics.circuit` is still read in
+           the template above — the trading-halt banner is about the live
+           account, not about the retired signal book — so the route keeps
+           computing it, but the whole dict no longer needs to reach the page. */
         const PERF_STRATEGY = "{{ perf_strategy.selected }}";
         function changePerfStrategy() {
             window.location = '{{ url_for("performance") }}?strategy=' + encodeURIComponent(document.getElementById('perf-strategy').value);
@@ -902,8 +695,7 @@
                 if (name === 'overview') loadOverview();
                 if (name === 'binance') loadRealPnl();
                 if (name === 'bybit') loadBybitPnl();
-                if (name === 'signals') { loadCharts(); loadTimeCharts(); renderCalendar(); loadAutopsy(); }
-                if (name === 'log') { applyFilters(); fetchPerformanceLive(); }
+                if (name === 'record') loadForwardRecord();
             }
         }
         document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => activateTab(t.dataset.tab)));
@@ -1075,305 +867,182 @@
             }
         }
 
-        /* ── Sim charts (Signals tab) ── */
-        async function loadCharts() {
-            try {
-                const res = await fetch('/api/performance_stats?strategy=' + encodeURIComponent(PERF_STRATEGY));
-                const data = await res.json();
-                const curve = ANALYTICS.curve || [];
-                new Chart(document.getElementById('pnlGrowthChart').getContext('2d'), {
-                    type: 'line',
-                    data: { labels: curve.length ? curve.map(x => x.t) : ['None'],
-                        datasets: [
-                            { label: 'Equity (%)', data: curve.length ? curve.map(x => x.equity) : [0], borderColor: '#00d2ff',
-                              backgroundColor: 'rgba(0,210,255,.1)', borderWidth: 2.5, fill: true, tension: .2, pointRadius: 0, yAxisID: 'y' },
-                            { label: 'Drawdown (%)', data: curve.length ? curve.map(x => x.drawdown) : [0], borderColor: '#ef4444',
-                              backgroundColor: 'rgba(239,68,68,.16)', borderWidth: 1.5, fill: true, tension: .2, pointRadius: 0, yAxisID: 'yDD' }
-                        ] },
-                    options: { responsive: true, maintainAspectRatio: false,
-                        plugins: { legend: { labels: { color: '#8a99ad', font: { size: 10 }, boxWidth: 12 } } },
-                        scales: { x: { grid: { color: 'rgba(255,255,255,.05)' }, ticks: { color: '#8a99ad', font: { size: 9 }, maxTicksLimit: 8 } },
-                            y: { position: 'left', grid: { color: 'rgba(255,255,255,.05)' }, ticks: { color: '#8a99ad' } },
-                            yDD: { position: 'right', grid: { display: false }, ticks: { color: '#ef4444' }, max: 0 } } }
-                });
-                const lc = data.lights_chart || [];
-                new Chart(document.getElementById('convictionWinRateChart').getContext('2d'), {
-                    type: 'bar',
-                    data: { labels: lc.length ? lc.map(x => `${x.lights} Lights (N=${x.total})`) : ['None'],
-                        datasets: [{ data: lc.length ? lc.map(x => x.win_rate) : [0],
-                            backgroundColor: lc.map(x => x.win_rate >= 50 ? 'rgba(16,185,129,.7)' : 'rgba(239,68,68,.7)'), borderRadius: 6 }] },
-                    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
-                        scales: { x: { grid: { display: false }, ticks: { color: '#8a99ad' } },
-                            y: { grid: { color: 'rgba(255,255,255,.05)' }, ticks: { color: '#8a99ad' }, min: 0, max: 100 } } }
-                });
-            } catch (err) { console.error('charts', err); }
-        }
-        function loadTimeCharts() {
-            const barColor = (v, n) => n === 0 ? 'rgba(255,255,255,.06)' : (v >= 50 ? 'rgba(16,185,129,.7)' : 'rgba(239,68,68,.7)');
-            const hs = ANALYTICS.hour_stats || [];
-            new Chart(document.getElementById('hourChart').getContext('2d'), {
-                type: 'bar',
-                data: { labels: hs.map(x => x.label), datasets: [{ data: hs.map(x => x.win_rate), backgroundColor: hs.map(x => barColor(x.win_rate, x.total)), borderRadius: 3 }] },
-                options: { responsive: true, maintainAspectRatio: false,
-                    plugins: { legend: { display: false }, title: { display: true, text: 'By Hour (00–23, GMT+8)', color: '#8a99ad', font: { size: 9 } },
-                        tooltip: { callbacks: { label: c => `Win ${hs[c.dataIndex].win_rate}% · ${hs[c.dataIndex].total} trades` } } },
-                    scales: { x: { grid: { display: false }, ticks: { color: '#8a99ad', font: { size: 8 } } },
-                        y: { min: 0, max: 100, grid: { color: 'rgba(255,255,255,.05)' }, ticks: { color: '#8a99ad', font: { size: 9 } } } } }
-            });
-            const ws = ANALYTICS.weekday_stats || [];
-            new Chart(document.getElementById('weekdayChart').getContext('2d'), {
-                type: 'bar',
-                data: { labels: ws.map(x => x.label), datasets: [{ data: ws.map(x => x.win_rate), backgroundColor: ws.map(x => barColor(x.win_rate, x.total)), borderRadius: 4 }] },
-                options: { responsive: true, maintainAspectRatio: false,
-                    plugins: { legend: { display: false }, title: { display: true, text: 'By Weekday', color: '#8a99ad', font: { size: 9 } },
-                        tooltip: { callbacks: { label: c => `Win ${ws[c.dataIndex].win_rate}% · ${ws[c.dataIndex].total} trades` } } },
-                    scales: { x: { grid: { display: false }, ticks: { color: '#8a99ad', font: { size: 9 } } },
-                        y: { min: 0, max: 100, grid: { color: 'rgba(255,255,255,.05)' }, ticks: { color: '#8a99ad', font: { size: 9 } } } } }
-            });
-        }
+        /* ⚠️ REMOVED 2026-09-13, all of it drawing the retired Strategy 1 record:
+           loadCharts, loadTimeCharts, renderCalendar, loadAutopsy,
+           wireFilterGroup, applyFilters, sortRows, toggleQueuedSection,
+           statusMeta, the old fetchPerformanceLive, badgeOf, openPnlBreakdown,
+           closePnlBreakdown, tierBadge, openTierBreakdown, closeTierBreakdown.
 
-        /* ── Calendar ── */
-        const calData = ANALYTICS.calendar || {};
-        let calCursor = new Date();
-        function calShift(d) { calCursor.setMonth(calCursor.getMonth() + d); renderCalendar(); }
-        function renderCalendar() {
-            const grid = document.getElementById('cal-grid'); if (!grid) return;
-            const year = calCursor.getFullYear(), month = calCursor.getMonth();
-            document.getElementById('cal-month-label').textContent = calCursor.toLocaleString('en-US', { month: 'long', year: 'numeric' });
-            const startDow = (new Date(year, month, 1).getDay() + 6) % 7;
-            const days = new Date(year, month + 1, 0).getDate();
-            let cells = '';
-            for (let i = 0; i < startDow; i++) cells += '<div class="cal-cell empty"></div>';
-            for (let d = 1; d <= days; d++) {
-                const key = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-                const pnl = calData[key];
-                let cls = 'blank', body = '';
-                if (pnl !== undefined) { cls = pnl > 0 ? 'cal-win' : pnl < 0 ? 'cal-loss' : 'blank'; body = `<span class="cal-pnl">${pnl > 0 ? '+' : ''}${pnl}%</span>`; }
-                cells += `<div class="cal-cell ${cls}"><span class="cal-day-num">${d}</span>${body}</div>`;
-            }
-            grid.innerHTML = cells;
-        }
+           They were not merely unused. Sixteen elements they addressed no longer
+           exist and two of them ran at PARSE time —
+           getElementById('symbol-search').addEventListener(...) — so the whole
+           block would have thrown before anything below it was defined, and the
+           page would have looked broken in a way unrelated to the real fault.
 
-        /* ── Autopsy scatter ── */
-        function loadAutopsy() {
-            const panel = document.getElementById('autopsy-panel'); if (!panel) return;
-            panel.style.display = 'block';
-            fetch('/api/performance/excursions').then(r => r.ok ? r.json() : null).then(d => {
-                const meta = document.getElementById('autopsy-meta');
-                if (!d || !d.ok || !(d.points || []).length) { meta.textContent = 'no closed tracked trades yet'; return; }
-                const pts = d.points;
-                meta.textContent = pts.length + ' trades' + (d.partial ? ' (partial — refreshing soon)' : '') + (d.skipped ? ' · ' + d.skipped + ' skipped' : '');
-                const W = 560, H = 280, padL = 44, padB = 32, padT = 10, padR = 12;
-                const M = Math.max(...pts.map(p => Math.max(p.mae, p.mfe)), .5) * 1.08;
-                const X = v => padL + v / M * (W - padL - padR);
-                const Y = v => H - padB - v / M * (H - padT - padB);
-                let s = '';
-                const step = M > 8 ? 2 : (M > 4 ? 1 : .5);
-                for (let g = 0; g <= M; g += step) {
-                    s += `<line x1="${X(g)}" y1="${Y(0)}" x2="${X(g)}" y2="${Y(M)}" stroke="rgba(255,255,255,.05)"/>`;
-                    s += `<line x1="${X(0)}" y1="${Y(g)}" x2="${X(M)}" y2="${Y(g)}" stroke="rgba(255,255,255,.05)"/>`;
-                    s += `<text x="${X(g)}" y="${H - padB + 14}" fill="#8a99ad" font-size="9" text-anchor="middle">${g}%</text>`;
-                    s += `<text x="${padL - 6}" y="${Y(g) + 3}" fill="#8a99ad" font-size="9" text-anchor="end">${g}%</text>`;
-                }
-                s += `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(M)}" y2="${Y(M)}" stroke="rgba(255,255,255,.22)" stroke-dasharray="4 4"/>`;
-                s += `<text x="${X(M) - 4}" y="${Y(M) + 12}" fill="#8a99ad" font-size="9" text-anchor="end">gain = pain line</text>`;
-                s += `<text x="${(padL + W - padR) / 2}" y="${H - 4}" fill="#8a99ad" font-size="10" text-anchor="middle">worst move AGAINST entry — MAE %</text>`;
-                s += `<text x="12" y="${(padT + H - padB) / 2}" fill="#8a99ad" font-size="10" text-anchor="middle" transform="rotate(-90 12 ${(padT + H - padB) / 2})">best unrealized profit — MFE %</text>`;
-                pts.forEach(p => {
-                    const win = (p.pnl_pct != null ? p.pnl_pct > 0 : String(p.status || '').indexOf('TP') === 0);
-                    const col = win ? '#10b981' : '#ef4444';
-                    s += `<circle cx="${X(p.mae)}" cy="${Y(p.mfe)}" r="4" fill="${col}" fill-opacity=".75" stroke="${col}" stroke-width="1">` +
-                        `<title>${(p.symbol || '').replace(':USDT', '')} ${p.direction || ''} · ${p.status || ''}\nMAE ${p.mae}% · MFE ${p.mfe}%` +
-                        (p.sl_pct != null ? `\nplanned SL ${p.sl_pct}% · TP ${p.tp_pct != null ? p.tp_pct + '%' : '—'}` : '') +
-                        (p.pnl_pct != null ? `\nP&L ${p.pnl_pct >= 0 ? '+' : ''}${Number(p.pnl_pct).toFixed(2)}%` : '') +
-                        `\nheld ${p.held_min >= 90 ? (p.held_min / 60).toFixed(1) + 'h' : p.held_min + 'm'}</title></circle>`;
-                });
-                document.getElementById('autopsy-svg').innerHTML = s;
-                const losers = pts.filter(p => !(p.pnl_pct != null ? p.pnl_pct > 0 : String(p.status || '').indexOf('TP') === 0));
-                const almost = losers.filter(p => p.tp_pct != null ? p.mfe >= p.tp_pct * .6 : p.mfe >= 1).length;
-                const straight = losers.filter(p => p.mfe < .3).length;
-                let note = '';
-                if (losers.length) note = `Of ${losers.length} losers: <b class="loss">${almost}</b> got ≥60% of the way to take-profit before losing (stop/target tuning), <b class="loss">${straight}</b> never got more than 0.3% in profit (entry quality). `;
-                note += (pts.length - losers.length) + ' winners.';
-                document.getElementById('autopsy-note').innerHTML = note;
-                if (d.partial) setTimeout(loadAutopsy, 45000);
-            }).catch(() => { const m = document.getElementById('autopsy-meta'); if (m) m.textContent = 'error loading'; });
-        }
-
-        /* ── Trade log: filters + sort + live refresh ── */
-        let curStatus = 'ALL', curDir = 'ALL', curLights = 'ALL', curRange = 'ALL', curSearch = '', curSort = 'newest';
-        function wireFilterGroup(attr, setter) {
-            document.querySelectorAll(`[${attr}]`).forEach(btn => btn.addEventListener('click', () => {
-                document.querySelectorAll(`[${attr}]`).forEach(b => b.classList.remove('active'));
-                btn.classList.add('active'); setter(btn.getAttribute(attr)); applyFilters();
-            }));
-        }
-        wireFilterGroup('data-filter-status', v => curStatus = v);
-        wireFilterGroup('data-filter-dir', v => curDir = v);
-        wireFilterGroup('data-filter-lights', v => curLights = v);
-        wireFilterGroup('data-filter-range', v => curRange = v);
-        document.getElementById('symbol-search').addEventListener('input', function () { curSearch = this.value.trim().toUpperCase(); applyFilters(); });
-        document.getElementById('sort-select').addEventListener('change', function () { curSort = this.value; applyFilters(); });
-
-        function applyFilters() {
-            const rows = Array.from(document.querySelectorAll('#perf-cards-body .perf-card'));
-            let visible = 0;
-            const want = curStatus === 'WINS' ? 'WIN' : curStatus === 'LOSSES' ? 'LOSS' : curStatus;
-            const cutoff = curRange === 'ALL' ? null : (Date.now() / 1000) - parseInt(curRange, 10) * 86400;
-            rows.forEach(row => {
-                const ok = (want === 'ALL' || row.dataset.status === want)
-                    && (curDir === 'ALL' || row.dataset.direction === curDir)
-                    && (curLights === 'ALL' || (curLights === '6' ? parseInt(row.dataset.lights) >= 6 : parseInt(row.dataset.lights) === parseInt(curLights)))
-                    && (!curSearch || (row.dataset.symbol || '').toUpperCase().includes(curSearch))
-                    && (cutoff === null || parseFloat(row.dataset.ts) >= cutoff);
-                row.style.display = ok ? 'block' : 'none';
-                if (ok) visible++;
-            });
-            sortRows();
-            document.getElementById('result-count').innerHTML = visible === rows.length ? `<b>${rows.length}</b> trades` : `<b>${visible}</b> of ${rows.length} trades`;
-        }
-        function sortRows() {
-            const body = document.getElementById('perf-cards-body'); if (!body) return;
-            const rows = Array.from(body.querySelectorAll('.perf-card'));
-            const num = (el, a) => { const v = parseFloat(el.getAttribute(a)); return Number.isFinite(v) ? v : null; };
-            rows.sort((a, b) => {
-                switch (curSort) {
-                    case 'oldest': return (num(a, 'data-ts') || 0) - (num(b, 'data-ts') || 0);
-                    case 'pnl_desc': return (num(b, 'data-pnl') ?? -Infinity) - (num(a, 'data-pnl') ?? -Infinity);
-                    case 'pnl_asc': return (num(a, 'data-pnl') ?? Infinity) - (num(b, 'data-pnl') ?? Infinity);
-                    case 'lights_desc': return (num(b, 'data-lights') || 0) - (num(a, 'data-lights') || 0) || (num(b, 'data-ts') || 0) - (num(a, 'data-ts') || 0);
-                    default: return (num(b, 'data-ts') || 0) - (num(a, 'data-ts') || 0);
-                }
-            });
-            rows.forEach(r => body.appendChild(r));
-        }
-        function toggleQueuedSection() {
-            const b = document.getElementById('queued-cards-body'), i = document.getElementById('queued-toggle-icon');
-            const hide = b.style.display !== 'none';
-            b.style.display = hide ? 'none' : 'flex';
-            i.style.transform = hide ? 'rotate(-90deg)' : 'rotate(0deg)';
-        }
-        function statusMeta(status) {
-            if (['TP', 'TP1', 'TP2'].includes(status)) return { rowClass: 'status-win', dataStatus: 'WIN' };
-            if (status === 'SL') return { rowClass: 'status-loss', dataStatus: 'LOSS' };
-            return { rowClass: 'status-pending', dataStatus: 'PENDING' };
-        }
+           What they showed is not lost, it moved: the per-engine record and its
+           month-by-month breakdown are the forward record, computed from the
+           books that actually kept one. */
         async function fetchPerformanceLive() {
             const btn = document.querySelector('.refresh-btn');
-            btn.disabled = true; btn.innerText = 'Updating…';
-            try {
-                const [perfRes, liveRes] = await Promise.all([
-                    fetch('/api/performance_live?strategy=' + encodeURIComponent(PERF_STRATEGY)),
-                    fetch('/api/live_prices')
-                ]);
-                const data = await perfRes.json();
-                const liveData = await liveRes.json();
-                const livePrices = {};
-                liveData.forEach(i => livePrices[i.symbol] = i.live_price);
-                document.querySelectorAll('.queued-perf-card').forEach(card => {
-                    const sym = card.getAttribute('data-queued-symbol');
-                    if (livePrices[sym]) {
-                        const el = card.querySelector('[data-label="Current Price"]');
-                        if (el) { el.innerText = livePrices[sym]; el.style.color = 'var(--sim)'; }
-                    }
-                });
-                let totalLive = 0, activeCount = 0;
-                data.forEach(item => {
-                    const row = document.getElementById(`row-${item.id}`); if (!row) return;
-                    const sm = statusMeta(item.status);
-                    row.classList.remove('status-win', 'status-loss', 'status-pending');
-                    row.classList.add(sm.rowClass);
-                    row.setAttribute('data-status', sm.dataStatus);
-                    const badge = row.querySelector('.status-badge');
-                    if (badge) { badge.className = `status-badge status-${String(item.status || '').toLowerCase()}`; badge.innerText = item.status || '—'; }
-                    const cur = row.querySelector('.current-price-val');
-                    if (cur && item.live_price !== null) { cur.innerText = item.live_price; cur.style.color = 'var(--sim)'; }
-                    else if (cur && item.is_closed) { cur.innerText = '—'; cur.style.color = ''; }
-                    const ex = row.querySelector('.exit-price-val');
-                    if (item.is_closed && ex) ex.innerText = item.exit_price || '—';
-                    const pv = row.querySelector('.pnl-val');
-                    if (pv && item.pnl_pct !== null) pv.innerText = `${item.pnl_pct > 0 ? '+' : ''}${Number(item.pnl_pct).toFixed(2)}%`;
-                    const pc = row.querySelector('.pnl-cell');
-                    if (pc) { pc.classList.remove('win', 'loss'); if (Number(item.pnl_pct) > 0) pc.classList.add('win'); else if (Number(item.pnl_pct) < 0) pc.classList.add('loss'); }
-                    if (!item.is_closed && item.pnl_pct !== null) { totalLive += Number(item.pnl_pct); activeCount++; }
-                });
-                const closedPnL = parseFloat("{{ stats.total_pnl }}");
-                document.getElementById('active-count').innerText = activeCount;
-                const lp = document.getElementById('total-live-pnl');
-                lp.innerText = `${totalLive > 0 ? '+' : ''}${totalLive.toFixed(2)}%`;
-                lp.className = `summary-value ${totalLive > 0 ? 'win' : totalLive < 0 ? 'loss' : ''}`;
-                const g = closedPnL + totalLive;
-                const gp = document.getElementById('grand-total-pnl');
-                gp.innerText = `${g > 0 ? '+' : ''}${g.toFixed(2)}%`;
-                gp.className = `summary-value ${g > 0 ? 'win' : g < 0 ? 'loss' : ''}`;
-                document.getElementById('live-summary').style.display = activeCount > 0 ? 'flex' : 'none';
-                applyFilters();
-            } catch (e) { console.error(e); }
-            finally { btn.disabled = false; btn.innerText = 'Refresh'; }
+            if (btn) { btn.disabled = true; btn.innerText = 'Updating…'; }
+            try { await loadForwardRecord(); }
+            catch (e) { console.error(e); }
+            finally { if (btn) { btn.disabled = false; btn.innerText = 'Refresh'; } }
         }
 
-        /* ── Modals ── */
-        function badgeOf(status, partial) {
-            if (partial) return { cls: 'b-partial', text: 'TP1 PARTIAL · running' };
-            if (['TP', 'TP1', 'TP2'].includes(status)) return { cls: 'b-tp', text: 'TP ✓ win' };
-            if (status === 'SL') return { cls: 'b-sl', text: 'SL ✗ loss' };
-            if (status === 'MANUAL_CLOSE') return { cls: 'b-other', text: 'manual close' };
-            return { cls: 'b-other', text: status };
+        /* ── 📒 實盤紀錄 ──────────────────────────────────────────────────
+           Renders forward_record.board(). Every figure comes from the book it
+           describes; nothing is recomputed here and no verdict is written here
+           — the word comes from the server, in reality.py's vocabulary, or the
+           row shows an em dash. A manufactured grade on a page that lists
+           engines side by side is the worst bug available to it. */
+        function frT(zh, en) { return window.wolfT ? window.wolfT(zh, en) : zh; }
+        function frNum(v, unit, digits) {
+            if (v === null || v === undefined) return '—';
+            const s = Number(v).toFixed(digits === undefined ? 2 : digits);
+            return (Number(v) > 0 ? '+' : '') + s + (unit === 'R' ? 'R' : '%');
         }
-        function openPnlBreakdown() {
-            const rows = ANALYTICS.pnl_contributors || [];
-            const fmt = v => `${v > 0 ? '+' : ''}${v}%`;
-            document.getElementById('pnl-realized').textContent = fmt(ANALYTICS.pnl_realized || 0);
-            document.getElementById('pnl-realized').className = (ANALYTICS.pnl_realized || 0) >= 0 ? 'win' : 'loss';
-            const oe = document.getElementById('pnl-open');
-            oe.textContent = fmt(ANALYTICS.pnl_open || 0); oe.className = (ANALYTICS.pnl_open || 0) >= 0 ? 'win' : 'loss';
-            const te = document.getElementById('pnl-total');
-            te.textContent = fmt(ANALYTICS.pnl_total || 0); te.className = (ANALYTICS.pnl_total || 0) >= 0 ? 'win' : 'loss';
-            document.getElementById('pnl-table-body').innerHTML = rows.length ? rows.map(r => {
-                const b = badgeOf(r.status, r.partial);
-                const c = r.pnl > 0 ? 'win' : r.pnl < 0 ? 'loss' : '';
-                return `<div class="pnl-row"><span class="pnl-sym">${r.symbol}<small>${r.direction}</small></span><span><span class="pnl-badge ${b.cls}">${b.text}</span></span><span class="pnl-val ${c}">${r.pnl > 0 ? '+' : ''}${r.pnl}%</span></div>`;
-            }).join('') : '<div class="pnl-empty">No booked P&L yet.</div>';
-            document.getElementById('pnl-modal').classList.add('open');
+        function frCol(v) {
+            if (v === null || v === undefined) return 'var(--wolf-muted)';
+            return Number(v) > 0 ? WOLF.long : Number(v) < 0 ? WOLF.short : WOLF.muted;
         }
-        function closePnlBreakdown() { document.getElementById('pnl-modal').classList.remove('open'); }
-        function tierBadge(outcome, status) {
-            switch (outcome) {
-                case 'WIN': return { cls: 'b-tp', text: 'WIN ✓' };
-                case 'LOSS': return { cls: 'b-sl', text: 'LOSS ✗' };
-                case 'PARTIAL': return { cls: 'b-partial', text: 'IN TRADE · TP1 banked' };
-                case 'PENDING': return { cls: 'b-pending', text: 'ACTIVE' };
-                case 'CLOSED': return { cls: 'b-other', text: 'manual close' };
-                default: return { cls: 'b-other', text: status };
-            }
+        const FR_VC = {'positive': 'LONG', 'probably positive': 'LONG',
+                       'negative': 'SHORT', 'probably negative': 'SHORT'};
+        let FR_DATA = null, FR_FILTER = 'all';
+
+        function frGroups(d) {
+            const G = [
+              ['pct', frT('交易紀錄 · 以 % 結算', 'Settled trades — in %'),
+               frT('固定時間出場、沒有停損，所以一筆的結果就是部位的漲跌幅。',
+                   'A fixed-time exit with no stop, so a trade settles as a percent of the position.')],
+              ['R', frT('交易紀錄 · 以 R 結算', 'Settled trades — in R'),
+               frT('有停損，所以一筆是「賺賠了幾倍的風險」。R 和 % 不能相加。',
+                   'These carry a stop, so a trade is a multiple of what it risked. R and % are not addable.')],
+              ['horizon', frT('觀察紀錄 · 沒有進場', 'Observations — no position taken'),
+               frT('這兩個引擎不給進場價、停損或目標，所以沒有「一筆」。這裡是警報後固定時間的漲跌幅，不是交易結果。',
+                   'These two ship no entry, stop or target, so there is no trade. This is the forward move at a fixed horizon — not a result.')]
+            ];
+            return G.map(([unit, title, note]) => {
+                const rows = (d.engines || []).filter(e => e.unit === unit);
+                if (!rows.length) return '';
+                const isObs = unit === 'horizon';
+                const head = `<div class="fr-row head"><span>${frT('引擎','Engine')}</span>` +
+                    `<span>n</span><span>${isObs ? frT('平均','mean') : frT('每筆','per trade')}</span>` +
+                    `<span>${frT('中位數','median')}</span>` +
+                    `<span>${isObs ? frT('上漲率','up') : frT('勝率','win')}</span>` +
+                    `<span>${frT('判定','verdict')}</span></div>`;
+                return `<div class="fr-grp"><h4>${title}</h4><p class="fr-note">${note}</p>` +
+                       head + rows.map(e => frEngineRow(e, isObs)).join('') + `</div>`;
+            }).join('');
         }
-        function openTierBreakdown(tier) {
-            const rows = (ANALYTICS.tier_breakdown && ANALYTICS.tier_breakdown[tier]) || [];
-            document.getElementById('tier-title').textContent = (tier === '6' ? '6+ Light' : tier + '-Light') + ' Setups';
-            const wins = rows.filter(r => r.outcome === 'WIN').length;
-            const losses = rows.filter(r => r.outcome === 'LOSS').length;
-            const stillIn = rows.filter(r => r.outcome === 'PARTIAL' || r.outcome === 'PENDING').length;
-            const decided = wins + losses;
-            document.getElementById('tier-wins').textContent = wins;
-            document.getElementById('tier-losses').textContent = losses;
-            document.getElementById('tier-open').textContent = stillIn;
-            document.getElementById('tier-wr').textContent = (decided ? Math.round(wins / decided * 1000) / 10 : 0) + '%';
-            document.getElementById('tier-sub').textContent = `${rows.length} signals · ${decided} decided · ${stillIn} still active`;
-            document.getElementById('tier-table-body').innerHTML = rows.length ? rows.map(r => {
-                const b = tierBadge(r.outcome, r.status);
-                const pnlTxt = (r.pnl === null || r.pnl === undefined) ? '<span class="muted">—</span>' : `${r.pnl > 0 ? '+' : ''}${r.pnl}%`;
-                const c = r.pnl > 0 ? 'win' : r.pnl < 0 ? 'loss' : '';
-                return `<div class="pnl-row"><span class="pnl-sym">${r.symbol}<small>${r.direction}</small></span><span><span class="pnl-badge ${b.cls}">${b.text}</span></span><span class="pnl-val ${c}">${pnlTxt}</span></div>`;
-            }).join('') : '<div class="pnl-empty">No signals in this tier yet.</div>';
-            document.getElementById('tier-modal').classList.add('open');
+
+        function frEngineRow(e, isObs) {
+            const v = e.verdict || {};
+            const word = v.zh ? frT(v.zh, v.en || v.zh) : '—';
+            const col = FR_VC[v.tag] === 'LONG' ? WOLF.long
+                      : FR_VC[v.tag] === 'SHORT' ? WOLF.short : WOLF.muted;
+            /* n is the LIFETIME tally; `kept` is how many rows the book still
+               holds. 820 settled zone trades against 400 retained — the
+               per-trade figure covers all 820 and the log below can only show
+               400, so the difference is printed rather than left to be
+               discovered by counting. */
+            const kept = (e.kept != null && e.n != null && e.kept < e.n)
+                ? `<u>${frT('保留 ','keeps ')}${e.kept}</u>` : '';
+            const open = e.open ? `<u>${e.open} ${frT('未平倉','open')}</u>` : '';
+            const rate = isObs ? e.up_pct : e.wr;
+            return `<a class="fr-row" href="/strategies" style="text-decoration:none;color:inherit;">
+                <span class="fr-nm"><b>${e.zh ? frT(e.zh, e.en) : e.key}</b><i>${e.key}${
+                    e.horizon ? ' · +' + e.horizon + 'h' : ''}</i></span>
+                <span class="fr-n">${e.n == null ? '—' : e.n}${kept || open}</span>
+                <span class="fr-v" style="color:${frCol(e.per_trade)}">${frNum(e.per_trade, e.unit, 3)}</span>
+                <span class="fr-v" style="color:${frCol(e.median)}">${frNum(e.median, e.unit, 3)}</span>
+                <span class="fr-v">${rate == null ? '—' : Number(rate).toFixed(1) + '%'}<small>${
+                    isObs ? frT('收高比例','closed higher') : ''}</small></span>
+                <span class="fr-tag" style="color:${col};background:color-mix(in srgb, ${col} 14%, transparent)">${word}</span>
+            </a>`;
         }
-        function closeTierBreakdown() { document.getElementById('tier-modal').classList.remove('open'); }
-        document.addEventListener('keydown', e => { if (e.key === 'Escape') { closePnlBreakdown(); closeTierBreakdown(); } });
+
+        function frMonths(d) {
+            const months = new Set();
+            (d.engines || []).forEach(e => Object.keys(e.months || {}).forEach(m => months.add(m)));
+            const order = [...months].sort();
+            if (!order.length) return `<div class="hint">${frT('還沒有結算完成的月份','no settled month yet')}</div>`;
+            return (d.engines || []).filter(e => Object.keys(e.months || {}).length).map(e => {
+                const cells = order.map(m => {
+                    const b = (e.months || {})[m];
+                    if (!b) return `<span class="fr-m" style="opacity:.35">${m} —</span>`;
+                    const col = frCol(b.sum);
+                    return `<span class="fr-m" style="color:${col}">${m} <b>${
+                        frNum(b.sum, e.unit, 1)}</b> · ${b.n}${frT(' 筆',' trades')}</span>`;
+                }).join('');
+                return `<div class="fr-mrow"><span class="fr-nm"><b>${frT(e.zh, e.en)}</b><i>${
+                    e.unit === 'R' ? 'R' : '%'}</i></span><span class="fr-mcell">${cells}</span></div>`;
+            }).join('');
+        }
+
+        function frLog() {
+            const d = FR_DATA; if (!d) return;
+            const rows = (d.trades || []).filter(t => FR_FILTER === 'all' || t.engine === FR_FILTER);
+            document.getElementById('fr-log').innerHTML = rows.length ? rows.slice(0, 200).map(t => {
+                const col = frCol(t.result);
+                const when = t.ts ? new Date(t.ts * 1000).toLocaleString() : '—';
+                return `<tr><td style="color:var(--wolf-muted)">${when}</td>` +
+                       `<td>${frT(t.zh, t.en)}</td><td><b>${t.base || '—'}</b></td>` +
+                       `<td style="color:var(--wolf-muted)">${t.side || '—'}</td>` +
+                       `<td style="text-align:right">${t.entry == null ? '—' : wolfPx(t.entry)}</td>` +
+                       `<td style="text-align:right">${t.exit == null ? '—' : wolfPx(t.exit)}</td>` +
+                       `<td style="text-align:right;color:${col};font-weight:800">${
+                            frNum(t.result, t.unit, 2)}</td></tr>`;
+            }).join('') : `<tr><td colspan="7" class="hint">${
+                frT('這個引擎還沒有結算完成的交易','no settled trade for this engine yet')}</td></tr>`;
+            const shown = Math.min(rows.length, 200);
+            document.getElementById('fr-log-meta').textContent =
+                shown < rows.length ? frT(`最近 ${shown} 筆，共 ${rows.length} 筆`,
+                                          `latest ${shown} of ${rows.length}`)
+                                    : frT(`${rows.length} 筆`, `${rows.length} trades`);
+        }
+
+        function frFilters(d) {
+            const opts = [['all', frT('全部', 'All')]].concat(
+                (d.engines || []).filter(e => e.unit !== 'horizon')
+                                 .map(e => [e.key, frT(e.zh, e.en)]));
+            document.getElementById('fr-filters').innerHTML = opts.map(([k, label]) =>
+                `<button class="fr-f${k === FR_FILTER ? ' on' : ''}" data-fr="${k}">${label}</button>`).join('');
+        }
+        document.addEventListener('click', ev => {
+            const b = ev.target.closest && ev.target.closest('.fr-f');
+            if (!b) return;
+            FR_FILTER = b.dataset.fr;
+            document.querySelectorAll('.fr-f').forEach(x => x.classList.toggle('on', x === b));
+            frLog();
+        });
+
+        async function loadForwardRecord() {
+            const r = await fetch('/api/forward_record');
+            const d = await r.json();
+            FR_DATA = d;
+            document.getElementById('fr-groups').innerHTML = frGroups(d);
+            document.getElementById('fr-months').innerHTML = frMonths(d);
+            frFilters(d); frLog();
+            document.getElementById('fr-meta').textContent =
+                frT(`${d.settled} 筆已結算 · ${d.open} 筆進行中 · ${d.observed} 次觀察`,
+                    `${d.settled} settled · ${d.open} open · ${d.observed} observations`);
+            const sum = document.getElementById('fr-summary');
+            if (sum) sum.innerHTML = (d.engines || []).filter(e => e.n).slice(0, 6).map(e => {
+                const v = e.verdict || {};
+                return `<div class="sim-chip"><div class="k">${frT(e.zh, e.en)}</div>` +
+                       `<div class="v" style="color:${frCol(e.per_trade)}">${frNum(e.per_trade, e.unit, 2)}</div>` +
+                       `<div class="hint">n=${e.n}${v.zh ? ' · ' + frT(v.zh, v.en || v.zh) : ''}</div></div>`;
+            }).join('') || `<div class="hint">${frT('還沒有結算完成的紀錄','nothing settled yet')}</div>`;
+        }
 
         /* ── Boot: honour #hash deep link, default to overview ── */
         const startTab = (location.hash || '#overview').slice(1);
-        activateTab(['overview', 'binance', 'bybit', 'signals', 'log'].includes(startTab) ? startTab : 'overview');
-        wolfPoll(() => { if (tabInit.log && document.getElementById('tab-log').classList.contains('active')) fetchPerformanceLive(); }, 30000);
+        activateTab(['overview', 'binance', 'bybit', 'record'].includes(startTab) ? startTab : 'overview');
+        /* The books settle on the scanner's cadence, not per second — a faster
+           poll would re-read eight JSON files to move nothing. */
+        wolfPoll(() => { const p = document.getElementById('tab-record');
+                         if (p && p.classList.contains('active')) loadForwardRecord(); }, 120000);
     </script>
 </body>
 </html>

@@ -87,13 +87,26 @@ def test_the_page_renders_the_banner(monkeypatch):
     c = A.app.test_client()
     _as_admin(c)
     body = c.get("/performance").get_data(as_text=True)
-    assert "對帳" in body
+    # ⚠️ WHAT THIS ASSERTS CHANGED ON 2026-09-13, and the old assertion would
+    # now be wrong rather than merely stale. The banner used to reconcile the
+    # TRACKED RECORD against the exchanges, because that record contained
+    # phantom entries — signals scored as trades whose order never filled. That
+    # record was retired and wiped; every engine on the page is paper BY DESIGN,
+    # so there is no gap to reconcile and claiming one would be the invention.
+    #
+    # What survives is the contract underneath it: the page must state the
+    # paper/real distinction, and must print the exchange figure only when the
+    # exchange could actually be read.
+    assert "實盤紀錄是紙上紀錄" in body, "the paper/real distinction is not stated"
     assert "交易所實際淨損益" in body        # the summed figure reached the page too
+    assert str(OK_REAL["net"] + OK_BYBIT["net"]) in body or \
+        f'{OK_REAL["net"] + OK_BYBIT["net"]:.2f}' in body, \
+        "the summed exchange P&L is not the one shown"
 
 
 def test_the_page_hides_the_banner_when_it_cannot_tell(monkeypatch):
     """The other half of the contract: with no usable exchange data the page
-    must stay SILENT rather than imply the tracked record is phantom."""
+    must print no exchange figure at all rather than a zero."""
     import executor as _ex
     import strategy3_exec as _s3
     monkeypatch.setattr(_ex, "realized_pnl_summary", lambda *a, **k: DEAD)
@@ -103,5 +116,10 @@ def test_the_page_hides_the_banner_when_it_cannot_tell(monkeypatch):
     c = A.app.test_client()
     _as_admin(c)
     body = c.get("/performance").get_data(as_text=True)
-    assert body.count("對帳") == 0
+    # A dash, never a zero: an unreadable exchange is not "no trades".
+    assert "讀不到交易所紀錄" in body, "the page invented an exchange figure"
+    assert "交易所實際淨損益" not in body
+    # The paper/real statement is always true, so it is always shown — it does
+    # not depend on reaching the exchange.
+    assert "實盤紀錄是紙上紀錄" in body
     assert "<title" in body                  # the page still rendered fine

@@ -65,7 +65,32 @@ def stats(segment: str = "all") -> dict:
 # is only 0.50 × ATR50 thick — a MEDIAN STOP OF 0.94%, on which a round trip
 # of 0.055%/side plus 10bp/side slippage costs 0.339R. The indicator is right
 # about where price turns; this repo's stop rule is what loses the money.
+# ⚠️ THIS REPLAY IS A 2R BRACKET. THE ENGINE RUNS 3R.
+#
+# Verified three independent ways on 2026-09-08:
+#   · the arithmetic only closes at 2R — gross = wr x TP_R - (1-wr) gives
+#     0.389x2 - 0.611 = +0.167, matching the stated +0.168; at 3R it would be
+#     +0.556. The PF and the net figure reconcile at 2R and nowhere else.
+#   · .env sets ZONE_TP_R=3, so zones.TP_R is 3.0 with config loaded.
+#   · every one of the 400 recorded closes since 2026-08-30 carries rr 3.0.
+#
+# So these numbers describe a bracket the engine stopped running nine days
+# before anyone noticed, and they were the panel's HEADLINE. The dashboard now
+# leads with the settled book instead and every cut below is labelled 回測 2R.
+#
+# AND THE GROSS EDGE IS NOT THERE EITHER. +0.168R has three independent
+# contradictions, all on the same detector: this module's own closed book
+# reads -0.004R gross, the Bybit book +0.039R, and labs/extract.py over 10,411
+# signals x 180 days reads -0.010R — indistinguishable from picking the side
+# by coin flip, which is [[zone-side-is-a-coin]]. Whatever this 493-signal
+# window caught, three larger records do not reproduce it.
+#
+# Left in place rather than deleted because it is the honest record of what
+# was measured and when, and because deleting a superseded number is how a
+# page ends up unable to explain why it once said something else. It is
+# LABELLED, not trusted.
 MEASURED = {
+    "bracket_r": 2.0, "superseded_on": "2026-08-30",
     "n": 493, "exp": -0.171, "ci": [-0.300, -0.042], "wr": 38.9, "pf": 0.79,
     # The whole story in two lines.
     "gross": {"n": 493, "exp": 0.168, "ci": [0.039, 0.298]},
@@ -91,6 +116,74 @@ MEASURED = {
 }
 
 
+# ── 2026-09-13: CAN A MORE PRECISE ENTRY FIX IT? ────────────────────────────
+# Asked by the owner: "the signal isn't really precise". Measured before any
+# rule changed (the lab is pre-registered in its own docstring), on data this
+# repo had never used for zones: 60 Binance USDT perps by volume, 120 days of
+# 5m candles, with 15m RESAMPLED from those same bars so the two timeframes
+# cannot disagree about a price. 8,410 signals from the live engine at the live
+# settings (3R, 6h cooldown, 0.5-6% stop), settled on 5m bars, stop first when
+# both touch, first 5m bar after the signal skipped.
+#
+# Each variant changes only HOW the same signals are entered. Every trade gets
+# a twin on the same bar with the side flipped, so `edge` is what the direction
+# is worth over a coin — the one number no exit rule can manufacture.
+#
+#   A  enter at the 15m close (today)
+#   B  only when the 5m bar touches ANY strong 5m level (the old tf5)
+#   C  only when a strong 5m level overlaps the 15m zone
+#   D  wait up to an hour for a 5m rejection candle at the zone, enter on it
+#   E  enter at the next 5m open after the ~4 min record latency
+#   F  B and C together: the 5m bar touches a 5m level at the SAME price (ships)
+#
+# RESULT: none of them gives the direction information. Every edge interval
+# contains zero, and the 5m rejection trigger is the worst of the five. After
+# costs all of them lose 0.36-0.45R a trade, because the stop is the zone edge
+# (median 0.85%) and a third of trades are stopped inside the first hour.
+#
+# The ONE split that held in all four halves is by signal kind: BREAKS were
+# worse than their own coin flip in every half, pooled CI clear of zero, and
+# they were 62% of what the board showed. They are no longer recorded
+# (zones.SIGNAL_KINDS). Bounces were not worse than a coin; they are not proven
+# either, and net of costs they still lose.
+MEASURED_PRECISION = {
+    "date": "2026-09-13",
+    "window": "60 Binance USDT perps × 120 days of 5m (15m resampled from the same bars)",
+    "method": "same signals, entry varied; each trade vs a flipped-side twin on the same bar; "
+              "day-clustered bootstrap; halves = symbols 1/2, time 1/2",
+    "variants": {
+        "A": {"label_zh": "15m 收盤進場（原本）", "label_en": "enter at the 15m close (before)",
+              "n": 8410, "gross": -0.053, "edge": -0.044, "edge_ci": [-0.129, 0.041],
+              "net": -0.413, "net_ci": [-0.467, -0.362], "stop_1h_pct": 35},
+        "B": {"label_zh": "5m 碰到任一區間才進", "label_en": "5m touches any level",
+              "n": 1686, "gross": -0.038, "edge": -0.046, "edge_ci": [-0.193, 0.097],
+              "net": -0.408, "net_ci": [-0.500, -0.325], "stop_1h_pct": 40},
+        "C": {"label_zh": "5m 區間與 15m 重疊才進", "label_en": "5m level overlaps the 15m zone",
+              "n": 3692, "gross": -0.019, "edge": -0.008, "edge_ci": [-0.116, 0.093],
+              "net": -0.373, "net_ci": [-0.439, -0.312], "stop_1h_pct": 34},
+        "D": {"label_zh": "等 5m 反轉 K 再進", "label_en": "wait for a 5m rejection candle",
+              "n": 3436, "gross": -0.050, "edge": -0.081, "edge_ci": [-0.174, 0.016],
+              "net": -0.453, "net_ci": [-0.510, -0.388], "stop_1h_pct": 38},
+        "E": {"label_zh": "延遲 4 分鐘再進", "label_en": "enter 4 min later (record latency)",
+              "n": 7210, "gross": -0.034, "edge": -0.021, "edge_ci": [-0.121, 0.083],
+              "net": -0.364, "net_ci": [-0.428, -0.299], "stop_1h_pct": 30},
+        "F": {"label_zh": "5m 同價位區間（現在的 5m ✓）", "label_en": "5m level at the same price (today's 5m ✓)",
+              "n": 1300, "gross": -0.022, "edge": -0.005, "edge_ci": [-0.165, 0.160],
+              "net": -0.409, "net_ci": [-0.500, -0.310], "stop_1h_pct": 42},
+    },
+    "kinds": {
+        "bounce": {"label_zh": "反彈守住", "label_en": "level held",
+                   "n": 3221, "gross": -0.023, "edge": 0.069, "edge_ci": [-0.043, 0.181],
+                   "net": -0.373, "net_ci": [-0.437, -0.296],
+                   "halves": [0.057, 0.079, -0.009, 0.158], "stop_1h_pct": 30},
+        "break": {"label_zh": "突破", "label_en": "breakout",
+                  "n": 5189, "gross": -0.072, "edge": -0.114, "edge_ci": [-0.221, -0.014],
+                  "net": -0.438, "net_ci": [-0.506, -0.370],
+                  "halves": [-0.153, -0.078, -0.126, -0.100], "stop_1h_pct": 38},
+    },
+}
+
+
 def basis() -> dict:
     """The zone book's own terms. It shares flip's settle logic and its
     concurrency cap, but NOT its stop rule: the stop sits beyond the far side
@@ -103,6 +196,13 @@ def basis() -> dict:
               f"{zones.MIN_STOP_PCT * 100:.1f}%–{zones.MAX_STOP_PCT * 100:.1f}% "
               "之間就不進場）",
         "tp": f"停損距離 × {zones.TP_R:g}",
+        # Which of the indicator's two signals is recorded, and since when —
+        # the lifetime tally before this date holds both kinds.
+        "kinds": ("只記錄「反彈守住」；突破訊號自 " + zones.KINDS_SINCE +
+                  " 起不記錄（實測方向比擲硬幣還差）")
+                 if zones.SIGNAL_KINDS == ("bounce",) else
+                 "記錄：" + "、".join({"bounce": "反彈守住", "break": "突破"}[k]
+                                    for k in zones.SIGNAL_KINDS),
     })
 
 
@@ -118,6 +218,10 @@ def web_view(limit: int = 20) -> dict:
     for k in ("measured", "measured_oos", "measured_seq"):
         v.pop(k, None)
     v["measured"] = MEASURED
+    v["measured_precision"] = MEASURED_PRECISION
+    import zones
+    v["signal_kinds"] = list(zones.SIGNAL_KINDS)
+    v["kinds_since"] = zones.KINDS_SINCE
     # Same reason as the MEASURED swap above: flip's basis describes flip's
     # stop rule, and these signals do not use it.
     v["basis"] = basis()

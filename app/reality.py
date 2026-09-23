@@ -212,6 +212,52 @@ def tag(r: dict) -> str:
     return "positive" if exact else "probably positive"
 
 
+# ── the same verdict, in two words ──────────────────────────────────────────
+# tag() is the vocabulary; these are its short forms, and they exist so the
+# compact chip on a panel header says the SAME thing as the sentence in that
+# panel's drawer. Before this, zones and flips carried a server tag while
+# thrust and vegas carried only a 32-character sentence, so a chip built from
+# what was available would have said different kinds of thing on different
+# panels — which is the drift the redesign is meant to end.
+#
+# The browser may not invent these words (see the evidence-language rules): it
+# maps a server tag to a COLOUR, and prints a server string. So both languages
+# ship from here.
+SHORT_ZH = {
+    "negative": "負期望值", "probably negative": "偏負",
+    "no edge": "無優勢", "positive": "正期望值",
+    "probably positive": "偏正", "too few": "樣本不足",
+}
+SHORT_EN = {
+    "negative": "negative", "probably negative": "likely negative",
+    "no edge": "no edge", "positive": "positive",
+    "probably positive": "likely positive", "too few": "too few",
+}
+
+
+def short_words(t: str) -> tuple:
+    """(zh, en) for a tag, or (None, None) for one nobody defined."""
+    return SHORT_ZH.get(t), SHORT_EN.get(t)
+
+
+def tag_from_ci(exp, lo, hi, n: int = 0, exact: bool = False) -> str:
+    """The same verdict vocabulary for an engine that ships a CI but no row.
+
+    thrust and vegas hold their evidence in a MEASURED dict rather than in a
+    reality row, so they had no tag at all. Deriving it from their own numbers
+    keeps one vocabulary without asking them to restate a judgement by hand.
+    """
+    if exp is None or lo is None or hi is None:
+        return "too few"
+    if n and n < MIN_N_FOR_VERDICT:
+        return "too few"
+    if lo <= 0 <= hi:
+        return "no edge"
+    if exp < 0:
+        return "negative" if exact else "probably negative"
+    return "positive" if exact else "probably positive"
+
+
 def basis_note(rows: list) -> str:
     """The single sentence the table's tags all mean, chosen from what is on
     the board so it never claims more than the rows do."""
@@ -352,3 +398,81 @@ def board(path: str = None, cohort: str = "all", rule: str = SO.BASE_RULE) -> di
 
 def _fmt_env() -> str:
     return os.path.basename(STATE_FILE)
+
+
+# ── the weighted-composite study ────────────────────────────────────────────
+COMPOSITE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                              "composite_score_study.json")
+
+# Plain-language names for the ablation variants. `structure` is the one worth
+# naming carefully: it is the OI-plus-taker-flow term that carries the largest
+# weight in every product of this shape, and it is the whole marketing claim —
+# "看見價格底下的資金流、持倉結構".
+VARIANT_ZH = {
+    "composite (their weights)": "完整加權評分",
+    "only structure": "只用 資金流／持倉結構（權重最大的那項）",
+    "only mom_1h": "只用 1 小時動能",
+    "only mom_24h": "只用 24 小時動能",
+    "only funding": "只用 資金費率",
+    "only ls_ratio": "只用 多空比",
+    "only rel_btc": "只用 相對 BTC 強弱",
+    "equal weights": "所有因子等權重",
+}
+VARIANT_EN = {
+    "composite (their weights)": "full weighted score",
+    "only structure": "flow / positioning structure alone (the heaviest term)",
+    "only mom_1h": "1h momentum alone",
+    "only mom_24h": "24h momentum alone",
+    "only funding": "funding rate alone",
+    "only ls_ratio": "long/short ratio alone",
+    "only rel_btc": "strength vs BTC alone",
+    "equal weights": "every factor equally weighted",
+}
+
+
+def composite_study(path: str = None) -> dict:
+    """The weighted-score study, for the page. {} when it has not been run.
+
+    WHY THIS IS ON THE MEASUREMENT PAGE AND NOT IN MARKETING COPY. Products
+    that grade coins with an additive scorecard ("+40 分 市場結構, +8 分 動能")
+    are the dominant shape in this market, and this project refuses to build
+    one — coin_analysis says so in its own docstring. Refusing is only honest
+    if the refusal was tested, so labs/rival_score.py builds the scorecard,
+    ranks every liquid perp by it hour by hour, and measures the picks against
+    the mean of every coin scored in that SAME hour. Market direction cancels;
+    what is left is whether the ranking picks better than a dart.
+
+    The variants are the point. A composite that cannot beat its own single
+    strongest term is not combining information, it is decorating one factor.
+    """
+    try:
+        with open(path or COMPOSITE_FILE, encoding="utf-8") as f:
+            d = json.load(f) or {}
+    except Exception:  # noqa: BLE001 — an unrun study is absent, not zero
+        return {}
+    out = []
+    for v in d.get("variants") or ():
+        tag_ = v.get("tag") or ""
+        lo, hi = (v.get("day_ci") or [None, None])[:2]
+        out.append({
+            "key": tag_,
+            "zh": VARIANT_ZH.get(tag_, tag_), "en": VARIANT_EN.get(tag_, tag_),
+            "edge": (v.get("edge") or {}).get("24"),
+            "median": (v.get("median") or {}).get("24"),
+            "lo": lo, "hi": hi,
+            "days": v.get("days"), "days_positive": v.get("days_positive"),
+            "deciles": v.get("deciles"),
+            # The verdict comes from the DAY-CLUSTERED interval, never the
+            # hourly one: consecutive hours hold largely the same top five, so
+            # the hourly interval counts one trade many times and every
+            # variant looks significant through it.
+            "tag": tag_from_ci((v.get("edge") or {}).get("24"), lo, hi,
+                               n=(v.get("days") or 0) * 30),
+        })
+    return {
+        "ran_ts": d.get("ran_ts"), "window_days": d.get("window_days"),
+        "variants": out,
+        "market_24h": (d.get("variants") or [{}])[0].get("market_24h"),
+        "coins": (d.get("variants") or [{}])[0].get("coins"),
+        "top_n": (d.get("variants") or [{}])[0].get("top_n"),
+    }

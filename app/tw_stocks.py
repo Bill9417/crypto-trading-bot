@@ -60,6 +60,9 @@ TP_ATR = 5.0
 MAX_HOLD = 60
 COOLDOWN_DAYS = 10      # don't re-alert the same stock while it likely still runs
 MAX_SHOW = 10
+# Trading days without a LINE morning brief before the 14:00 scan stops
+# assuming that job is alive and pushes its own digest.
+LINE_CATCHUP_DAYS = 2
 RETRY_SEC = 1800        # min gap between failed fetch attempts
 FETCH_GAP = 0.12        # polite spacing between Yahoo requests, success or not
 
@@ -270,6 +273,36 @@ def _append_outcome(rec: dict, source: str = "live") -> bool:
     return True
 
 
+def cost_r_of(row: dict) -> float:
+    """This trade's round-trip cost, in units of its OWN R.
+
+    R is (entry - stop), so a fixed percentage cost is a BIGGER fraction of R
+    on a tight stop than a wide one. Measured on the nine settled rows: 0.034R
+    where the stop was 17.25% and 0.100R where it was 5.87%.
+
+    Charged because the page puts this record directly under a block headed
+    "5 年真實回測，扣掉台股手續費與證交稅" — the backtest beside it is NET and
+    the record was GROSS, so the two were not comparable and the record was the
+    flattering one. Worth -0.060R per trade here (+9.20R gross, +8.66R net).
+
+    The rate comes from NULL_STUDY, which is the same number the page and the
+    digest quote, so the three cannot drift apart.
+
+    DERIVED AT READ TIME, not stored. Every row already carries the entry and
+    the stop, so old rows are costed correctly without rewriting the ledger a
+    third time — and a rate change re-costs the whole history rather than only
+    what came after it.
+    """
+    entry = row.get("entry") or row.get("ref")
+    sl = row.get("sl")
+    if not (entry and sl and entry > sl):
+        return 0.0
+    stop_pct = (entry - sl) / entry * 100.0
+    if stop_pct <= 0:
+        return 0.0
+    return NULL_STUDY["cost_pct"] / stop_pct
+
+
 def record_stats(rows: list) -> dict:
     """Honest tally over ledger rows: counts, win rate, total/average R.
 
@@ -282,8 +315,12 @@ def record_stats(rows: list) -> dict:
     # "we lost track of it" is not an outcome, and folding it into timeouts
     # would claim the clock ran out when what ran out was the data.
     un = sum(1 for r in rows if r.get("kind") == "unresolved")
-    scored = [r["r"] for r in rows if r.get("r") is not None]
+    # NET, because the backtest printed above this record is net. Gross is
+    # kept alongside so the cost is visible rather than silently baked in.
+    scored_g = [r["r"] for r in rows if r.get("r") is not None]
+    scored = [r["r"] - cost_r_of(r) for r in rows if r.get("r") is not None]
     total_r = sum(scored)
+    gross_r = sum(scored_g)
     decided = tp + sl
     # WHEN, not just how much. "累計成績" reads as a standing track record;
     # these nine rows exited across eight calendar days, five of them on one
@@ -303,6 +340,10 @@ def record_stats(rows: list) -> dict:
             "win_pct": round(tp / decided * 100, 1) if decided else None,
             "total_r": round(total_r, 2),
             "avg_r": round(total_r / len(scored), 3) if scored else None,
+            "gross_r": round(gross_r, 2),
+            "avg_gross_r": (round(gross_r / len(scored), 3) if scored else None),
+            "cost_r": round(gross_r - total_r, 2),
+            "cost_pct": NULL_STUDY["cost_pct"],
             "first_exit": exits[0] if exits else None,
             "last_exit": exits[-1] if exits else None,
             "first_signal": signals[0] if signals else None,
@@ -637,8 +678,24 @@ def adjust_for_corporate_action(rec: dict, rows: list) -> float:
         return 1.0            # the signal bar is out of range — nothing to anchor to
     ratio = ref / close0
     # Bounded: a ratio outside this is a data fault, not a corporate action,
-    # and rescaling on it would invent levels rather than repair them.
-    if abs(ratio - 1.0) <= ADJ_TOL or not (0.01 < ratio < 100.0):
+    # and rescaling on it would invent levels rather than repair them. It is
+    # checked BEFORE the anchor is stored, so a bad close never becomes the
+    # thing later scans measure against.
+    # THE ANCHOR IS RECORDED EITHER WAY. `adj_ratio` is provenance — the ratio
+    # that WAS applied — and it stays on the row forever, so it cannot answer
+    # "is this row still off-scale". Reading it as if it could is what made the
+    # guard below fail on a row that had been repaired correctly: a guard that
+    # fires on success blocks every deploy and trains the reader to ignore it.
+    #
+    # `adj_ref_close` is the close `ref` is anchored to. After a repair the two
+    # agree by construction, so an offline check of ref against it catches the
+    # two things that actually go wrong: a repair that did not take, and a
+    # later write that moved `ref` without going back through this function.
+    if not (0.01 < ratio < 100.0):
+        return 1.0            # a data fault, not a corporate action — do not
+                              # anchor anything to a close this far off
+    rec["adj_ref_close"] = close0
+    if abs(ratio - 1.0) <= ADJ_TOL:
         return 1.0
     for k in ("ref", "sl", "tp", "peak", "trail"):
         v = rec.get(k)
@@ -811,7 +868,8 @@ def build_scorecard_plain(now, card: dict, record: dict = None) -> str:
         if record.get("avg_r") is not None:
             sign = "+" if record["total_r"] >= 0 else ""
             lines.append(f"　合計 {sign}{record['total_r']:.1f}R"
-                         f"（平均每筆 {record['avg_r']:+.2f}R）")
+                         f"（平均每筆 {record['avg_r']:+.2f}R"
+                         "，已扣手續費與證交稅）")
         if record["total"] < 30:
             lines.append("　⚠️ 樣本還太少，這個數字現在只能參考，不能當結論")
 
@@ -830,7 +888,7 @@ def scorecard_tick() -> bool:
     card = weekly_scorecard(state, now)
     plain = build_scorecard_plain(now, card, all_time_record(source="live"))
     import line_push
-    sent = line_push.enabled() and line_push.send(plain)
+    sent = line_push.enabled() and line_push.send(plain, tier="weekly")
     state["scorecard_sent_week"] = f"{card['iso_year']}-W{card['iso_week']:02d}"
     _save_state(state)
     return sent
@@ -1055,9 +1113,30 @@ def tick() -> bool:
     sent = telegram_utils.send_message(msg, parse_mode="HTML", force=True,
                                        channel="twstocks")
     plain = build_digest_plain(now, reg, setups)
+    # NOT pushed to LINE on a normal day. The 14:00 scan's own text says
+    # "進場參考（明日開盤附近）", so these picks were always for the next
+    # session — they ride out with tomorrow's 08:00 美股 brief as ONE message
+    # instead of two. LINE bills per member (4), so the second push cost 4 of
+    # 200 every trading day for information nobody could act on until the
+    # morning. Telegram, which has no quota, still gets it immediately above.
+    #
+    # The exception is the brief going missing. Folding two messages into one
+    # also folds two failure paths into one: if the 08:00 job stops (a Yahoo
+    # outage, a stalled scanner) the 台股 plan would vanish with it, silently.
+    # So if no daily push has landed in LINE_CATCHUP_DAYS, this scan sends its
+    # own digest rather than trusting a job it cannot see.
     import line_push
-    if line_push.enabled():                # 爸爸的 LINE — card carousel when
-        line_push.send_tw_digest(now, reg, setups, plain)   # there are picks
+    if line_push.enabled() and setups:
+        try:
+            import line_budget
+            gap = line_budget.days_since("daily")
+        except Exception as exc:  # noqa: BLE001 — a ledger fault must not mute 爸爸
+            print(f"[twstocks] budget read failed ({exc}) — sending digest directly")
+            gap = None
+        if gap is None or gap >= LINE_CATCHUP_DAYS:
+            print(f"[twstocks] morning brief last sent {gap} days ago — "
+                  f"sending the 台股 digest directly")
+            line_push.send_tw_digest(now, reg, setups, plain)
     print(f"[twstocks] {today}: regime={'BULL' if reg.get('ok') else 'OFF'} "
           f"setups={len(setups)} sent={sent} trails_moved={trails_moved} "
           f"fetch_failures={failures}")

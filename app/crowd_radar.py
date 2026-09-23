@@ -13,11 +13,16 @@ the four standard reads (see `oi_read`).
 
 WHAT "MASSIVE" MEANS HERE
 Each symbol is judged against ITS OWN recent behaviour, not a number picked by
-hand. One call to Binance's public openInterestHist returns 500 × 15m bars —
-5.2 days — and the current 2h OI change is ranked against every 2h change in
-that window. Top 2% of its own history = massive. BTC's OI moving 6% and a
-mid-cap's moving 6% are not the same event, and a fixed threshold cannot tell
-them apart; a percentile can.
+hand. One call to Binance's public openInterestHist returns 1000 × 15m bars —
+10.4 days — and the current OI change is ranked against every change of the
+same duration in that window. Top 2% of its own history = massive. BTC's OI
+moving 6% and a mid-cap's moving 6% are not the same event, and a fixed
+threshold cannot tell them apart; a percentile can.
+
+FOUR DURATIONS, NOT ONE. 2h, 6h, 12h and 24h, each ranked against its own
+history, and the narrowest one that clears wins. A build that arrives over a
+day is invisible to a two-hour window at any size — see the SPAN_LADDER note,
+which is a bug report with a measurement attached.
 
 A RANK IS NOT A P-VALUE
 The windows overlap (2h changes sampled every 15m), so the ~490 samples behind
@@ -67,8 +72,67 @@ PERIOD = "15m"
 # still no measured outcome to justify a direction — see the
 # rank-is-not-a-p-value note above. Raise it deliberately, with a measurement,
 # not as a side effect.
-HIST = 500
+# Raised 500 -> 1000 on 2026-09-07, when the span ladder below was added: a
+# 24h window over 5.2 days of history has ~5 independent samples behind its
+# percentile, which is not a distribution. 1000 bars is 10.4 days.
+#
+# The cost is BYTES, not requests: same one call per symbol, same weight, but
+# 166KB instead of 83KB — measured, about 51MB a sweep across the universe and
+# roughly 18GB a day at this cadence. Paid deliberately. Requests and sweep
+# latency are the scarce resources this module is tuned around (see the live-OI
+# note below), and the alternative that saves bytes — a second call at
+# period=1h for the wide windows — spends both of them instead, adding ~47s to
+# a sweep that already runs last on a 240s clock.
+#
+# Dropping to period=1h as the ONLY fetch would be cheaper still and is the
+# wrong trade: the 2h window is what catches fast spikes, and at hourly
+# resolution its far end is up to an hour stale, which is exactly the lag the
+# live-OI call exists to remove.
+HIST = 1000
+
+# THE SPAN LADDER, and why one window was not enough.
+#
+# Reported by the owner 2026-09-07: "my OI is supposed to also catch some big
+# short, like APRUSDT". APRUSDT fell 21% in 24 hours while its open interest
+# rose 9.4% — a textbook short build — and the board never showed it.
+#
+# It was not a detection failure in the usual sense. The radar DID fire on it
+# once, at 09-06 10:43, on the first 12% leg (+5.0% OI over 2h). Then the price
+# fell another 10% and the OI kept climbing, and nothing more was said, because
+# no TWO-HOUR slice of that build ever reached 5% again. The build was real and
+# it was spread over a day; a 2h window cannot see a day.
+#
+# MEASURED 2026-09-07 — replayed over 310 swept perps, 1000 x 15m bars each
+# (10.4 days), same p98 gate and same 5% floor, one episode per coin per 6h:
+#
+#     2h only (what shipped)   279 episodes   45/day   short builds  24
+#     + 6h                     376            63/day                 33
+#     + 12h                    437            76/day                 48
+#     + 24h  (this ladder)     536           102/day                 58
+#
+# and the long-build : short-build ratio falls from 8.6x to 5.4x. It does not
+# reach parity and it should not — a dump liquidates longs at the same moment
+# it opens shorts, so the NET contract count moves less on the way down than on
+# the way up, and a symmetric |OI| gate therefore fires less often on the short
+# side no matter how it is windowed. That is the market, not the code. What the
+# ladder fixes is the half of it that WAS the code: a build too slow for a 2h
+# window was invisible at any size.
+#
+# Labelled by the NARROWEST window that fired, because a 2h spike also shows up
+# in the 24h reading that contains it — taking the widest would report every
+# spike as a day-long build. The narrowest that clears its own gate is the
+# tightest true statement: this much open interest arrived in this little time.
 SPAN_BARS = int(os.getenv("CROWD_SPAN_BARS", "8"))        # 8 × 15m = 2h
+SPAN_LADDER = tuple(int(x) for x in os.getenv(
+    "CROWD_SPAN_LADDER", "8,24,48,96").split(",") if x.strip())   # 2h 6h 12h 24h
+
+
+def _span_label(bars: int) -> str:
+    m = bars * 15
+    return f"{m}m" if m < 60 else f"{m // 60}h"
+
+
+SPAN_LABELS = tuple((_span_label(n), n) for n in sorted(SPAN_LADDER))
 
 # Top 2% of this symbol's own 2h OI moves. Deliberately not "tuned": there is
 # no measured outcome to tune against, so it is set where "unusual" is normally
@@ -140,7 +204,10 @@ ESCALATE_MULT = 1.5              # inside cooldown, only a 1.5× bigger move re-
 # interval this would silently throttle itself back to a bin's worth of lag.
 RUN_EVERY_SEC = float(os.getenv("CROWD_RUN_EVERY_SEC", "240"))
 PACE_SEC = float(os.getenv("CROWD_PACE_SEC", "0.15"))
-KEEP_RECENT = 60
+# Raised 60 -> 200 with the span ladder. The board is a FIFO, the ladder more
+# than doubles what reaches it, and at 60 rows the APRUSDT short from 23 hours
+# earlier had already been pushed off by long builds before it could be read.
+KEEP_RECENT = 200
 TIMEOUT = 15
 
 # Binance lists ~118 stock/ETF perps alongside the crypto ones, and on the
@@ -268,9 +335,9 @@ def assess(oi_series: list, px_series: list, span: int = SPAN_BARS,
     # generates most: "OI fires and the price has already flown". A percent
     # change over the window (px_pct) cannot answer that; it needs an absolute
     # anchor to compare a live price against.
-    # MULTI-SPAN READ, from the series already in hand. The single 2h number
-    # says a pile-up happened; it cannot say whether it is still building or
-    # already unwinding, and those are opposite trades. Four windows off the
+    # EVERY LADDER WINDOW, from the series already in hand. The single number
+    # above says a pile-up happened; it cannot say whether it is still building
+    # or already unwinding, and those are opposite trades. Four windows off the
     # same arrays cost nothing — oi_history() already returns the full series
     # for ONE request, so this is arithmetic, not bandwidth.
     #
@@ -278,7 +345,7 @@ def assess(oi_series: list, px_series: list, span: int = SPAN_BARS,
     # listing genuinely has no 2h read and printing 0.0% would assert its open
     # interest had not moved.
     spans = {}
-    for label, n in (("15m", 1), ("30m", 2), ("1h", 4), ("2h", 8)):
+    for label, n in SPAN_LABELS:
         if len(oi_series) <= n or len(px_series) <= n:
             continue
         o0, p0 = oi_series[-1 - n], px_series[-1 - n]
@@ -298,6 +365,40 @@ def assess(oi_series: list, px_series: list, span: int = SPAN_BARS,
     else:
         out["massive"] = True
     return out
+
+
+def assess_multi(oi_series: list, px_series: list, ladder: tuple = None,
+                 pctile_gate: float = PCTILE_GATE,
+                 min_oi_pct: float = MIN_OI_PCT) -> dict:
+    """The narrowest ladder window that calls this massive — or the 2h read.
+
+    See the SPAN_LADDER note. Every window is judged against ITS OWN history,
+    so a 5% move over two hours and a 5% move over a day are each ranked
+    against moves of the same duration on the same coin; they are never
+    compared to each other.
+
+    When nothing fires, the 2h reading is returned unchanged, so a caller that
+    only wants "what is this coin doing right now" gets exactly what it got
+    before the ladder existed.
+    """
+    ladder = SPAN_LADDER if ladder is None else ladder
+    base = None
+    for span in sorted(ladder):
+        a = assess(oi_series, px_series, span=span, pctile_gate=pctile_gate,
+                   min_oi_pct=min_oi_pct)
+        if base is None:
+            base = a
+        if a.get("massive"):
+            a["span_bars"] = span
+            a["span_h"] = span * 15 / 60
+            # Which OTHER windows also cleared, so the alert can say whether
+            # this is one spike or a build visible at every duration. Cheap:
+            # the readings are already in `spans`.
+            return a
+    base = base if base is not None else assess(oi_series, px_series)
+    base["span_bars"] = min(ladder) if ladder else SPAN_BARS
+    base["span_h"] = base["span_bars"] * 15 / 60
+    return base
 
 
 def ratio_extreme(ratios: list) -> dict:
@@ -391,10 +492,18 @@ def live_oi(symbol: str) -> float:
 def _worth_a_live_call(bar_read: dict) -> bool:
     """Is this symbol close enough to the gate that a live reading could move
     it across? At 301 symbols the live call is half the request budget, and on
-    a symbol whose closed bars sit at +0.4% it cannot change any answer."""
+    a symbol whose closed bars sit at +0.4% it cannot change any answer.
+
+    Judged on the LARGEST reading in the ladder, not on the 2h leg alone. A coin
+    whose day-long build sits at +4.9% is one bar from firing and its two-hour
+    slice is flat — reading only the 2h number would deny the live call to
+    exactly the slow builds the ladder was added to catch.
+    """
     if bar_read.get("massive"):
         return True          # already over — refresh it so the number is current
-    oi_pct = abs(bar_read.get("oi_pct") or 0)
+    spans = bar_read.get("spans") or {}
+    oi_pct = max([abs(bar_read.get("oi_pct") or 0)]
+                 + [abs(v.get("oi") or 0) for v in spans.values()])
     return (oi_pct >= MIN_OI_PCT * LIVE_NEAR_GATE
             or (bar_read.get("pctile") or 0) >= PCTILE_GATE - 5)
 
@@ -455,15 +564,46 @@ def save(store: dict, path: str = None) -> None:
     os.replace(tmp, p)
 
 
+def cool_key(symbol: str, state: str, span_bars: int = None) -> str:
+    """The cooldown identity: symbol, direction, and WINDOW.
+
+    The window is part of it because the ladder made the windows different
+    questions. A 24h build's +10% and a 2h spike's +6% are not the same
+    quantity, so sharing one cooldown would let the wider window's larger
+    number suppress a genuine fresh spike as "not 1.5x worse" — and let a
+    spike's number silently raise the bar the day-long build has to clear.
+
+    Rows written before the ladder have no span; they keep the old two-part key
+    so their cooldowns are still honoured instead of all re-firing at once.
+    """
+    return (f"{symbol}:{state}" if not span_bars
+            else f"{symbol}:{state}:{span_bars}")
+
+
+def _cooldown_row(store: dict, symbol: str, state: str, span_bars: int) -> dict:
+    """The cooldown record, falling back to the pre-ladder two-part key.
+
+    Without the fallback, the sweep that first runs the ladder finds no key it
+    recognises for ANY symbol and treats every live cooldown as expired — a
+    burst of re-alerts for pile-ups already reported. The old entries age out
+    on their own once each symbol has alerted under its new key.
+    """
+    last = store.get("last") or {}
+    return (last.get(cool_key(symbol, state, span_bars))
+            or last.get(cool_key(symbol, state)) or {})
+
+
 def should_alert(store: dict, symbol: str, state: str, oi_pct: float,
-                 now: float, cooldown: float = COOLDOWN_SEC) -> bool:
-    """Once per symbol+direction per cooldown, unless it gets materially worse.
+                 now: float, cooldown: float = COOLDOWN_SEC,
+                 span_bars: int = None) -> bool:
+    """Once per symbol+direction+window per cooldown, unless it gets
+    materially worse.
 
     Keyed on the direction too, so a build that flips to an unwind is a new
     event rather than being swallowed by the build's cooldown — the flip is
     usually the more interesting half.
     """
-    prev = (store.get("last") or {}).get(f"{symbol}:{state}")
+    prev = _cooldown_row(store, symbol, state, span_bars)
     if not prev:
         return True
     if now - (prev.get("ts") or 0) >= cooldown:
@@ -492,6 +632,21 @@ def build_alert(row: dict) -> str:
     # padded to match it.
     rows.append(("罕見度", f"前 {max(0.1, 100 - row['pctile']):.1f}%"
                            f" · n={row['samples']}"))
+    # IS IT STILL ARRIVING? Only the windows SHORTER than the one that fired
+    # can answer that. Listing the longer ones would be arithmetic dressed as
+    # confirmation: a 24h reading contains the 2h spike inside it, so it clears
+    # whenever the spike does and says nothing extra.
+    #
+    # The other way round is real information. A day-long build whose last two
+    # hours also clear the floor is still being added to right now; one whose
+    # short windows are quiet crept in and has stopped.
+    fired = row.get("span_bars") or SPAN_BARS
+    faster = [lbl for lbl, n in SPAN_LABELS if n < fired
+              and abs((row.get("spans") or {}).get(lbl, {}).get("oi") or 0)
+              >= MIN_OI_PCT]
+    if fired > min(SPAN_LADDER):
+        rows.append(("進行中", "／".join(faster) + " 仍在加速" if faster
+                     else "短線已停，是慢慢堆的"))
     if row.get("ratio") is not None:
         rows.append(("多空比", f"{row['ratio']:.2f}"
                                f" · 前 {max(0.1, 100 - row['ratio_pctile']):.0f}%"))
@@ -516,9 +671,41 @@ def build_alert(row: dict) -> str:
         # likelihood and it is a ranking against this symbol's own five days.
         f"\n{tail}\n⚠️ 這是「持倉位置」，不是進場訊號 —— "
         f"本系統從未驗證過它能預測方向。\n"
-        f"罕見度 = 跟自己過去 5 天的每 2 小時變化比的排名。",
+        f"罕見度 = 跟自己過去 10 天的每 {row.get('span_h', 2):g} 小時變化比的排名。",
         F.bybit_line(base),
     ])
+
+
+# Which reads mean the DOWNSIDE is being built or flushed. Not the inverse of
+# BUILDING: shorts piling in and longs being carried out are both bearish, and
+# they arrive as opposite signs of OI.
+BEARISH = (SHORTS_OPENING, LONGS_CLOSING)
+
+
+def _pick_alerts(loud: list, cap: int = None) -> list:
+    """Which of the qualifying hits actually get sent, cap and all.
+
+    Rank order is by how far past its own history each one is — that part is
+    unchanged. What is added is ONE HELD SLOT for the bearish side.
+
+    Measured 2026-09-07: long builds outnumber short builds 5.4 to 1 even with
+    the span ladder, because a dump liquidates longs while it opens shorts and
+    the net contract count moves less on the way down. Rank alone is a fair
+    lottery, and a fair lottery on a 5-to-1 population sends mostly one side —
+    which is exactly the report that started this ("my OI is supposed to also
+    catch some big short"). So if the top of the list is all bullish and a
+    bearish read cleared the SAME p99 bar on the same sweep, it takes the last
+    slot instead of the third bullish one.
+
+    Nothing is promoted that did not qualify on its own. An empty short side
+    stays empty — the slot is held, never filled with something weaker.
+    """
+    cap = MAX_ALERTS_PER_SWEEP if cap is None else cap
+    top = loud[:cap]
+    if cap < 2 or any(r.get("state") in BEARISH for r in top):
+        return top
+    bear = next((r for r in loud[cap:] if r.get("state") in BEARISH), None)
+    return top if bear is None else top[:cap - 1] + [bear]
 
 
 # ── the scan ─────────────────────────────────────────────────────────────────
@@ -547,7 +734,7 @@ def scan(symbols: list = None, now: float = None, store: dict = None,
         # that is allowed to fail: falling back to the last closed bar costs
         # freshness, never correctness. Spent only where it could change the
         # answer — see LIVE_NEAR_GATE.
-        bar_read = assess(oi, px)
+        bar_read = assess_multi(oi, px)
         if _worth_a_live_call(bar_read):
             try:
                 oi, px = with_live(oi, px, live_oi(sym))
@@ -556,13 +743,16 @@ def scan(symbols: list = None, now: float = None, store: dict = None,
             except Exception:  # noqa: BLE001
                 pass
         checked += 1
-        a = assess(oi, px)
+        a = assess_multi(oi, px)
         if not a.get("massive"):
             continue
 
+        # span_h rides along from assess_multi — it is the window that FIRED,
+        # not a module constant. Hard-coding it here is what made every alert
+        # say "(2h)" regardless of which window had actually cleared.
         row = {**a, "symbol": sym, "turnover": turnover,
                "tier": tier_of(turnover), "notional": round(oi[-1] * px[-1]),
-               "span_h": SPAN_BARS * 15 / 60, "ts": now}
+               "ts": now}
         # Only now is the second call worth spending.
         try:
             row.update(ratio_extreme(ls_ratio(sym)))
@@ -570,7 +760,8 @@ def scan(symbols: list = None, now: float = None, store: dict = None,
         except Exception:  # noqa: BLE001 — the ratio is a bonus, not a gate
             pass
 
-        if not should_alert(store, sym, a["state"], a["oi_pct"], now):
+        if not should_alert(store, sym, a["state"], a["oi_pct"], now,
+                            span_bars=a.get("span_bars")):
             row["suppressed"] = "cooldown"
         hits.append(row)
 
@@ -583,18 +774,38 @@ def scan(symbols: list = None, now: float = None, store: dict = None,
         if row.get("suppressed"):
             continue
         store.setdefault("recent", []).insert(0, row)
-        store.setdefault("last", {})[f"{row['symbol']}:{row['state']}"] = {
+        store.setdefault("last", {})[cool_key(
+            row["symbol"], row["state"], row.get("span_bars"))] = {
             "ts": now, "oi_pct": row["oi_pct"]}
+        # WHAT HAPPENED AFTER WE SAID IT. This module's own docstring says it
+        # has never been scored against forward returns; the price and the
+        # timestamp were already being stored and simply never read back.
+        # Recorded for every row that reaches the BOARD, not only the three
+        # that reach Telegram — a card on the dashboard is a claim too, and
+        # scoring only the loudest three would grade a different, smaller
+        # detector than the one people actually look at.
+        try:
+            import followthrough
+            followthrough.note(
+                "oi_radar", row["symbol"], row.get("px"),
+                -1 if row.get("state") in BEARISH else 1, ts=now,
+                meta={"state": row.get("state"), "oi_pct": row.get("oi_pct"),
+                      "pctile": row.get("pctile"), "span_h": row.get("span_h"),
+                      "tier": row.get("tier")})
+        except Exception as exc:  # noqa: BLE001 — bookkeeping never blocks an alert
+            print(f"[crowd] followthrough note failed: {exc}")
 
     sendable = [h for h in hits if not h.get("suppressed")]
     sendable.sort(key=lambda h: (-(h.get("pctile") or 0), -(h.get("notional") or 0)))
     loud = [h for h in sendable if (h.get("pctile") or 0) >= ALERT_PCTILE]
-    for row in loud[MAX_ALERTS_PER_SWEEP:]:
-        row["quiet"] = "over the per-sweep alert cap"
+    picked = _pick_alerts(loud)
+    for row in loud:
+        if row not in picked:
+            row["quiet"] = "over the per-sweep alert cap"
     for row in sendable:
-        if row not in loud[:MAX_ALERTS_PER_SWEEP]:
+        if row not in picked:
             row.setdefault("quiet", f"below p{ALERT_PCTILE:g} alert bar")
-    for row in loud[:MAX_ALERTS_PER_SWEEP]:
+    for row in picked:
         if send:
             try:
                 send(build_alert(row))
@@ -728,12 +939,69 @@ def episodes(rows: list, gap: float = EPISODE_GAP_SEC) -> list:
     return sorted(out, key=lambda r: -(r.get("ts") or 0))
 
 
-def web_view(store: dict = None, limit: int = 20) -> dict:
+def balanced(rows: list, limit: int, bear_share: float = 1 / 3) -> list:
+    """The newest `limit` rows, with slots held for the bearish side.
+
+    A plain newest-first cut is what hid the thing this was reported for. The
+    board is a FIFO; long builds outnumber short ones 5.4 to 1; so a short
+    build is pushed off the visible end by long builds within hours, and the
+    reader concludes the radar does not see shorts. It saw them — they scrolled
+    away.
+
+    Holding a THIRD of the slots is a display decision and it is deliberately
+    not a claim about the market: the true counts travel beside it in the view
+    (`bull_n` / `bear_n`) so the panel can say what the real split is instead
+    of letting a balanced-looking strip imply parity. Held, not filled — when
+    fewer bearish rows exist than the reservation, the rest go back to the
+    bullish side rather than leaving the board short.
+
+    Recency order is restored at the end, so the strip still reads newest-first.
+    """
+    rows = rows or []
+    bear = [r for r in rows if r.get("state") in BEARISH]
+    bull = [r for r in rows if r.get("state") not in BEARISH]
+    n_bear = min(len(bear), max(1, int(limit * bear_share)))
+    keep = bear[:n_bear] + bull[:limit - n_bear]
+    if len(keep) < limit:                    # one side ran out — refill the gap
+        # Identity, not equality. Two rows for the same coin at the same rank
+        # compare equal as dicts, and `not in` would silently drop the second.
+        taken = {id(r) for r in keep}
+        keep += [r for r in rows if id(r) not in taken][:limit - len(keep)]
+    order = {id(r): i for i, r in enumerate(rows)}
+    return sorted(keep, key=lambda r: order.get(id(r), 1e9))
+
+
+def web_view(store: dict = None, limit: int = None) -> dict:
+    """Every episode by default, newest first.
+
+    ⚠️ `limit` used to default to 20 and the board showed 14 of 34 builds on
+    one side and 6 of 26 on the other — the rest were not hidden, they were
+    never sent, so "show all" had nothing to show and the /market table was
+    a third of the data with no way to reach the rest. Owner: 「in the OI i
+    wanna have a whole complete data if it possible」.
+
+    The cap it replaced existed for a display problem — a single FIFO strip
+    where long builds crowd out short ones — and that problem is now solved by
+    splitting the board by side and capping what is VISIBLE in the browser,
+    where the hidden rows are still in the DOM for the "show all" tile.
+    `balanced()` stays for any caller that still passes a limit, because it is
+    the right answer to that question when a limit is genuinely needed.
+
+    Cost measured before changing it: 12.1 KB for 20 rows, 26.3 KB for all 44,
+    on a board that polls every 180 s and is served gzipped.
+    """
+    eps = episodes(store.get("recent") if store is not None
+                   else load().get("recent"))
+    bear_n = sum(1 for r in eps if r.get("state") in BEARISH)
     store = load() if store is None else store
     return {
-        "recent": episodes(store.get("recent"))[:limit],
+        "recent": eps if limit is None else balanced(eps, limit),
+        "total_n": len(eps),
+        "bear_n": bear_n,
+        "bull_n": len(eps) - bear_n,
         "ran_ts": store.get("ran_ts") or 0,
         "span_h": SPAN_BARS * 15 / 60,
+        "span_label": "/".join(lbl for lbl, _ in SPAN_LABELS),
         "pctile_gate": PCTILE_GATE,
         "min_oi_pct": MIN_OI_PCT,
         "read_zh": READ_ZH,

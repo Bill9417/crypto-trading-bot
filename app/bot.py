@@ -122,6 +122,10 @@ try:
 except ImportError:
     app, db, SignalRecord = None, None, None
 
+# Whether S1 writes to the signal DB at all. Off since 2026-09-13 — see the
+# long note in the record function for what the 84 rows actually were.
+S1_KEEPS_RECORD = os.getenv("S1_KEEPS_RECORD", "0") not in ("0", "", "false", "False")
+
 # Shared data files for Web UI and candle cache
 DATA_FILE = os.path.join(os.path.dirname(__file__), "scan_results.json")
 CANDLE_CACHE_FILE = os.path.join(os.path.dirname(__file__), "ohlcv_cache.json")
@@ -549,6 +553,28 @@ def record_signal(symbol, direction, entry, tp1, tp2, sl, lights_count,
         s1_oi_capture.note(symbol, direction, lights_count, entry)
     except Exception:  # noqa: BLE001 — bookkeeping never blocks a signal
         pass
+    # ⚠️ S1 NO LONGER KEEPS A RECORD. Retired 2026-09-13 by the owner, with the
+    # 84 rows it had accumulated wiped and backed up.
+    #
+    # The rows were not trades and never had been. Their P&L took exactly three
+    # values — -4.0% (34 rows), +2.0% (20) and +6.0% (14) — which are the
+    # bracket levels, so the "record" was the bracket replayed against itself,
+    # not a set of fills. And the rule underneath it has failed every
+    # walk-forward this project has run: 2 of 6 folds profitable at
+    # -0.097R/trade on the CURRENT seven-light version, after more filters were
+    # added specifically to fix that.
+    #
+    # S1 still SCANS and still alerts; what stops here is the pretence that
+    # those alerts constitute a tracked record. The engines that do keep one are
+    # the dry-run books (S5–S8, zones, flips, vegas, thrust) and they are what
+    # /performance now shows.
+    #
+    # The flag exists so re-arming is one edit rather than an archaeology
+    # exercise — but turning it back on should come with a reason the old
+    # measurement no longer holds.
+    if not S1_KEEPS_RECORD:
+        return False, "S1 record retired — see the note above this line"
+
     if not all([app, db, SignalRecord]):
         return False, "database unavailable"
 

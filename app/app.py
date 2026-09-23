@@ -4,6 +4,7 @@ import os
 import re
 import secrets
 import time
+from collections import OrderedDict
 from datetime import datetime, timezone, timedelta
 from functools import wraps
 
@@ -38,6 +39,7 @@ from config import (
 )
 from market_data import SafeBinanceClient, TickerSnapshot, RateLimitCooldownError
 import liquidations
+import liq_alerts
 import market_intel
 import executor
 import price_alerts
@@ -839,7 +841,7 @@ def sync_record_states_in_scan_data() -> None:
 # this ONE value whenever app.css / i18n.js change and every template busts its
 # cache — no more hunting down 10 hardcoded copies (which once shipped an
 # unstyled page to users). Templates reference it as ?v={{ asset_ver }}.
-ASSET_VER = "20260926"
+ASSET_VER = "20260930"   # TW member chips + OI 異常紀錄 on /coin
 
 
 @app.context_processor
@@ -1275,6 +1277,12 @@ def build_dashboard_summary(scan_data=None):
             "short_pct": short_signal_pct,
             "bias": signal_bias,
         },
+        # THE SCAN'S OWN CLOCK. Every number in this payload comes from
+        # scan_results.json, which is written ONCE AN HOUR, and the panel
+        # refreshes on a far shorter cycle — so without this it can only be
+        # read as "now". /api/top_entries has always shipped it; this one was
+        # the last board reading that file with no way to say how old it is.
+        "last_update": scan_data.get("last_update"),
         "trades": {
             "qualified_total": len(records),
             "pending": len(pending_records),
@@ -2169,8 +2177,30 @@ def index():
         print(f"Dashboard layout error: {e}")
         layout_css, layout_cards, nav_groups, nav_links = "", [], [], []
 
+    # The Pump Radar draws down-movers exactly like up-movers — same flame,
+    # same coloured border — and the SHORT side is the one signal in this repo
+    # measured confidently negative (-0.211R, CI clear of zero). The sentence
+    # already exists once, in top_picks, so it is imported rather than retyped:
+    # a caveat maintained in two places is a caveat that will disagree with
+    # itself.
+    try:
+        import top_picks
+        mover_short_note = top_picks.MOVER_SHORT_NOTE
+    except Exception:  # noqa: BLE001 — a footnote must never break the page
+        mover_short_note = ""
+
+    # The flips card tags an OI build as extreme; it must use the SAME floor
+    # the radar uses, not a second copy of the number.
+    try:
+        import crowd_radar as _cr
+        crowd_min_oi_pct = _cr.MIN_OI_PCT
+    except Exception:  # noqa: BLE001
+        crowd_min_oi_pct = 5.0
+
     return render_template(
         "index.html", 
+        crowd_min_oi_pct=crowd_min_oi_pct,
+        mover_short_note=mover_short_note,
         layout_css=layout_css,
         layout_cards=layout_cards,
         nav_groups=nav_groups,
@@ -2432,7 +2462,15 @@ def get_funnel():
             "binding": {"n": drops[0][0], "label": b["label"],
                         "label_en": b["label_en"]} if b else None,
             "ts": st.get("readings_ts"), "day": st.get("last_day"),
-            "closest": [{"base": r.get("base"), "rsi": r.get("rsi"),
+            # ⚠️ TWO BOOKS, TWO ID KEYS. One helper serves both daily rules,
+            # but the sweeps do not agree on what a row is called: S7 stores
+            # `base` ("BTC") and S6 stores `ticker` ("MSFT"). Reading only
+            # `base` gave every S6 row base=None, so /funnel rendered six
+            # nameless entries linking to /coin/null while the names — META,
+            # MSFT, CRWD — sat in the file unread. Fall back rather than
+            # branch, so a third rule with either key works.
+            "closest": [{"base": r.get("base") or r.get("ticker"),
+                         "rsi": r.get("rsi"),
                          "above_pct": r.get("above_pct"),
                          "need": round(max(0.0, (r.get("rsi") or 0) - mod.RSI_MAX), 1)}
                         for r in sorted(trend, key=lambda r: r.get("rsi", 999))[:6]],
@@ -2441,9 +2479,10 @@ def get_funnel():
     rules = [
         daily_rule(S7, "s7_scan_state.json", "s7", "S7 大幣波段",
                    {"kind": "pos",
-                    "note": "+4.910%／筆，中位數 +5.474%，對照隨機進場 +1.003%",
-                    "note_en": "+4.910%/trade, median +5.474%, "
-                               "against +1.003% for random entries"},
+                    "note": "+3.097%／筆（已扣手續費與資金費率），中位數 "
+                            "+4.769%，對照隨機進場 +0.858%",
+                    "note_en": "+3.097%/trade net of fees and funding, median "
+                               "+4.769%, against +0.858% for random entries"},
                    name_en="S7 Large-cap Swing"),
         daily_rule(S6, "s6_scan_state.json", "s6", "S6 美股回檔",
                    {"kind": "pos", "note": "+0.413%／筆，信賴區間不含 0",
@@ -2753,6 +2792,25 @@ def api_performance_real():
     return jsonify(_json_safe(executor.realized_pnl_summary()))
 
 
+@app.route("/api/forward_record")
+@admin_required
+def api_forward_record():
+    """📒 實盤紀錄 — every dry-run engine's forward record, and the trades.
+
+    Reads the outcome books only: no exchange call, no recomputation. The
+    numbers are each book's own stats(), and the verdict words come from
+    reality's vocabulary, so this page cannot disagree with /strategies about
+    what an engine did — it can only show a DIFFERENT thing, which is the
+    record since, rather than the study before.
+    """
+    try:
+        import forward_record
+        return jsonify(_json_safe(forward_record.board()))
+    except Exception as e:  # noqa: BLE001 — a dead book must not 500 the page
+        print(f"[forward] {e}")
+        return jsonify({"engines": [], "trades": [], "error": str(e)[:150]}), 200
+
+
 @app.route("/api/performance/bybit")
 @admin_required
 def api_performance_bybit():
@@ -3033,12 +3091,22 @@ def _build_pipeline(base, now) -> dict:
     import site_link
 
     q = line_push.quota_cached()
+    import line_budget
+    b = line_budget.status()
     line_info = {
         "enabled": line_push.enabled(),
         "used": q.get("used"),
         "limit": q.get("limit"),
         "checked_ago_sec": (int(now.timestamp() - q["checked_at"])
                             if q.get("checked_at") else None),
+        # "192/200 messages" reads as plenty; what it actually means is 2 more
+        # pushes, because the group of 4 is billed 4 per message. /health
+        # shows the number the owner can act on.
+        "members": b.get("members"),
+        "pushes_left": b.get("pushes_left"),
+        "feasible": line_budget.feasible(),
+        "per_tier": b.get("per_tier"),
+        "held": len(line_budget.load().get("deferred") or []),
     }
 
     link_info = {"url": site_link.current_url()}
@@ -3682,10 +3750,27 @@ def api_strategy2_signals():
     path = os.path.join(os.path.dirname(__file__), "strategy2_signals.json")
     try:
         with open(path, "r", encoding="utf-8") as f:
-            return jsonify(json.load(f))
+            data = json.load(f)
     except Exception:  # noqa: BLE001
         return jsonify({"generated_at": 0, "scanning": 0, "done": 0,
                         "timeframe": "15m", "signals": []})
+    # 🚀 The pump radar's cards carry a detection price and nothing beside it,
+    # so a mover found two minutes ago and one found six hours ago with the
+    # whole move already spent rendered identically — the complaint that
+    # produced attach_live() for the other five boards in the first place.
+    #
+    # The SIDE is the direction it just moved, because that is the claim a 🚀
+    # makes: it keeps going. Same direction followthrough already records the
+    # mover with, so the card and the ledger cannot disagree about what was
+    # being claimed.
+    try:
+        for m in (data.get("movers") or []):
+            if isinstance(m, dict):
+                m["side"] = "long" if (m.get("chg_1h") or 0) >= 0 else "short"
+        data = attach_live(data, ["movers"], anchor="price")
+    except Exception as exc:  # noqa: BLE001 — the board degrades to no live price
+        print(f"[radar] live price overlay failed: {exc}")
+    return jsonify(data)
 
 
 @app.route("/api/strategy2_live_status")
@@ -3701,6 +3786,26 @@ def api_strategy2_live_status():
 
 
 # ── Strategies hub (📊 one page, three tabs: S1/S2/S3 rules + live状況) ────────
+def _lineup_row(m: dict, per_key: str, lo_key: str, hi_key: str,
+                med_key: str = None) -> dict:
+    """One row of the /strategies overview table, READ FROM `measured`.
+
+    ⚠️ THIS TABLE USED TO HARDCODE ITS OWN COPIES. On 2026-09-08 the overview
+    headlined S7 at +2.320% [+1.36, +3.28] median +2.395% while S7's own panel
+    on the same page said +3.097% [+0.87, +5.09] median +4.769 — the two
+    halves of one page 33% apart, because the S7 evidence block was corrected
+    on 2026-09-06 and the JS literal was not. Exactly the s2rec incident this
+    file already documents at _strategies_params.
+
+    A row now cannot disagree with the panel it summarises, because there is
+    only one copy. A key that does not exist comes back None and renders as
+    「—」 rather than as a number nobody measured.
+    """
+    m = m or {}
+    return {"per": m.get(per_key), "lo": m.get(lo_key), "hi": m.get(hi_key),
+            "med": m.get(med_key) if med_key else None}
+
+
 def _strategies_params() -> dict:
     """Live rule NUMBERS pulled from config so the /strategies rules stay honest
     when a threshold is retuned (the prose lives in the template, the digits here)."""
@@ -3738,7 +3843,7 @@ def _strategies_params() -> dict:
         p = config.strategy3_params(base)
         s3syms.append({"base": base, "engine": p.get("engine"),
                        "tf": p.get("timeframe"), "leverage": p.get("leverage")})
-    return {
+    out = {
         "s2rec": s2rec,
         "s1": {
             "tf": ", ".join(config.TIMEFRAMES),
@@ -3811,6 +3916,17 @@ def _strategies_params() -> dict:
         "s8": _s8_params(),
     }
 
+    # ONE SOURCE for the overview table. See _lineup_row.
+    out["lineup"] = {
+        "s7": _lineup_row(out["s7"].get("measured"), "per", "ci_lo", "ci_hi", "median"),
+        "s6": _lineup_row(out["s6"].get("measured"), "bybit", "b_lo", "b_hi"),
+        "s5": _lineup_row(out["s5"].get("measured"), "oos", "ci_lo", "ci_hi",
+                          "median_trade"),
+    }
+    return out
+
+
+
 
 def _s8_params() -> dict:
     """S8 三線動能 — the owner's KD/RSI/MACD notebook, PAPER ONLY.
@@ -3875,37 +3991,80 @@ def _s7_params() -> dict:
             "live": bool(X.enabled()), "slots": X.MAX_OPEN,
             "usdt": X.ORDER_USDT, "lev": X.LEVERAGE,
             "stop": round(X.CATASTROPHE_STOP * 100),
-            # The ORIGINAL study, on the exit this rule shipped with
-            # (SMA5 / 10 days). Left exactly as measured — it is not
-            # re-scaled to the new exit, because it was produced on a
-            # different universe and pasting a number from one sample beside
-            # a rule measured on another is how a page starts lying quietly.
-            "measured": {"per": 2.320, "n": 290, "wr": 73, "hold": 3.1,
-                         "ci_lo": 1.360, "ci_hi": 3.282,
-                         "median": 2.395, "dd": -27.2,
-                         "halves_pos": 6, "halves": 7,
-                         "weak_half": 1.918, "loose_median": 1.463,
-                         "loose_dd": -59.6, "coins": 37,
-                         "exit_sma": 5, "max_hold": 10},
-            # THE EXIT CHANGE, measured as an A/B on ONE cache so the two
-            # numbers are comparable to each other even though neither is
-            # comparable to the study above. 36 Bybit large caps, ~654 usable
-            # days, same harness, same 0.08% round trip.
+            # RE-MEASURED 2026-09-06 on the exit this rule ACTUALLY RUNS
+            # (SMA20 / 20 days), over every daily bar available. What was here
+            # before was the original study on the OLD exit (SMA5 / 10 days),
+            # so the headline card described a rule the engine stopped running
+            # on 2026-09-03. The old study now lives inside exit_ab, which is
+            # where a superseded number belongs.
+            #
+            # Net of the 0.08% maker round trip AND real Bybit funding.
+            "measured": {"per": 3.097, "n": 282, "wr": 75, "hold": 9.8,
+                         "ci_lo": 0.871, "ci_hi": 5.093,
+                         "median": 4.769,
+                         # Worst SINGLE trade, which needs no assumption about
+                         # account size or leverage — unlike the -27.2% "max
+                         # drawdown" this replaces, which was a compounded
+                         # full-allocation curve on the old exit.
+                         "worst": -65.0,
+                         "halves_pos": 7, "halves": 8,
+                         # SURVIVORSHIP, and it got worse. The old study said
+                         # the weaker half still paid +1.918% "with the
+                         # interval clear of zero". On the full span it does
+                         # not: the MEAN collapses because the large losers
+                         # cluster in the coins that were falling. The MEDIAN
+                         # trade barely moves, so the central tendency is not
+                         # a survivorship artifact — the tail is.
+                         "weak_half": 1.382, "weak_lo": -1.456,
+                         "weak_hi": 4.166, "weak_median": 4.847,
+                         "strong_half": 4.938,
+                         "loose_per": 1.378, "loose_median": 2.963,
+                         "loose_lo": -0.234, "coins": 38,
+                         "funding": 0.153,
+                         "exit_sma": 20, "max_hold": 20},
+            # THE CATASTROPHE STOP, walked bar by bar on the real daily path
+            # (a stop fires on the first LOW that breaches it, and fills at
+            # the stop — optimistic on a gap-through, which is stated rather
+            # than hidden).
+            #
+            # The page used to justify this stop by saying it sat OUTSIDE the
+            # worst measured trade. That was true of the old 10-day exit, where
+            # the worst trade was -19.6% and NOTHING breached -20%. Under the
+            # 20-day exit the worst is -65.0% and 6.4% of trades breach -20%,
+            # so it is not a backstop any more — it is part of the rule, and
+            # it has a price.
+            "stop_ab": {"none": 3.097, "s15": 1.580, "s20": 2.562,
+                        "s25": 2.394, "s30": 2.595,
+                        "worst_none": -65.0, "worst_25": -26.0,
+                        "breach20_pct": 6.4,
+                        # It does not pay for itself even on the weaker coins,
+                        # where the tail risk actually lives: +1.382% -> +0.912%.
+                        "weak_none": 1.382, "weak_25": 0.912},
+            # THE EXIT CHANGE. The 2026-09-03 A/B ran on ~654 usable days
+            # and its headline (+4.910%) did not survive the full history.
+            # RE-RUN 2026-09-06 over every daily bar available — 38 coins, up
+            # to 1,460 each — same harness, same 0.08% round trip, and real
+            # Bybit funding charged over each trade's own holding window.
+            # The improvement is real; it is smaller than was published.
             "exit_ab": {
-                "coins": 36,
-                "old": {"per": 2.763, "median": 3.086, "wr": 75, "hold": 3.1,
-                        "wf1": 3.422, "wf2": 2.098, "null": 0.164,
+                "coins": 38, "bars": 1460, "n": 282, "funding": 0.153,
+                "old": {"per": 2.416, "median": 2.377, "wr": 74, "hold": 3.1,
                         "sma": 5, "hold_cap": 10},
-                "new": {"per": 4.910, "median": 5.474, "wr": 79, "hold": 8.6,
-                        "wf1": 5.133, "wf2": 4.685, "null": 1.003,
-                        "ci_lo": 2.480, "ci_hi": 7.139,
-                        "minus_top3": 3.903, "coins_pos": 25, "coins_n": 30,
+                "new": {"per": 3.097, "median": 4.769, "wr": 75, "hold": 9.8,
+                        # Split by signal date on the FULL span. The first half
+                        # straddles zero — the earlier claim that both halves
+                        # were up came from splitting the short window, which
+                        # compared two halves of one regime.
+                        "wf1": 1.007, "wf2": 4.936, "wf1_lo": -2.135,
+                        "null": 0.858,
+                        "ci_lo": 0.800, "ci_hi": 5.038,
+                        "minus_top3": 2.749, "coins_pos": 23, "coins_n": 34,
                         "sma": 20, "hold_cap": 20},
                 # The control that decides it: holding longer captures more
                 # drift on its own, so a matched-duration hold with NO exit
-                # logic is the thing the new exit has to beat.
-                "flat9": {"per": 2.485, "median": 3.226, "hold": 8.9},
-                "flat20": {"per": 2.054, "median": -0.908, "hold": 19.8},
+                # logic is the thing the new exit has to beat. It does — on the
+                # MEDIAN, which is the shape that matters.
+                "flat10": {"per": 2.415, "median": 0.595, "wr": 52, "hold": 10.0},
             },
             "record": O.stats(),
         }
@@ -3960,9 +4119,13 @@ def build_strategies_status() -> dict:
         funnel = build_funnel(data)
         out["s1"] = {
             "regime": funnel.get("btc_regime", "unknown"),
-            "scanned": funnel.get("total", 0),
-            "tradeable": funnel.get("tradeable", 0),
-            "queued": funnel.get("queued", 0),
+            # None, not 0. The template's fmt() already renders null as 「—」;
+            # a confident 「掃描 0 檔 · 0 可交易 · 0 排隊」 for a funnel that
+            # reported nothing reads as a dead scanner rather than as missing
+            # data, which is the fabricated-zero shape this repo keeps hitting.
+            "scanned": funnel.get("total"),
+            "tradeable": funnel.get("tradeable"),
+            "queued": funnel.get("queued"),
             "best": build_best_s1_trade(data),
             "last_update": funnel.get("last_update"),
         }
@@ -3977,7 +4140,13 @@ def build_strategies_status() -> dict:
         sigs = sd.get("signals", []) or []
 
         def _conv(s):
-            sc = s.get("score") or 0
+            # A missing score used to become conviction 100 for a SHORT
+            # (100 − 0) and 0 for a long — and this is the sort key for the ⭐
+            # list, so a row with no score would have led it as the most
+            # confident signal on the page. Absent sorts last either way.
+            sc = s.get("score")
+            if sc is None:
+                return -1
             return sc if s.get("direction") == "long" else 100 - sc
 
         prem = sorted((s for s in sigs if s.get("premium")), key=_conv, reverse=True)
@@ -4416,50 +4585,100 @@ def api_feed_ages():
                     "max_streams": live_feed.MAX_STREAMS})
 
 
-@app.route("/trades")
+@app.route("/desk")
 @login_required
-def trades_page():
-    """📒 Every logged signal, and what two rule-sets would have held.
+def desk_page():
+    """🎯 今日作戰室 — one ranked decision list for the whole trading day.
 
-    The page exists because a capped book cannot answer "what would a
-    different rule have done": skipping a setup FREES A SLOT, so the other
-    rule-set takes trades this one had to decline. See trade_log.
+    REPLACES /trades (2026-09-09). That page replayed the zone/flip log under
+    five rule-sets and printed five negative expectancies; every number was
+    honest and none of it was usable, because it answered "what would five
+    robots have done?" rather than "what should I do now". The recording
+    engine it read (trade_log) is untouched and still gates live zone orders —
+    only the page is gone. See desk.py.
     """
-    return render_template("trades.html", user=current_user)
+    return render_template("desk.html", user=current_user)
 
 
-@app.route("/api/trade_log")
+@app.route("/api/desk")
 @login_required
-def api_trade_log():
-    """The log plus every variant replayed over it. Reads a file; no exchange
-    call, so polling is free.
+def api_desk():
+    """The desk board.
 
-    ONLY THE SELECTED VARIANT CARRIES ITS TRADE ROWS. The board replays the
-    log under five rule-sets, and the page renders the rows of exactly one of
-    them (`d.variants[VARIANT]`) while the other four appear as summary cards
-    built from `stats`. Sending all five row arrays made this a 1.7MB response
-    — 1.3MB of it rows nothing could display — re-fetched on every 120s poll.
-    The cards keep their stats, so switching still repaints instantly from the
-    summary; picking a different variant refetches that variant's rows.
+    NOT free to poll, though it is cheap: the crypto half is file reads, and
+    the stock half goes through stocks_data's shared 30s quote cache — the
+    same one /tw and /us use, so two open pages cost one fetch. The page polls
+    at 120s and skips hidden tabs.
+
+    THE EVIDENCE IS PASSED IN, not looked up by desk.py. `_s5_params()` and
+    friends already hold the one copy of each strategy's measured figures —
+    the same objects /strategies renders — so a grade on this page cannot
+    drift from the panel it summarises. That drift is not hypothetical: on
+    2026-09-08 the strategies overview headlined S7 33% away from S7's own
+    panel on the same page, because a second copy existed.
     """
-    import trade_log
-    src = (request.args.get("source") or "").strip() or None
-    want = (request.args.get("variant") or "").strip() or None
+    import desk
     try:
-        board = _json_safe(trade_log.board(source=src))
-        variants = board.get("variants") or {}
-        if want is None or want not in variants:
-            want = "all" if "all" in variants else next(iter(variants), None)
-        for key, var in variants.items():
-            if key != want and isinstance(var, dict) and "trades" in var:
-                # `n` so a card can still say how many rows it stands for
-                var["n_trades"] = len(var["trades"] or ())
-                var["trades"] = None
-        board["variant"] = want
-        return jsonify(board)
+        evidence = {}
+        for key, fn in (("s5", _s5_params), ("s6", _s6_params),
+                        ("s7", _s7_params)):
+            try:
+                evidence[key] = (fn() or {}).get("measured")
+            except Exception:  # noqa: BLE001 — one missing engine, one missing grade
+                evidence[key] = None
+        return jsonify(_json_safe(desk.board(evidence=evidence)))
     except Exception as e:  # noqa: BLE001 — the page degrades, never 500s
-        print(f"[tradelog] board failed: {e}")
-        return jsonify({"variants": {}, "logged": 0, "error": str(e)[:150]}), 200
+        print(f"[desk] board failed: {e}")
+        return jsonify({"ready": [], "watching": [], "holding": [],
+                        "sessions": [], "muted": [],
+                        "error": str(e)[:150]}), 200
+
+
+@app.route("/receipts")
+@login_required
+def receipts_page():
+    """📮 警報追蹤 — what happened after each alert-only detector spoke.
+
+    The one page a competitor selling confidence cannot copy. Every scored
+    engine here already has an outcome book; the ALERT detectors (OI radar,
+    whale moves, pump radar) never had one, and their own docstrings say so.
+    This is their record, with the null they have to beat. See followthrough.
+    """
+    return render_template("receipts.html", user=current_user)
+
+
+@app.route("/api/followthrough")
+@login_required
+def api_followthrough():
+    """The board, plus the individual cards. Reads a file; no exchange call,
+    so polling is free — settlement happens in the scanner sweep."""
+    import followthrough
+    try:
+        hours = float(request.args.get("hours") or 0) or None
+    except (TypeError, ValueError):
+        hours = None
+    kind = (request.args.get("kind") or "").strip() or None
+    try:
+        store = followthrough.load()
+        out = _json_safe(followthrough.board(store=store, hours=hours))
+        # 20, not 40. The aggregate is the argument and the cards are the
+        # illustration; forty cards made the page 9,800px tall and pushed the
+        # distribution off the top of it, which is the rival's emphasis.
+        out["recent"] = _json_safe(followthrough.recent(kind, 20, store=store))
+        out["recent_of"] = sum(1 for r in store.get("rows") or ()
+                               if kind is None or r.get("kind") == kind)
+        # Every horizon, so the page can show that the answer CHANGES with the
+        # question — a detector that looks flat at 1h and negative at 24h is
+        # two different findings, and picking one for the reader is the
+        # cherry-pick this page exists to refuse.
+        out["by_horizon"] = {
+            f"{h:g}": _json_safe(followthrough.stats(kind, hours=h, store=store))
+            for h in followthrough.HORIZONS}
+        return jsonify(out)
+    except Exception as e:  # noqa: BLE001 — the page degrades, never 500s
+        print(f"[followthrough] board failed: {e}")
+        return jsonify({"kinds": [], "recent": [], "by_horizon": {},
+                        "error": str(e)[:150]}), 200
 
 
 @app.route("/api/thrust")
@@ -4485,6 +4704,76 @@ def api_thrust():
     except Exception as e:  # noqa: BLE001
         print(f"[thrust] view failed: {e}")
         return jsonify({"top": [], "measured": {}, "error": str(e)[:150]}), 200
+
+
+@app.route("/api/czsc")
+@login_required
+def api_czsc():
+    """📐 中樞 — 缠論 structure on daily perps.
+
+    OBSERVATION, and by measurement rather than caution. 1,407 三買/三賣 over
+    139 symbols and 175,552 daily bars score -0.60 / -0.41 / -1.30 / -0.99 %
+    at 5/10/20/40 days, against a random-day null of +0.36 / -0.41 / -0.58 /
+    +0.04 and a coin-flip-side null of -0.41 / -0.58 / -0.23 / -0.41. Every
+    interval crosses zero and the positive control separates, so the flat line
+    is a result and not a broken harness. MEASURED travels in the payload so
+    the card cannot show the coins without it.
+
+    The board's real content is `readings`: where each coin sits relative to
+    the range its own market actually overlapped. That is a fact about the
+    tape, and no other panel here can state it. Reads two state files; polling
+    costs no exchange call.
+    """
+    try:
+        import czsc_crypto
+        # `rows` is the fired list. `readings` is every scanned coin, and it
+        # carries no entry — a live overlay there would invent an "alert
+        # price" for a coin that never alerted.
+        return jsonify(attach_live(_json_safe(czsc_crypto.web_view()),
+                                   ("rows",), anchor="price"))
+    except Exception as e:  # noqa: BLE001
+        print(f"[czsc] view failed: {e}")
+        return jsonify({"rows": [], "readings": [], "measured": {},
+                        "error": str(e)[:150]}), 200
+
+
+def _watch_record() -> dict:
+    """What actually happened after this list named a coin.
+
+    THE CARD'S OWN CLAIM, not its engines'. Every engine on the card already
+    carries its own measured verdict (that is the ▾ / ~ marks), and all of
+    them are negative or indistinguishable from zero. What none of them
+    answers is the question the card is really making: does a coin SEVERAL of
+    them named do better than one only one named? `followthrough` has been
+    recording each crossing since it happened, so the answer is a lookup.
+
+    Split by breadth, because that is what the list is ranked by. If more
+    agreement does not pay more, the ranking is decoration and the panel
+    should say so where the ranking is.
+    """
+    try:
+        import followthrough as F
+        store = F.load()
+        if not any(r.get("kind") == "watch" for r in store["rows"]):
+            return {}
+        # This kind's own best horizon, not the ledger's. The ledger-wide
+        # answer is dominated by the OI radar, which fires far more often, so
+        # the watchlist would be handed an hour none of its rows had reached
+        # and report "nothing settled" under a heading naming that hour.
+        h = F.best_horizon(store, kind="watch")
+        out = {"hours": h, "rotations": F.ROTATIONS,
+               "all": F.stats("watch", hours=h, store=store), "tiers": []}
+        for lo, hi, name in ((2, 2, "2"), (3, 99, "3+")):
+            st = F.stats("watch", hours=h, store=store,
+                         where=lambda r, lo=lo, hi=hi:
+                         lo <= ((r.get("meta") or {}).get("engines") or 0) <= hi)
+            if st.get("n_alerts"):
+                st["tier"] = name
+                out["tiers"].append(st)
+        return out
+    except Exception as exc:  # noqa: BLE001 — a missing record is not an error
+        print(f"[watch] record failed: {exc}")
+        return {}
 
 
 @app.route("/api/daily_watch")
@@ -4523,9 +4812,14 @@ def api_daily_watch():
         view = _json_safe(daily_watch.top(price_of=price_of))
         rows = view.get("top") or []
         px, age = live_prices_for([by_base.get(r.get("base")) for r in rows])
+        now_ts = time.time()
         for r in rows:
             live = px.get(by_base.get(r.get("base")))
-            a = r.get("first_px")
+            # The anchor that matches the count the row DISPLAYS, not the
+            # coin's first sighting of the day. A row headlined "3 個引擎"
+            # measured from the price when one engine had spoken was crediting
+            # the headline with a move that happened before it was true.
+            a = r.get("anchor_px")
             r["live_px"] = live
             # Signed by side so positive always means "went the way the coin
             # was flagged". A row with no side (engines disagreed, or only OI
@@ -4534,9 +4828,51 @@ def api_daily_watch():
             if live and a:
                 raw = (live - a) / a * 100.0
                 r["since_pct"] = round(-raw if r.get("side") == "short" else raw, 2)
+                r["raw_pct"] = round(raw, 2)
             else:
                 r["since_pct"] = None
+                r["raw_pct"] = None
+            t0 = r.get("anchor_ts")
+            r["since_h"] = round((now_ts - t0) / 3600.0, 2) if t0 else None
+        # ── WHAT THE MARKET DID OVER THE SAME WINDOW ────────────────────
+        # A row saying -0.55% is not a bad call if BTC fell 1.41% over the same
+        # hours; a row saying -7.39% while BTC did not move at all is exactly
+        # as bad as it looks. The card printed the first number and never the
+        # second, so a red board on a red day and a red board on a flat day
+        # were indistinguishable — and the two mean opposite things about the
+        # engines. Measured on this project's own ledger: at +24h the list
+        # averages +2.74% as printed and +1.27% with BTC removed, median
+        # +1.80% → -0.03%, win rate 60.3% → 49.9%.
+        #
+        # Read from btc_context's cached series — the scanner maintains it, so
+        # this costs no exchange call — against the live BTC price the ticker
+        # snapshot already holds.
+        try:
+            import btc_context
+            _bc = btc_context.load()
+            _btc_live = (snap.get(by_base.get("BTC")) or {}).get("last")
+            for r in rows:
+                t0 = r.get("anchor_ts")
+                b = (btc_context.move_since(t0, _btc_live, _bc)
+                     if (t0 and _btc_live) else None)
+                r["btc_pct"] = round(b, 2) if b is not None else None
+                raw = r.get("raw_pct")
+                # Signed the same way the headline is, so "beat the market"
+                # is always positive whichever side was flagged. A row with no
+                # side keeps the raw difference, because inventing a direction
+                # to sign it by is the thing this card refuses to do.
+                if b is not None and raw is not None:
+                    d = -1 if r.get("side") == "short" else 1
+                    r["vs_btc"] = round((raw - b) * d, 2)
+                else:
+                    r["vs_btc"] = None
+        except Exception as exc:  # noqa: BLE001 — the list renders without it
+            print(f"[watch] btc benchmark unavailable: {exc}")
+            for r in rows:
+                r.setdefault("btc_pct", None)
+                r.setdefault("vs_btc", None)
         view["px_age"] = round(age, 1) if age is not None else None
+        view["record"] = _watch_record()
         return jsonify(view)
     except Exception as e:  # noqa: BLE001 — a watchlist must never 500 a page
         print(f"[watch] failed: {e}")
@@ -4566,7 +4902,17 @@ def api_sectors():
         import market_intel
         import sectors
         rows = (market_intel.binance_tickers(top_n=300) or {}).get("rows") or []
-        skip = sectors.tradfi_bases()
+        # The exchange's OWN market list decides what is a stock perp, not a
+        # hand-kept ticker list that went 25 days without a writer and knew 40
+        # of the venue's 198. ccxt has already loaded this map for other routes,
+        # so it costs no call; if it is somehow empty, tradfi_bases() falls back
+        # to the static lists exactly as before.
+        try:
+            markets = rest_client.exchange.markets or {}
+        except Exception as exc:  # noqa: BLE001 — the board still renders
+            print(f"[sectors] markets unavailable: {exc}")
+            markets = {}
+        skip = sectors.tradfi_bases(markets)
         crypto = [r for r in rows
                   if sectors.normalise(r.get("base")) not in skip
                   and (r.get("base") or "").upper() not in skip]
@@ -4584,6 +4930,54 @@ def api_sectors():
     except Exception as e:  # noqa: BLE001 — a board must never 500 the page
         print(f"[sectors] failed: {e}")
         return jsonify({"sectors": [], "error": str(e)[:150]}), 200
+
+
+@app.route("/api/btc_grip")
+@login_required
+def api_btc_grip():
+    """🧲 BTC 牽引力 — how much of today's board is just BTC.
+
+    Reads the SAME cached ticker snapshot /api/sectors uses, so it costs no
+    exchange call: one fetch already paid for, read a second way.
+
+    A READING, never a vote. btc_grip's docstring carries the measurement —
+    four years, 1,458 days — and the part that matters here is the null: BTC's
+    move has no predictive power over the alts on the next bar (every interval
+    contains zero) and adding a BTC or weekday filter to S7, the best-evidenced
+    rule in this project, moves it by +0.06% and -1.14% respectively. So
+    nothing downstream gates, ranks or scores on this. It says what the tape is
+    doing, which is a thing no other panel here can say.
+    """
+    try:
+        import btc_grip
+        import market_intel
+        import sectors
+        rows = (market_intel.binance_tickers(top_n=300) or {}).get("rows") or []
+        # Stock perps and stablecoins OUT, for two different reasons that would
+        # both push the reading the same way: a stock perp really is decoupled
+        # from BTC at the weekend (its own market is shut) and a stablecoin's
+        # ±0.02% drift has a sign but no direction. Left in, every day would
+        # look like a Saturday.
+        try:
+            markets = rest_client.exchange.markets or {}
+        except Exception:  # noqa: BLE001 — the reading still renders
+            markets = {}
+        skip = sectors.tradfi_bases(markets)
+        view = btc_grip.web_view(rows, skip=skip)
+        # How many independent bets today's watchlist really is. Computed
+        # against the list's ACTUAL length rather than a round number, and
+        # read from disk without advancing the tally (do_refresh=False), so a
+        # page load of this card cannot inflate 每日觀察's own counts.
+        try:
+            import daily_watch
+            n = len((daily_watch.top(do_refresh=False) or {}).get("top") or [])
+            view["concentration"] = btc_grip.concentration(view, n)
+        except Exception:  # noqa: BLE001 — the reading stands without it
+            view["concentration"] = {}
+        return jsonify(_json_safe(view))
+    except Exception as e:  # noqa: BLE001 — a reading must never 500 a page
+        print(f"[grip] failed: {e}")
+        return jsonify({"state": "unknown", "error": str(e)[:150]}), 200
 
 
 @app.route("/flow")
@@ -4607,7 +5001,8 @@ def api_flow():
     a different page, and duplicating that fetch inside the flow collector
     would double the OI request budget to show the same three coins.
     """
-    market = "us" if (request.args.get("market") == "us") else "crypto"
+    m = (request.args.get("market") or "").strip()
+    market = m if m in ("us", "tw") else "crypto"
     try:
         import flow_board
         out = flow_board.web_view(market)
@@ -4619,7 +5014,9 @@ def api_flow():
     if market == "crypto":
         try:
             import crowd_radar
-            recent = (crowd_radar.web_view() or {}).get("recent") or []
+            # Three names for a strip — asking for the whole board here
+            # would serialise forty-odd rows to print three.
+            recent = (crowd_radar.web_view(limit=3) or {}).get("recent") or []
             out["whales"] = [
                 {"base": (r.get("symbol") or "").replace("USDT", ""),
                  "oi_pct": r.get("oi_pct"), "state": r.get("state")}
@@ -4929,9 +5326,20 @@ def _minute_closes(base: str) -> dict:
 #
 # Total intensity is scaled to the current OI notional, so the numbers are in
 # plausible USD rather than arbitrary units. They remain an estimate.
-_LEV_MIX = ((10, 0.35), (25, 0.30), (50, 0.25), (100, 0.10))
-_heat_cache: dict = {}
+# ONE assumed leverage mix for the whole project, imported rather than
+# retyped. liq_alerts.TIERS was (10,.30)(25,.30)(50,.25)(100,.15) while this
+# was (10,.35)(25,.30)(50,.25)(100,.10) — two maps of the same coin drawing
+# their clusters in different places, which is the Pine↔Python mirror-drift
+# shape this repo has paid for twice. There is no public data on the real
+# mix; the point is that the assumption is made once.
+_LEV_MIX = liq_alerts.TIERS
+
+# BOUNDED. This was an unbounded dict keyed by (coin, tf), which was fine
+# while only BTC/ETH/SOL could reach it from one dashboard card — and stops
+# being fine the moment /coin lets a reader type any of 300+ tickers.
+_heat_cache: "OrderedDict[tuple, tuple]" = OrderedDict()
 HEAT_TTL = 180
+HEAT_CACHE_MAX = 64
 
 
 @app.route("/api/liq_heatmap")
@@ -5044,18 +5452,50 @@ def api_liq_heatmap():
     hot = sorted([lv for lv in levels if (lv["long"] + lv["short"]) > 0],
                  key=lambda lv: -(lv["long"] + lv["short"]))[:6]
 
+    # CUMULATIVE CURVES, outward from spot. Walking down from the spot bucket
+    # accumulating long-liq mass, and up accumulating short-liq mass, is what
+    # turns a histogram into "how much would be liquidated by the time price
+    # reached here". Buckets price has already traded through were zeroed
+    # above, so the descending sum is genuinely un-swept longs.
+    #
+    # It is a REDRAW of the histogram, not new information — and the claim
+    # people read into the picture (price is pulled toward the bigger side)
+    # was measured on 2026-09-07 and is not there: 41 coins x 250 days,
+    # n=5593 de-clustered firings, -0.156%/trade at 24h against a matched
+    # random-hour null of -0.015%, every interval straddling zero and the
+    # decile curve non-monotone. So the curves are drawn and nothing on the
+    # page turns them into a direction.
+    spot_i = min(range(NB), key=lambda i: abs((levels[i]["lo"] + levels[i]["hi"]) / 2 - spot))
+    cum_long, cum_short, run = [0.0] * NB, [0.0] * NB, 0.0
+    for i in range(spot_i, -1, -1):
+        run += levels[i]["long"]
+        cum_long[i] = run
+    run = 0.0
+    for i in range(spot_i, NB):
+        run += levels[i]["short"]
+        cum_short[i] = run
+
     payload = {
         "ok": True, "coin": base, "tf": tf,
         "candles": [[int(c[0]), float(c[1]), float(c[2]), float(c[3]), float(c[4])] for c in oh],
         "grid": grid, "nb": NB, "lo": lo_p, "hi": hi_p, "spot": spot,
         "levels": levels,
+        "cum_long": cum_long, "cum_short": cum_short, "spot_i": spot_i,
+        "cum_max": max(max(cum_long), max(cum_short)),
+        "below_usd": cum_long[0], "above_usd": cum_short[NB - 1],
         "max_usd": max((max(r) if r else 0) for r in grid) or 0.0,
         "oi_usd": oi_now, "weighted_by": "open-interest growth" if used_oi else "volume",
+        # The assumption travels WITH the picture. Retyping "10x/25x/50x/100x"
+        # into a template is how the two maps drifted apart in the first place.
+        "lev_mix": "/".join(f"{lev}x {int(w * 100)}%" for lev, w in _LEV_MIX),
         "clusters": [{"price": (h["lo"] + h["hi"]) / 2, "usd": h["long"] + h["short"],
                       "side": "long" if h["long"] >= h["short"] else "short",
                       "dist_pct": ((h["lo"] + h["hi"]) / 2 - spot) / spot * 100} for h in hot],
     }
     _heat_cache[key] = (now, payload)
+    _heat_cache.move_to_end(key)
+    while len(_heat_cache) > HEAT_CACHE_MAX:
+        _heat_cache.popitem(last=False)
     return jsonify(payload)
 
 
@@ -5293,8 +5733,10 @@ def api_universe():
     anyway. Nobody could make a decision from it, which is the only thing a
     universe view is for.
 
-    S7 is the exception in this project: +4.910% per trade, median +5.474%,
-    edge over a random-entry null of +3.908%, both walk-forward halves positive.
+    S7 is the exception in this project: +3.097% per trade net of fees and
+    funding, median +4.769%, edge over a random-entry null of +2.239%. Its
+    later half carries it (+4.936% against +1.007%), which is a real caveat
+    and is stated wherever the number is shown.
     Its rule is two numbers per coin — how far above its own 200-day SMA, and
     how stretched RSI(2) is — so the whole universe has a POSITION against it,
     and the sweep already computes both for every symbol it checks once a day.
@@ -5375,7 +5817,12 @@ def api_reality():
     if rule not in reality.RULE_LABEL:
         rule = "hold"
     try:
-        return jsonify(_json_safe(reality.board(cohort=cohort, rule=rule)))
+        out = _json_safe(reality.board(cohort=cohort, rule=rule))
+        # The weighted-composite study rides along: it is a measurement about
+        # this project's own refusal to build a scorecard, so it belongs on the
+        # page that is allowed to say "no" rather than in marketing copy.
+        out["composite"] = _json_safe(reality.composite_study())
+        return jsonify(out)
     except Exception as exc:  # noqa: BLE001 — the page degrades, never 500s
         print(f"[reality] board failed: {exc}")
         return jsonify({"ok": False, "error": str(exc)[:150]}), 200

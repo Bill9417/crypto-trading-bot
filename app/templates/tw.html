@@ -11,6 +11,35 @@
     <title>台股．今天能不能進場</title>
     <meta name="theme-color" content="#0a0b0f">
     {% include '_public_style.html' %}
+    <style>
+    /* Page-local only — the components are all in _public_style.html so the
+       three tabs cannot drift apart. This page used to be a 620px ribbon: on a
+       desktop the watchlist ran 22,005px of near-identical single-column
+       boxes while two thirds of the screen sat empty, and switching to 總覽
+       jumped the layout to twice the width. One width, one card grid; the
+       phone is untouched because minmax(min(100%,…)) collapses to one column
+       with no breakpoint of its own. */
+    /* align-items: STRETCH, not start. A setup card carries optional blocks —
+       財報, 移動停損, 部位大小 — so heights vary by ~200px, and with `start`
+       each column ended wherever its own cards happened to stop: measured
+       459px apart against a 400px tallest card, which is the ragged-column
+       shape the layout guard exists to catch. Stretching makes every card in a
+       ROW the same height, so the columns can only differ by the last row. */
+    .setups { display: grid; gap: 12px; align-items: stretch;
+              grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); }
+    /* The card fills the stretched cell instead of floating in the top of it. */
+    .setups > .card { display: flex; flex-direction: column; }
+    .setups > .card > .meta { margin-top: auto; }
+    .setups > .card { margin: 0; }
+    /* in the side-by-side board the grid owns the gap. Kept in CSS, not a
+       style attribute: tests key on the record element's exact opening tag, and
+       an attribute there silently turns the "hidden until something has
+       settled" guard into one that can never fail. */
+    .board > .record, .board > .edgecard { margin: 0; }
+    /* Sentences, not data: the guide and the disclaimer read at a normal
+       measure instead of running the full 1180px. */
+    .guide, .disc, .empty { max-width: var(--read-max); margin-left: auto; margin-right: auto; }
+    </style>
 </head>
 <body>
 <div class="wrap">
@@ -32,20 +61,20 @@
         <a href="/us">🇺🇸 美股</a>
     </div>
 
-    {# ── 大盤紅綠燈 ── #}
+    {# ── 大盤紅綠燈 ──
+       The SAME .regime component /markets uses for the same verdict, so the
+       two tabs cannot state one answer in two shapes. #}
     {% set reg = tw.regime or {} %}
     <div class="regime {{ 'ok' if tw.regime_ok else 'off' }}">
         {% if tw.regime_ok %}
             <div class="verdict">✅ 今天可以進場</div>
             <div class="why">
-                大盤多頭 — 加權指數站上 100 日均線且趨勢向上。<br>
-                策略只在這種盤勢出手。
+                <b>大盤多頭</b> — 加權指數站上 100 日均線且趨勢向上，策略只在這種盤勢出手。
             </div>
         {% else %}
             <div class="verdict">⛔ 今天先觀望</div>
             <div class="why">
-                大盤未達多頭條件，暫不進場。<br>
-                （回測顯示：濾掉這種盤勢的訊號後，整體績效才轉正）
+                大盤未達多頭條件，暫不進場。<b>回測顯示：濾掉這種盤勢的訊號後，整體績效才轉正。</b>
             </div>
         {% endif %}
 
@@ -63,11 +92,11 @@
             <div class="chk {{ 'pass' if above else 'fail' }}">
                 <span class="c-k">{{ '✅' if above else '❌' }} 站上 100 日均線
                     <span style="opacity:.7">（{{ '{:,.0f}'.format(reg.sma100) }}）</span></span>
-                <span class="c-v num">{{ '%+.1f' % ((reg.close - reg.sma100) / reg.sma100 * 100) }}%</span>
+                <span class="c-v">{{ '%+.1f' % ((reg.close - reg.sma100) / reg.sma100 * 100) }}%</span>
             </div>
             <div class="chk {{ 'pass' if rising else 'fail' }}">
                 <span class="c-k">{{ '✅' if rising else '❌' }} 近 20 日走勢向上</span>
-                <span class="c-v num">{% if reg.mom20 is not none %}{{ '%+.1f' % (reg.mom20 * 100) }}%{% else %}—{% endif %}</span>
+                <span class="c-v">{% if reg.mom20 is not none %}{{ '%+.1f' % (reg.mom20 * 100) }}%{% else %}—{% endif %}</span>
             </div>
         </div>
         {% if above and not rising %}
@@ -76,6 +105,7 @@
         </div>
         {% endif %}
         {% endif %}
+        {% if tw.as_of %}<div class="asof">資料 {{ tw.as_of }} 收盤</div>{% endif %}
     </div>
 
     {% include '_stock_picks.html' %}
@@ -88,8 +118,14 @@
 
     {% set ready = open_setups | selectattr('buy_zone') | list %}
 
-    {# ── WHAT THE SCAN IS AND IS NOT ─────────────────────────────────────
-       Measured 2026-09-03 against a random-day null (see tw_stocks.NULL_STUDY).
+    {# ── WHAT THE SCAN IS WORTH, AND WHAT IT HAS ACTUALLY DONE ────────────
+       These two blocks are now side by side, because they are the pair a
+       reader has to compare: what the 5-year backtest expects, and what the
+       live ledger has recorded since. Apart they read as two unrelated
+       tables; together the small sample is obvious at a glance. #}
+    <div class="board" style="margin-bottom:6px;">
+
+    {# Measured 2026-09-03 against a random-day null (see tw_stocks.NULL_STUDY).
        The regime filter carries the whole result; the setups do not beat
        picking a TW50 stock at random on the same day. The page used to be
        called 好進場點 and sorted these as buy points, which is a claim the
@@ -122,18 +158,80 @@
     </div>
     {% endif %}
 
+    {# ── 累計成績 ──
+       Every setup that reaches its stop, its target, or its holding limit is
+       written to a permanent ledger and counted here. Before 2026-08-11 there
+       was no ledger: settled setups were deleted a day after they settled, so
+       this page could show what was OPEN but never what had actually HAPPENED. #}
+    {% if tw.record and tw.record.total %}
+    <div class="record">
+        <div class="rtitle">📊 累計成績（已結算 {{ tw.record.total }} 檔）</div>
+        {# The span, beside the total. "累計" reads as months of evidence; this
+           is nine rows over eight days with five exiting on one date. #}
+        {% if tw.record.first_exit %}
+        <div class="rspan">{{ tw.record.first_exit }} ～ {{ tw.record.last_exit }}
+            {% if tw.record.span_days %}· 共 {{ tw.record.span_days }} 天{% endif %}
+            {% if tw.record.busiest_exit_n and tw.record.busiest_exit_n > 1 %}
+            · 其中 {{ tw.record.busiest_exit_n }} 檔同一天出場{% endif %}
+            —— 樣本還很小，別當成長期績效</div>
+        {% endif %}
+        <div class="rgrid">
+            <div class="rc"><div class="rk">達標</div>
+                <div class="rv up">{{ tw.record.wins }}</div></div>
+            <div class="rc"><div class="rk">停損</div>
+                <div class="rv dn">{{ tw.record.losses }}</div></div>
+            <div class="rc"><div class="rk">到期</div>
+                <div class="rv">{{ tw.record.timeouts }}</div></div>
+            {# Shown only when there are any. A setup that aged out without
+               ever resolving used to vanish with no ledger row at all; it is
+               recorded now, and counted apart from 到期 because "we lost track
+               of it" is not the same claim as "the clock ran out". #}
+            {% if tw.record.unresolved %}
+            <div class="rc"><div class="rk">失去追蹤</div>
+                <div class="rv">{{ tw.record.unresolved }}</div></div>
+            {% endif %}
+            <div class="rc"><div class="rk">合計 R</div>
+                <div class="rv {{ 'up' if tw.record.total_r >= 0 else 'dn' }}">
+                    {{ '%+.1f' % tw.record.total_r }}</div>
+                {# NET, and it says so. This block sits directly under a
+                   backtest headed "扣掉台股手續費與證交稅", and the record was
+                   GROSS — so the two numbers a reader compares side by side
+                   were measured differently, and the record was the
+                   flattering one. Worth 0.060R per trade here. #}
+                {% if tw.record.cost_r %}
+                <div class="rsub">扣成本後 · 毛 {{ '%+.1f' % tw.record.gross_r }}R
+                    − 成本 {{ '%.1f' % tw.record.cost_r }}R</div>
+                {% endif %}</div>
+        </div>
+        <div class="rnote">
+            <b>R</b> ＝ 每筆的風險單位（賠到停損算 −1R）。看合計 R，不要只看勝率 —
+            勝率高但每次只賺一點、賠一次賠很多，一樣是虧錢。
+            {% if tw.record.avg_r is not none %}目前平均每筆
+            <b>{{ '%+.2f' % tw.record.avg_r }}R</b>（已扣手續費與證交稅）。{% endif %}
+        </div>
+        {% if tw.record.total < 30 %}
+        <div class="rwarn">
+            ⚠️ 只有 {{ tw.record.total }} 筆，樣本太少。這個數字現在只能參考，
+            還不能用來判斷這套方法到底行不行 — 至少要累積 30 筆以上才有意義。
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    </div>{# /board #}
+
     <div class="seclabel">👀 觀察清單（{{ open_setups | length }}）</div>
 
     {# The one number worth reading first: how many are actually at a price
        where entering still matches the setup. They are sorted to the top. #}
     {% if ready %}
-    <div class="note" style="margin:-2px 0 12px;">
+    <div class="note col" style="margin:-2px auto 12px;">
         💛 其中 <b>{{ ready | length }} 檔</b>現在就在進場價附近：
         {% for s in ready %}<b>{{ s.name }}</b>{% if not loop.last %}、{% endif %}{% endfor %}
         —— 已排在最前面。
     </div>
     {% elif open_setups %}
-    <div class="note" style="margin:-2px 0 12px;">
+    <div class="note col" style="margin:-2px auto 12px;">
         目前沒有股票在進場價附近，<b>先等回檔</b>，不必追高。
     </div>
     {% endif %}
@@ -163,7 +261,7 @@
                 <span class="{{ 'up' if s.change_pct >= 0 else 'dn' }} num">
                     {{ '%+.1f' % s.change_pct }}%</span>
             {% endif %}
-            {% if s.dist_pct is not none %}· 距進場 <span class="num">{{ '%+.1f' % s.dist_pct }}%</span>{% endif %}
+            {% if s.dist_pct is not none %}{# a rounded zero is zero, never "-0.0%" #}· 距進場 <span class="num">{{ '%+.1f' % (s.dist_pct if s.dist_pct != 0 else 0) }}%</span>{% endif %}
             {% if s.buy_zone %}<span class="buytag">接近進場價</span>{% endif %}
         </div>
         {% endif %}
@@ -229,15 +327,17 @@
            price today were buried among the ones that are still 8% away.
            Dad opens this from a LINE link on a phone. What he can act on
            today goes on top; the rest stays one tap away, not deleted. #}
-        {% for s in ready %}{{ setup_card(s) }}{% endfor %}
+        <div class="setups">
+            {% for s in ready %}{{ setup_card(s) }}{% endfor %}
+        </div>
         {% set waiting = open_setups | rejectattr('buy_zone') | list %}
         {% if waiting %}
-        <details class="fold"{% if not ready %} open{% endif %}>
+        <details class="fold"{% if not ready %} open{% endif %} style="margin-top:14px;">
             <summary>
                 <span class="fold-t">⏳ 還在等回踩的 {{ waiting | length }} 檔</span>
                 <span class="fold-h">尚未到進場價 · 點開看</span>
             </summary>
-            <div class="fold-body">
+            <div class="fold-body setups">
                 {% for s in waiting %}{{ setup_card(s) }}{% endfor %}
             </div>
         </details>
@@ -252,6 +352,7 @@
     {# ── 已結束 ── #}
     {% if done_setups %}
     <div class="seclabel">📁 近期已結束</div>
+    <div class="setups">
         {% for s in done_setups %}
         <div class="card done">
             <div class="crow">
@@ -276,56 +377,6 @@
             {% endif %}
         </div>
         {% endfor %}
-    {% endif %}
-
-    {# ── 累計成績 ──
-       Every setup that reaches its stop, its target, or its holding limit is
-       written to a permanent ledger and counted here. Before 2026-08-11 there
-       was no ledger: settled setups were deleted a day after they settled, so
-       this page could show what was OPEN but never what had actually HAPPENED. #}
-    {% if tw.record and tw.record.total %}
-    <div class="record">
-        <div class="rtitle">📊 累計成績（已結算 {{ tw.record.total }} 檔）</div>
-        {# The span, beside the total. "累計" reads as months of evidence; this
-           is nine rows over eight days with five exiting on one date. #}
-        {% if tw.record.first_exit %}
-        <div class="rspan">{{ tw.record.first_exit }} ～ {{ tw.record.last_exit }}
-            {% if tw.record.span_days %}· 共 {{ tw.record.span_days }} 天{% endif %}
-            {% if tw.record.busiest_exit_n and tw.record.busiest_exit_n > 1 %}
-            · 其中 {{ tw.record.busiest_exit_n }} 檔同一天出場{% endif %}
-            —— 樣本還很小，別當成長期績效</div>
-        {% endif %}
-        <div class="rgrid">
-            <div class="rc"><div class="rk">達標</div>
-                <div class="rv up">{{ tw.record.wins }}</div></div>
-            <div class="rc"><div class="rk">停損</div>
-                <div class="rv dn">{{ tw.record.losses }}</div></div>
-            <div class="rc"><div class="rk">到期</div>
-                <div class="rv">{{ tw.record.timeouts }}</div></div>
-            {# Shown only when there are any. A setup that aged out without
-               ever resolving used to vanish with no ledger row at all; it is
-               recorded now, and counted apart from 到期 because "we lost track
-               of it" is not the same claim as "the clock ran out". #}
-            {% if tw.record.unresolved %}
-            <div class="rc"><div class="rk">失去追蹤</div>
-                <div class="rv">{{ tw.record.unresolved }}</div></div>
-            {% endif %}
-            <div class="rc"><div class="rk">合計 R</div>
-                <div class="rv {{ 'up' if tw.record.total_r >= 0 else 'dn' }}">
-                    {{ '%+.1f' % tw.record.total_r }}</div></div>
-        </div>
-        <div class="rnote">
-            <b>R</b> ＝ 每筆的風險單位（賠到停損算 −1R）。看合計 R，不要只看勝率 —
-            勝率高但每次只賺一點、賠一次賠很多，一樣是虧錢。
-            {% if tw.record.avg_r is not none %}目前平均每筆
-            <b>{{ '%+.2f' % tw.record.avg_r }}R</b>。{% endif %}
-        </div>
-        {% if tw.record.total < 30 %}
-        <div class="rwarn">
-            ⚠️ 只有 {{ tw.record.total }} 筆，樣本太少。這個數字現在只能參考，
-            還不能用來判斷這套方法到底行不行 — 至少要累積 30 筆以上才有意義。
-        </div>
-        {% endif %}
     </div>
     {% endif %}
 

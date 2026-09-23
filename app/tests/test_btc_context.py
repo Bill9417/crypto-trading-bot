@@ -133,16 +133,6 @@ def test_a_bucket_with_no_trades_says_so_rather_than_scoring_zero():
     assert btc["down"]["n"] == 0 and btc["down"]["exp"] is None
 
 
-def test_the_card_shows_the_split():
-    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(here, "templates", "trades.html"),
-              encoding="utf-8") as f:
-        html = f.read()
-    assert "btcRow(v.btc)" in html and "function btcRow(" in html
-    assert "T.btcBucket" in html and "T.btcNone" in html
-    assert ".tl-btc-cell" in html
-
-
 def test_a_candle_that_does_not_open_on_the_hour_is_still_found():
     """Exchange 1h candles do open on the hour, so an unfloored key happens to
     work — until a venue, a backfill or a fixture hands over one that does
@@ -179,14 +169,3 @@ def test_each_bucket_reports_its_own_wins_and_losses():
     # the buckets must reconcile with the headline, or one of them is lying
     total_losses = sum(btc[k]["losses"] for k in ("up", "flat", "down"))
     assert total_losses == v["stats"]["losses"] == 3
-
-
-def test_the_card_shows_the_split_and_says_it_is_not_by_outcome():
-    import os
-    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(here, "templates", "trades.html"),
-              encoding="utf-8") as f:
-        html = f.read()
-    assert "T.winLoss(d)" in html, "the cells still show only a count"
-    assert "不是</b>按輸贏分組" in html, "the card never says what it groups by"
-    assert "NOT by win" in html

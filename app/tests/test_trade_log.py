@@ -228,57 +228,6 @@ def _client():
     return c
 
 
-def test_the_page_and_its_api_answer():
-    c = _client()
-    assert c.get("/trades").status_code == 200
-    r = c.get("/api/trade_log?source=flip")
-    assert r.status_code == 200
-    assert set(r.get_json()["variants"]) == set(L.VARIANTS)
-
-
-def test_the_page_needs_a_login():
-    import app as APP
-    APP.app.config["TESTING"] = True
-    assert APP.app.test_client().get("/trades").status_code in (301, 302, 401)
-
-
-def test_the_page_paints_its_own_background():
-    """app.css does not paint the body on a standalone page. Omitting it
-    rendered /trades transparent with BLACK text while the rest of the app is
-    dark — it looked like a bad screenshot and it was the page."""
-    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(here, "templates", "trades.html"),
-              encoding="utf-8") as f:
-        html = f.read()
-    head = html[:html.index("</style>")]
-    assert "body {" in head and "background:" in head, \
-        "the page never sets a background"
-    assert "--wolf-slate" in head
-
-
-def test_the_page_states_what_the_log_cannot_recover():
-    """Signals the capped book declined before the log existed were never
-    settled. A page that quietly starts its history is claiming completeness
-    it does not have."""
-    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(here, "templates", "trades.html"),
-              encoding="utf-8") as f:
-        html = f.read()
-    assert "紀錄從" in html, "the page never says when its history starts"
-    assert "算不出來" in html, "the page never says what it cannot compute"
-
-
-def test_the_page_explains_that_the_rule_sets_differ():
-    """Named from the DATA. A hand-written sentence about "the two versions"
-    went stale the day a third was added."""
-    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(here, "templates", "trades.html"),
-              encoding="utf-8") as f:
-        html = f.read()
-    assert "d.differences" in html, "the page hardcodes which variants differ"
-    assert "空出位子" in html, "the page never explains WHY they differ"
-
-
 def test_only_means_no_other_rule_set_took_it():
     """`only` must mean "no OTHER rule-set took this", not "the next one
     didn't" — with four variants a pairwise diff counts a shared trade twice.
@@ -303,7 +252,6 @@ def test_only_means_no_other_rule_set_took_it():
     assert only["all"] == 1, "the row only `all` took is not counted"
     for name in ("blue_only", "long_above_tunnel", "limit_entry"):
         assert only[name] == 0, f"{name} claimed a trade every variant shares"
-
 
 
 def test_the_stop_band_rule_is_gone_and_stays_gone():
@@ -331,28 +279,6 @@ def test_the_stop_distance_is_stored_as_a_positive_number():
     st = L._blank()
     L.record(_sig("A"), "flip", st, BASE_TS)
     assert st["rows"][0]["stop_pct"] > 0
-
-
-def test_the_page_never_hardcodes_how_many_rule_sets_there_are():
-    """A sentence saying "both versions" is a fact about the code, and it went
-    stale the moment a third rule-set was added."""
-    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(here, "templates", "trades.html"),
-              encoding="utf-8") as f:
-        html = f.read()
-    assert "兩個版本" not in html
-    assert "Object.keys(d.variants).length" in html
-
-
-def test_the_stop_distance_is_shown_as_a_distance():
-    """It was printed with a hardcoded '−'. A short's stop sits ABOVE entry,
-    so that column asserted the wrong direction for every short in the book."""
-    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(here, "templates", "trades.html"),
-              encoding="utf-8") as f:
-        html = f.read()
-    assert "'−'+num(r.stop_pct" not in html
-    assert "Math.abs(r.stop_pct)" in html
 
 
 # ── the losing factors ───────────────────────────────────────────────────────
@@ -391,17 +317,6 @@ def test_the_stop_bands_cover_every_distance_without_overlapping():
         rows.append(r)
     f = L.factors(rows)
     assert sum(c["n"] for c in f["stop"]) == len(rows)
-
-
-def test_the_factor_table_is_labelled_in_sample():
-    """It is the book the Type 3 gate was chosen from. Presented without that
-    sentence it reads as a validated result."""
-    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(here, "templates", "trades.html"),
-              encoding="utf-8") as f:
-        html = f.read()
-    assert "同一份資料" in html
-    assert "paintFactors" in html and "f.overhead" in html and "f.stop" in html
 
 
 def test_the_board_carries_the_factors():
@@ -463,19 +378,6 @@ def test_an_unmeasured_row_is_not_taken_by_the_clear_overhead_rules():
     assert L.VARIANTS["all"]["keep"](r) is True
 
 
-def test_the_page_pill_comes_from_the_server_not_from_segment():
-    """The pill and the rule that skipped a trade must be the same reading. A
-    page that re-derived it in JS drifted the moment the rule changed."""
-    b = L.board(store={"rows": [_row("A", "ceiling", 0, 100, 1.0, "tp")],
-                       "since": 0.0})
-    assert b["variants"]["all"]["trades"][0]["overhead"] == "blocked"
-    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(here, "templates", "trades.html"),
-              encoding="utf-8") as f:
-        html = f.read()
-    assert "r.overhead===" in html and "r.segment===" not in html
-
-
 # ── the tunnel rule ─────────────────────────────────────────────────────────
 def _tun(key, side, tunnel, fired=0, exit_ts=100, r=1.0):
     row = _row(key, "blue", fired, exit_ts, r, "tp")
@@ -535,20 +437,6 @@ def test_both_detectors_name_the_reading_the_same_thing():
             assert '"tunnel"' in f.read(), mod
 
 
-def test_the_page_lands_on_a_tab_that_has_trades_in_it():
-    """It defaulted to 'flip' unconditionally, so an empty flip book rendered
-    "no trades yet" with "zone (90)" sitting right beside it — which reads as a
-    broken page, not as a tab you are supposed to click. A deliberate click on
-    an empty source must still be honoured, so the auto-pick runs once."""
-    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(here, "templates", "trades.html"),
-              encoding="utf-8") as f:
-        html = f.read()
-    assert "if (!PICKED && !srcs[SOURCE])" in html
-    assert "if (tab) PICKED = true;" in html, \
-        "clicking a tab does not stop the auto-pick overriding it"
-
-
 # ── capacity ────────────────────────────────────────────────────────────────
 def test_take_everything_actually_takes_everything():
     """"全部進場" declining 10 signals for want of a slot was not taking
@@ -589,16 +477,6 @@ def test_the_capacity_cost_is_still_reported():
     assert blue["stats"]["open"] == 10, "the fixture stopped filtering"
     assert blue["would_miss_at_cap"] == 10 - L.REFERENCE_CAP
     assert blue["would_miss_at_cap"] < b["variants"]["all"]["would_miss_at_cap"]
-
-
-def test_the_page_says_there_is_no_cap_rather_than_printing_zero():
-    """"最多同時持有 0 筆" reads as "you may hold nothing"."""
-    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(here, "templates", "trades.html"),
-              encoding="utf-8") as f:
-        html = f.read()
-    assert "不設</b>同時持有上限" in html and "no cap" in html
-    assert "capNote" in html, "the capacity cost is not shown anywhere"
 
 
 def test_the_baseline_does_not_still_describe_a_cap():
@@ -642,67 +520,6 @@ def test_a_cut_the_log_cannot_make_is_not_offered():
     b = L.board(store=st, source="zone")
     kinds = {t.get("signal_kind") for t in b["variants"]["all"]["trades"]}
     assert kinds == {"bounce", "break"}
-
-
-# ── the source tabs ─────────────────────────────────────────────────────────
-def _page():
-    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(here, "templates", "trades.html"),
-              encoding="utf-8") as f:
-        return f.read()
-
-
-def test_the_tabs_do_not_print_the_internal_key():
-    """They read "flip" and "zone" — the names the CODE uses, shown nowhere
-    else on the site, and a reader had to ask what they meant. Every other
-    surface calls them 壓力翻支撐 and 供需區."""
-    html = _page()
-    assert "esc(T.srcName(s))" in html
-    assert "esc(s)+' ('+srcs[s]+')'" not in html
-
-
-def test_every_source_the_log_can_hold_has_a_name():
-    """Named from the SOURCES, not a hand-written list. A detector wired into
-    trade_log.note() without a label here shows a raw key again."""
-    import re
-
-    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    # EVERY module that records, not just the scanner — zone_bybit_scan notes
-    # its own source and the old version of this test could not see it, so the
-    # tab shipped showing the raw key "zone_bybit".
-    wired = set()
-    for mod in ("strategy2_scanner.py", "zone_bybit_scan.py"):
-        with open(os.path.join(here, mod), encoding="utf-8") as f:
-            wired |= set(re.findall(
-                r"""trade_log\.note\([^,]+,\s*['"](\w+)['"]""", f.read()))
-    assert len(wired) >= 3, f"the regex only found {wired}"
-    html = _page()
-    block = html[html.index("srcName: function(k){"):html.index("srcDesc:")]
-    for src in wired:
-        assert re.search(rf"\b{src}\s*:", block), \
-            f"'{src}' is logged but the tab has no name for it"
-
-
-def test_an_unknown_source_shows_its_key_rather_than_a_guess():
-    """A detector added later should look unfamiliar, not mislabelled."""
-    html = _page()
-    assert "return m[k] || k;" in html
-
-
-def test_the_active_source_is_explained():
-    """A name alone still left "what does 供需區 mean here" unanswered.
-
-    Checked in the RENDER path, not just as a string: `.tl-srcdesc` is also a
-    CSS rule, so "is the class mentioned anywhere" passes on a page that never
-    emits the element.
-    """
-    html = _page()
-    js = html[html.index("<script>"):]
-    assert "T.srcDesc(SOURCE)" in js, "the description is never computed"
-    assert "tl-srcdesc" in js, "the description is never rendered"
-    assert ".tl-srcdesc {" in html, "the description has no styling"
-    assert "四個條件同時成立" in html      # what makes flip rare
-    assert "反彈" in html and "突破" in html
 
 
 # ── n is not the number of independent observations ─────────────────────────
@@ -759,27 +576,6 @@ def test_how_concentrated_the_sample_is_gets_measured():
     assert st["distinct_symbols"] == 10
 
 
-def test_the_card_states_the_span_every_time_not_only_when_it_looks_bad():
-    """A reader told the span every time learns to ask for it; one told only
-    sometimes reads its absence as a clean bill of health."""
-    html = _page()
-    js = html[html.index("<script>"):]
-    assert "T.sample(st)" in js
-    assert "st.n ?" in js, "the sample line is conditional on more than having trades"
-    assert "T.noLoss(st)" in js and "T.oneSession(" in js
-
-
-def test_the_caveats_are_not_styled_as_a_footnote():
-    """A card showing +1.633R and 100% in the biggest type on the page, with
-    the reason it means nothing in grey underneath, has still told the reader
-    to trade it."""
-    html = _page()
-    assert ".tl-warn {" in html
-    warn = html[html.index(".tl-warn {"):html.index("}", html.index(".tl-warn {"))]
-    assert "background" in warn and "border" in warn
-
-
-# ── a bar that predates the signal cannot fill it ───────────────────────────
 def test_no_fill_on_a_bar_that_opened_before_the_signal_was_recorded():
     """The scanner records a signal a MEDIAN 222 SECONDS after the bar it read
     closes — a quarter of the way into the next bar. Scoring a fill inside
@@ -1086,16 +882,6 @@ def test_a_broken_exchange_call_does_not_break_the_page(monkeypatch):
     assert L.real_account()["n"] is None
 
 
-def test_the_real_panel_is_rendered_above_the_replay_cards():
-    """Ordering is the point, not a layout choice: the simulated number was
-    the first thing on the page while the account was bleeding."""
-    html = _page()
-    assert html.index('id="tl-real"') < html.index('id="tl-vs"')
-    js = html[html.index("<script>"):]
-    assert "paintReal(d.real)" in js and "function paintReal(" in js
-    assert "以這一個為準" in html and "this one is the truth" in html
-
-
 def test_the_real_panel_is_not_priced_off_this_book():
     """If it read the log it would agree with the log by construction, which
     is exactly the agreement that hid the problem."""
@@ -1205,16 +991,6 @@ def test_a_market_variant_carries_no_fill_rate():
     assert b["variants"]["all"]["fills"] is None
 
 
-def test_the_fill_rate_and_its_caveat_are_on_the_card():
-    """A resting entry that only fills on the losers shows a fine expectancy
-    on a tiny fill rate. Printing the expectancy alone is the failure."""
-    html = _page()
-    js = html[html.index("<script>"):]
-    assert "T.fillLine(v.fills)" in js and "T.fillWarn()" in js
-    assert "沒成交的單子多半是" in html
-    assert "disproportionately the WINNERS" in html
-
-
 def test_the_limit_variant_states_the_result_that_refuted_it():
     """It was built on an estimate that said +0.304R and measured -0.325R,
     worse than the market entry it was meant to beat. A card describing it as
@@ -1254,16 +1030,6 @@ def test_the_live_source_is_the_executors_own_switch_not_a_string():
     import inspect
     src = inspect.getsource(L.live_source)
     assert "Z.enabled()" in src and "X.is_live()" in src
-
-
-def test_the_page_marks_the_live_tab_and_says_the_others_are_records():
-    html = _page()
-    js = html[html.index("<script>"):]
-    assert "d.live_source" in js
-    assert "T.srcLiveNote(" in js and "T.srcPaperNote()" in js
-    assert "tl-tab-live" in html and "tl-livedot" in html
-    assert "不是「錯過」" in html
-    assert "not a trade you missed" in html
 
 
 def test_partial_closing_fills_are_one_trade_not_three(monkeypatch):
@@ -1315,26 +1081,6 @@ def test_two_positions_in_the_same_coin_are_not_merged(monkeypatch):
             ]}}
     monkeypatch.setattr(X, "client", lambda: _C())
     assert L.real_account(now_ts=now)["n"] == 2
-
-
-def test_the_panel_says_it_is_the_whole_account():
-    """S1, S3 and hand trades share these keys. A total that silently includes
-    manual trades is how /winrate once showed 80% that was ~90% manual — and
-    the STORJ win on this page was the owner's own trade, not the bot's."""
-    html = _page()
-    assert "整個帳戶" in html and "WHOLE Bybit account" in html
-    assert "手動" in html and "manual" in html
-
-
-def test_the_panel_lists_the_actual_trades():
-    """A total alone cannot answer "which trades were these" — which is what
-    the owner asked when the page showed one coin and the account had five."""
-    html = _page()
-    js = html[html.index("<script>"):]
-    # The GUARD, not just the strings: a dead branch still contains them, so
-    # `(false ? ...)` passed a presence check while rendering nothing.
-    assert "(r.trades && r.trades.length ?" in js
-    assert "tl-realrow" in js and ".tl-realrow {" in html
 
 
 def test_two_detectors_on_the_same_bar_are_two_rows_not_a_duplicate():
@@ -1391,19 +1137,6 @@ def test_the_agreement_variant_selects_on_the_stored_reading():
     keys = {t["key"] for t in v["trades"]}
     assert keys == {"A"}, "the variant did not filter on the analysis"
     assert b["variants"]["blue_only"]["stats"]["n"] == 2
-
-
-def test_the_unbacktested_rule_says_so_on_its_own_card():
-    """Every other variant arrived with a measured number. This one cannot be
-    backtested at all — coin_analysis reads the CURRENT funding, OI and
-    long/short ratio, with no way to reconstruct a past bar's verdict. A card
-    that showed it beside four measured rules without saying so would let that
-    difference disappear."""
-    html = _page()
-    js = html[html.index("<script>"):]
-    assert "T.noBacktest()" in js
-    assert "name==='blue_agree'" in js, "the warning is not tied to that rule"
-    assert "沒有回測" in html and "no backtest" in html
 
 
 def test_table_rows_show_the_levels_the_card_scored():

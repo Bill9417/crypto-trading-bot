@@ -369,7 +369,8 @@ def tick() -> bool:
             tw_stocks.mark_hit(code, sdate, kind, today, now.strftime("%H:%M"))
         import line_push
         if line_push.enabled():            # SL/TP hits matter if 爸爸 is holding
-            line_push.send("🇹🇼 台股價位提醒\n" + "\n".join(level_events))
+            line_push.send("🇹🇼 台股價位提醒\n" + "\n".join(level_events),
+                           tier="alert")   # 爸爸 is holding — highest priority
 
     mover_events, new_movers = detect_movers(rows, state.get("movers") or {}, today)
     if new_movers:

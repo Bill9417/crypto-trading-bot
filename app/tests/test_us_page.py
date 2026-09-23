@@ -157,3 +157,32 @@ def test_both_public_pages_link_to_each_other(monkeypatch):
     c = _client()
     assert 'href="/us"' in c.get("/tw").get_data(as_text=True)
     assert 'href="/tw"' in c.get("/us").get_data(as_text=True)
+
+
+def test_us_survives_a_quote_feed_that_returns_nothing(monkeypatch):
+    """The public page must not 500 when the quotes are missing.
+
+    /us promises in its own route docstring to be "read-only and fail-soft —
+    web_view() serves its last good snapshot rather than raising". It did not:
+    `dist_pct` and `buy_zone` were CREATED inside `if price:` and were absent
+    otherwise, and an absent key is not a null one to Jinja. `Undefined is not
+    none` evaluates TRUE, so the template's guard passed and the format that
+    followed raised UndefinedError — a 500 on a page that opens straight from a
+    LINE link, at the exact moment the upstream feed was down.
+
+    This same trap has been fixed three times in this template by guarding the
+    READER. This test guards the WRITER, because a row whose shape changes with
+    the weather cannot be rendered safely by anyone.
+    """
+    import stocks_data
+
+    import us_stocks
+    monkeypatch.setattr(stocks_data, "us_quote_rows", lambda *a, **k: [])
+
+    for s_ in us_stocks.web_view()["setups"]:
+        assert "dist_pct" in s_, "dist_pct vanishes when there is no quote"
+        assert "buy_zone" in s_, "buy_zone vanishes when there is no quote"
+        assert s_["dist_pct"] is None and s_["buy_zone"] is False
+
+    r = _client().get("/us")
+    assert r.status_code == 200, "the public page 500s with no quote feed"

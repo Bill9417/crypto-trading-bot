@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <!-- Prices are numbers, never numbers to call. -->
+    <meta name="format-detection" content="telephone=no">
+    <title>Wolf Scanner — 今日作戰室</title>
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#0a0b0f">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Wolf">
+    <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/app.css?v={{ asset_ver }}">
+    <script src="/static/theme.js?v={{ asset_ver }}"></script>
+    <style>
+        /* ── 今日作戰室 (2026-09-09) ──────────────────────────────────────
+           Replaced 交易紀錄. That page compared five rule-sets and every one
+           of them was negative; this one compares nothing and decides
+           nothing — it lists what each already-measured rule is offering
+           today, in the order the evidence supports.
+
+           THE LAYOUT IS THE ARGUMENT. Three stacked sections, top to bottom,
+           in the order a day asks its questions: what can I do NOW, what is
+           CLOSE, what am I CARRYING. A row's grade sits on the row, not in a
+           legend, because the whole risk of putting five engines on one
+           surface is that it makes them look like peers. */
+        :root {
+        /* Aliases, 2026-09-11. These names stay because the rules below
+           use them everywhere; the VALUES now come from app.css, so this
+           page cannot drift from the rest of the site again. See the
+           palette note in app.css for what was measured. */
+            --d-card: var(--wolf-card);
+            --d-border: var(--wolf-border);
+            --d-muted: var(--wolf-muted);
+            --d-dim: var(--wolf-dim);
+            --d-text: var(--wolf-text);
+            --d-good: var(--long);
+            --d-warn: var(--wolf-gold);
+            --d-bad: var(--short);
+            --d-blue: var(--wolf-blue);
+        }
+        /* --page-max, never a number of its own: one shared content width
+           for every page and the sidebar. The list itself is capped
+           narrower so a row stays one readable line. */
+        /* Every page paints its own ground. Without this the body falls back
+           to whatever is behind it, and the translucent sidebar picks up a
+           different colour on this page than on every other one. */
+        body {
+            margin: 0; background: var(--wolf-slate);
+            background-image: var(--page-bg-glow); min-height: 100vh;
+            color: var(--wolf-text);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+        .d-wrap { max-width: var(--page-max); margin: 0 auto; padding: 0 16px 64px; }
+        /* Was `max-width: 880px` on every block, which left a third of a
+           desktop empty and made the page read as a narrow column pinned to
+           the sidebar. The PROSE still caps — a sentence at 1180px is
+           unreadable — but the lists use the width they were given. */
+        .d-head, .d-foot, .d-muted-box { max-width: 880px; }
+        .nav-standalone { position: sticky; top: 0; z-index: 40; margin: 0 -16px 20px; }
+
+        .d-head { padding: 6px 0 14px; }
+        .d-title { font-size: 1.5rem; font-weight: 800; letter-spacing: -.02em;
+                   margin: 0 0 4px; color: var(--d-text); }
+        .d-when { font-size: .82rem; color: var(--d-muted); font-variant-numeric: tabular-nums; }
+
+        /* Session strip — the first thing, because a 台股 setup at 22:00 is
+           information you cannot act on for eleven hours. */
+        .d-sessions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 22px; }
+        .d-sess { display: flex; align-items: center; gap: 7px; padding: 7px 12px;
+                  border: 1px solid var(--d-border); border-radius: var(--r-md);
+                  background: rgba(255,255,255,.03); font-size: .8rem; }
+        .d-sess b { font-weight: 700; color: var(--d-text); }
+        .d-sess span { color: var(--d-dim); font-size: .74rem; }
+        .d-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--d-dim); flex: none; }
+        .d-sess.on { border-color: color-mix(in srgb, var(--long) 35%, transparent); background: color-mix(in srgb, var(--long) 7%, transparent); }
+        .d-sess.on .d-dot { background: var(--d-good); box-shadow: 0 0 8px color-mix(in srgb, var(--long) 70%, transparent); }
+
+        /* ── The sections are .analytics-panel now ────────────────────────
+           They were three bare <h2>s over a flat list, which is why this page
+           did not look like the rest of the site: every other surface here is
+           a panel with a header, a border and a hairline. The component moved
+           into app.css so this page could use the real one rather than a
+           fourth imitation of it. */
+        .d-sec { margin: 0 0 16px; }
+        .d-sec-h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+                   margin: 0; }
+        /* Everything but the margin comes from .analytics-title in app.css —
+           this used to restate the size, weight, tracking, case and colour,
+           which is four copies of one decision waiting to drift. */
+        .d-sec-t { margin: 0; }
+        .d-sec-n { font-size: .78rem; color: var(--d-dim); font-variant-numeric: tabular-nums; }
+        /* WATCHING and HOLDING are lists you scan; ACTIONABLE is a list you
+           read. So only the first stays one-per-line — the other two go two-up
+           on a desktop, which took the page from 3,484px to about half that
+           and stopped fourteen identical rows reading as a wall. */
+        .d-grid { display: grid; gap: 8px; align-items: start;
+                  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+
+        .d-row { position: relative; overflow: hidden;
+                 display: grid; grid-template-columns: 64px 1fr auto;
+                 gap: 4px 12px; align-items: start; padding: 12px 14px 12px 16px;
+                 border: 1px solid var(--d-border); border-radius: var(--r-md);
+                 background: linear-gradient(158deg, rgba(255,255,255,.045), rgba(255,255,255,.012)),
+                             var(--d-card);
+                 box-shadow: inset 0 1px 0 rgba(255,255,255,.05);
+                 transition: border-color .16s ease, transform .16s ease; }
+        /* #d-ready is still a plain stack, so its rows keep their own gap;
+           inside .d-grid the grid owns it. */
+        #d-ready .d-row + .d-row { margin-top: 8px; }
+        .d-row:hover { border-color: var(--wolf-border-hi); transform: translateY(-1px); }
+        /* The rail says which market at a glance, the same way the dashboard's
+           signal cards do. The engine pill keeps saying which RULE. */
+        .d-row::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px;
+                         background: var(--d-rail, var(--wolf-dim)); opacity: .9; }
+        .d-row.m-crypto { --d-rail: var(--wolf-blue); }
+        .d-row.m-tw     { --d-rail: var(--wolf-gold); }
+        .d-row.m-us     { --d-rail: var(--wolf-violet); }
+        .d-tag { grid-row: 1 / span 3; font-size: .68rem; font-weight: 800;
+                 letter-spacing: .04em; text-align: center; padding: 5px 0;
+                 border-radius: var(--r-sm); background: rgba(255,255,255,.06);
+                 color: var(--d-muted); }
+        .d-tag.m-crypto { background: color-mix(in srgb, var(--wolf-blue) 13%, transparent); color: var(--d-blue); }
+        .d-tag.m-tw     { background: color-mix(in srgb, var(--wolf-gold) 13%, transparent); color: var(--d-warn); }
+        .d-tag.m-us     { background: color-mix(in srgb, var(--wolf-violet) 15%, transparent); color: #c4b5fd; }
+        /* The paper marker sits inside the engine tag, under the engine name,
+           so "S5" and "紙上" are read as one label rather than two facts the
+           reader has to join up. .72rem clears the 10.8px floor at 390px. */
+        .d-paper { display: block; margin-top: 3px; font-size: .72rem;
+                   font-weight: 700; letter-spacing: 0; opacity: .82;
+                   color: var(--d-muted); }
+        /* An exit that should already have happened is not a neutral fact. */
+        .d-overdue { color: var(--d-bad, #f87171); font-weight: 800; }
+        .d-health { display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+                    margin: 0 0 14px; padding: 9px 12px; border-radius: var(--r-md, 10px);
+                    background: color-mix(in srgb, var(--wolf-gold) 7%, transparent);
+                    border: 1px solid color-mix(in srgb, var(--wolf-gold) 22%, transparent); }
+        .d-health > b { font-size: .72rem; font-weight: 900; letter-spacing: .05em;
+                        text-transform: uppercase; color: var(--d-muted); }
+        .d-health > i { flex: 1 1 100%; font-style: normal; font-size: .78rem;
+                        color: var(--d-muted); }
+        .d-hchip { font-size: .78rem; font-weight: 700; padding: 3px 9px;
+                   border-radius: var(--r-pill, 999px); white-space: nowrap;
+                   background: rgba(255,255,255,.06); color: var(--d-text); }
+        .d-hchip.warn { color: var(--d-warn); background: color-mix(in srgb, var(--wolf-gold) 14%, transparent); }
+        .d-hchip.bad  { color: var(--d-bad);  background: color-mix(in srgb, var(--short) 14%, transparent); }
+        .d-id { font-size: 1.02rem; font-weight: 700; color: var(--d-text);
+                font-variant-numeric: tabular-nums; }
+        .d-id small { font-size: .76rem; font-weight: 500; color: var(--d-muted); margin-left: 6px; }
+        .d-px { text-align: right; font-size: 1.0rem; font-weight: 700;
+                color: var(--d-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .d-why { grid-column: 2 / span 2; font-size: .8rem; color: var(--d-muted);
+                 font-variant-numeric: tabular-nums; }
+        .d-plan { grid-column: 2 / span 2; font-size: .78rem; color: var(--d-dim);
+                  font-variant-numeric: tabular-nums; }
+        .d-plan b { color: var(--d-muted); font-weight: 600; }
+
+        /* The grade. One line, always present, never a legend lookup. */
+        .d-ev { grid-column: 2 / span 2; margin-top: 6px; padding-top: 6px;
+                border-top: 1px dashed rgba(255,255,255,.08);
+                font-size: .75rem; color: var(--d-dim);
+                font-variant-numeric: tabular-nums; }
+        .d-ev b { font-weight: 700; }
+        .d-ev .v-positive, .d-ev .v-probably-positive { color: var(--d-good); }
+        .d-ev .v-negative, .d-ev .v-probably-negative { color: var(--d-bad); }
+        .d-ev .v-no-edge, .d-ev .v-too-few, .d-ev .v-none { color: var(--d-warn); }
+
+        .d-empty { padding: 16px 14px; border: 1px dashed var(--d-border);
+                   border-radius: var(--r-md); font-size: .82rem; color: var(--d-muted);
+                   line-height: 1.6; }
+        .d-empty b { color: var(--d-warn); }
+
+        .d-muted-box { border: 1px solid var(--d-border); border-radius: var(--r-md);
+                       background: rgba(255,255,255,.02); overflow: hidden; }
+        .d-muted-box > summary { cursor: pointer; padding: 12px 14px;
+                                 font-size: .84rem; font-weight: 600; color: var(--d-muted); }
+        .d-muted-list { padding: 0 14px 14px; display: grid; gap: 8px; }
+        .d-muted-i { font-size: .78rem; color: var(--d-dim); line-height: 1.55; }
+        .d-muted-i b { color: var(--d-muted); font-weight: 600; }
+
+        .d-foot { margin-top: 22px; font-size: .74rem; color: var(--d-dim); line-height: 1.7; }
+
+        @media (max-width: 640px) {
+            .d-row { grid-template-columns: 54px 1fr; }
+            .d-px { grid-column: 2; text-align: left; font-size: .92rem; margin-top: 2px; }
+            .d-why, .d-plan, .d-ev { grid-column: 2; }
+            .d-title { font-size: 1.25rem; }
+        }
+    </style>
+</head>
+<body class="has-sidebar">
+    <div class="nav-standalone">{% include '_nav.html' %}</div>
+    <div class="d-wrap">
+        <div class="d-head">
+            <h1 class="d-title" id="d-title">🎯 今日作戰室</h1>
+            <div class="d-when" id="d-when">載入中…</div>
+        </div>
+        <div class="d-sessions" id="d-sessions"></div>
+        <!-- Engine health, ALWAYS rendered when anything is wrong. The board
+             computed this all along and only showed it inside an empty
+             section's note, so a stale engine was invisible on any day the
+             OTHER engines had rows — which is most days. S6's readings were
+             38.6h old and nothing said so. -->
+        <div class="d-health" id="d-health" hidden></div>
+
+        <section class="d-sec analytics-panel"><div class="analytics-head d-sec-h">
+            <h2 class="analytics-title d-sec-t" id="h-ready"></h2><span class="d-sec-n" id="n-ready"></span>
+        </div><div id="d-ready"></div></section>
+
+        <section class="d-sec analytics-panel"><div class="analytics-head d-sec-h">
+            <h2 class="analytics-title d-sec-t" id="h-watch"></h2><span class="d-sec-n" id="n-watch"></span>
+        </div><div class="d-grid" id="d-watch"></div></section>
+
+        <section class="d-sec analytics-panel"><div class="analytics-head d-sec-h">
+            <h2 class="analytics-title d-sec-t" id="h-hold"></h2><span class="d-sec-n" id="n-hold"></span>
+        </div><div class="d-grid" id="d-hold"></div></section>
+
+        <details class="d-muted-box"><summary id="d-muted-h"></summary>
+            <div class="d-muted-list" id="d-muted"></div>
+        </details>
+        <div class="d-foot" id="d-foot"></div>
+    </div>
+
+<script>
+(function () {
+    "use strict";
+    // This page writes its own copy in both languages rather than leaning on
+    // the shared ZH→EN phrase table. Every string here is a sentence built
+    // around a live number, and a phrase table cannot translate those — it can
+    // only swap whole text nodes, which is why registering short fragments to
+    // reach them corrupted longer words the last time it was tried.
+    var ZH = (window.wolfLang ? window.wolfLang() : 'en') === 'zh';
+    function t(zh, en) { return ZH ? zh : en; }
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g,
+            function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; });
+    }
+    // A missing number renders 「—」. It never renders 0: this project has
+    // shipped a fabricated neutral default five times, and each one asserted
+    // "we measured it and it was nothing" about a reading that was absent.
+    function num(v) { return (v === null || v === undefined || v === '') ? null : Number(v); }
+    /* Delegates — see wolfPx in static/i18n.js. This copy stripped trailing
+       zeros, so a column of prices did not line up on the decimal point. */
+    function px(v) {
+        var n = num(v);
+        return (n === null) ? '—' : (window.wolfPx ? window.wolfPx(n) : '—');
+    }
+    function sgn(v, dp) {
+        var n = num(v);
+        return (n === null || !isFinite(n)) ? '—'
+            : (n >= 0 ? '+' : '') + n.toFixed(dp === undefined ? 2 : dp);
+    }
+
+    function sessionStrip(list) {
+        return (list || []).map(function (s) {
+            var on = s.state === 'open';
+            var st = s.state === null || s.state === undefined
+                ? t('不確定', 'unknown')
+                : (on ? t('開盤中', 'open') : t('休市', 'closed'));
+            return '<div class="d-sess' + (on ? ' on' : '') + '">' +
+                   '<i class="d-dot"></i><b>' + esc(t(s.zh, s.en)) + '</b>' +
+                   '<span>' + esc(st) + ' · ' +
+                   esc(t(s.hours_zh, s.hours_en) || '') + '</span></div>';
+        }).join('');
+    }
+
+    // The verdict WORD comes from the server (reality.short_words). The
+    // browser only picks a colour from the tag it was handed — no page in
+    // this project is allowed to invent verdict vocabulary of its own.
+    function evidence(ev, withNote) {
+        ev = ev || {};
+        var cls = 'v-' + String(ev.tag || 'none').replace(/ /g, '-');
+        var word = t(ev.zh, ev.en) || t('未評級', 'not graded');
+        var out = ['<b class="' + cls + '">' + esc(word) + '</b>'];
+        if (num(ev.per) !== null) {
+            var body = sgn(ev.per, 3) + (ev.unit || '');
+            if (num(ev.lo) !== null && num(ev.hi) !== null) {
+                body += ' [' + sgn(ev.lo, 3) + ', ' + sgn(ev.hi, 3) + ']';
+            }
+            if (num(ev.n)) body += ' · n=' + ev.n;
+            out.push(esc(body));
+        }
+        // THE SENTENCE APPEARS ONCE PER ENGINE, the figures on every row.
+        // Five 台股 setups printed the same two-line paragraph five times,
+        // which is how a page teaches a reader to stop reading the part that
+        // matters most. The grade itself still travels with each row — it is
+        // what the rows are sorted by, and dropping it would put unequal
+        // evidence back on an equal footing.
+        var note = withNote ? t(ev.note_zh, ev.note_en) : null;
+        if (note) out.push(esc(note));
+        return '<div class="d-ev">' + out.join(' &nbsp;·&nbsp; ') + '</div>';
+    }
+
+    function why(r) {
+        var bits = [];
+        if (num(r.rsi) !== null) bits.push('RSI ' + Number(r.rsi).toFixed(1));
+        if (num(r.above_pct) !== null) {
+            bits.push(t('高於趨勢線 ', 'above trend ') + sgn(r.above_pct, 1) + '%');
+        }
+        if (num(r.risk_pct) !== null) {
+            bits.push(t('在這裡買風險 ', 'risk from here ') +
+                      Number(r.risk_pct).toFixed(1) + '%');
+        }
+        if (num(r.rr) !== null) bits.push(t('風報比 ', 'R:R ') + '1:' + Number(r.rr).toFixed(1));
+        if (num(r.held_days) !== null) {
+            bits.push(t('追蹤第 ' + r.held_days + ' 天', 'day ' + r.held_days + ' of tracking'));
+        }
+        if (r.need_zh || r.need_en) bits.push(t(r.need_zh, r.need_en));
+        else if (num(r.dist_pct) !== null && r.stage === 'watching') {
+            bits.push(t('距進場 ', 'to entry ') + sgn(r.dist_pct, 1) + '%');
+        }
+        return bits.length ? '<div class="d-why">' + esc(bits.join(' · ')) + '</div>' : '';
+    }
+
+    function plan(r) {
+        var bits = [];
+        if (r.entry_s) bits.push('<b>' + t('進 ', 'entry ') + '</b>' + esc(r.entry_s));
+        else if (num(r.entry) !== null) bits.push('<b>' + t('進 ', 'entry ') + '</b>' + px(r.entry));
+        if (r.sl_s) bits.push('<b>' + t('停損 ', 'stop ') + '</b>' + esc(r.sl_s));
+        if (r.tp_s) bits.push('<b>' + t('停利 ', 'target ') + '</b>' + esc(r.tp_s));
+        var ex = t(r.exit_zh, r.exit_en);
+        if (ex) bits.push('<b>' + t('出場 ', 'exit ') + '</b>' + esc(ex));
+        // THE DEADLINE, not just the rule. Every held S5 row carries due_ts —
+        // the moment its 24h clock runs out — and the card printed only the
+        // static sentence "24 小時後平倉", leaving the reader to work out the
+        // actual time for each of 28 rows. An OVERDUE row is louder than a
+        // late one: a paper exit that should already have happened is the
+        // visible symptom of the settler having stopped, which is a failure
+        // this project has shipped before and could not see.
+        if (num(r.due_ts) !== null) {
+            var left = r.due_ts - Date.now() / 1000;
+            var d = new Date(r.due_ts * 1000);
+            var hhmm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+            var when = ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2) + ' ' + hhmm;
+            bits.push('<b class="' + (left <= 0 ? 'd-overdue' : '') + '">' +
+                t('到期 ', 'due ') + '</b><span class="' + (left <= 0 ? 'd-overdue' : '') + '">' +
+                esc(when) + (left > 0
+                    ? '（' + (window.wolfAgoSec ? window.wolfAgoSec(left).replace(t('前', ' ago'), '') : Math.round(left / 3600) + 'h') + t('後', ' left') + '）'
+                    : t('（已逾期）', ' (overdue)')) + '</span>');
+        }
+        var gate = t(r.gate_zh, r.gate_en);
+        if (gate && r.stage === 'watching') bits.push('<b>' + t('條件 ', 'rule ') + '</b>' + esc(gate));
+        return bits.length ? '<div class="d-plan">' + bits.join(' · ') + '</div>' : '';
+    }
+
+    function row(r, withNote) {
+        var label = r.label ? '<small>' + esc(r.label) + '</small>' : '';
+        // The market class goes on the ROW as well as the tag: the tag colours
+        // the pill, the row colours the rail down its edge.
+        // EVERY ENGINE HERE IS DISARMED, by decision — the forward paper record
+        // IS the deliverable. But 📌 手上 / "Holding" over 28 rows, with
+        // 「目前沒有部位。」 as the empty state, reads as money at risk. The
+        // chip is on the row rather than only in a section note so it travels
+        // with whatever the reader is actually looking at.
+        var paper = (r.live === false)
+            ? '<span class="d-paper" title="' +
+              esc(t('這個引擎目前沒有實盤下單（LIVE_TRADING / 各引擎開關都是關的）—— 這是紙上追蹤紀錄，不是你的部位',
+                    'This engine places no live orders (LIVE_TRADING and the per-engine switches are off) — a paper record, not a position you hold')) +
+              '">' + t('紙上', 'paper') + '</span>'
+            : '';
+        return '<div class="d-row m-' + esc(r.market) + '">' +
+            '<div class="d-tag m-' + esc(r.market) + '">' + esc(r.engine) + paper + '</div>' +
+            '<div class="d-id">' + esc(r.id || '—') + label + '</div>' +
+            '<div class="d-px">' + (r.price_s ? esc(r.price_s) : px(r.price)) + '</div>' +
+            why(r) + plan(r) + evidence(r.evidence, withNote) + '</div>';
+    }
+
+    // Rows are already sorted by grade, so an engine's rows are contiguous
+    // and the first one carries its explanation.
+    function rows(list) {
+        var seen = {};
+        return list.map(function (r) {
+            var first = !seen[r.engine];
+            seen[r.engine] = 1;
+            return row(r, first);
+        }).join('');
+    }
+
+    // WHY a section is empty, which is the whole difference between a quiet
+    // market and a broken feed. Both produce zero rows.
+    function emptyNote(d, keys, quiet) {
+        var w = d.why || {}, bad = [];
+        keys.forEach(function (k) {
+            var x = w[k] || {};
+            if (x.error) bad.push(t(k.toUpperCase() + ' 讀取失敗', k.toUpperCase() + ' failed to load'));
+            else if (x.blind) bad.push(t(k.toUpperCase() + ' 有標的但拿不到報價', k.toUpperCase() + ' holds setups but has no prices'));
+            else if (x.never) bad.push(t(k.toUpperCase() + ' 還沒掃過', k.toUpperCase() + ' has not swept yet'));
+            else if (x.stale) bad.push(t(k.toUpperCase() + ' 的讀數已 ' + x.age_h + ' 小時', k.toUpperCase() + ' readings are ' + x.age_h + 'h old'));
+        });
+        var scanned = keys.reduce(function (a, k) { return a + ((w[k] || {}).scanned || 0); }, 0);
+        var line = bad.length
+            ? '<b>' + esc(bad.join(' · ')) + '</b>'
+            : esc(quiet + (scanned ? t('（本輪掃了 ' + scanned + ' 個標的）',
+                                       ' (' + scanned + ' instruments checked this pass)') : ''));
+        return '<div class="d-empty">' + line + '</div>';
+    }
+
+    var ENGINE_KEYS = ['s5', 's6', 's7', 'tw', 'us'];
+
+    // The same five checks emptyNote() makes, hoisted out so the strip and the
+    // note cannot disagree about what "stale" means.
+    function engineFaults(d) {
+        var w = d.why || {}, bad = [];
+        ENGINE_KEYS.forEach(function (k) {
+            var x = w[k] || {}, K = k.toUpperCase();
+            if (x.error) bad.push({k: k, sev: 'bad', s: t(K + ' 讀取失敗', K + ' failed to load')});
+            else if (x.blind) bad.push({k: k, sev: 'bad', s: t(K + ' 有標的但拿不到報價', K + ' holds setups but has no prices')});
+            else if (x.never) bad.push({k: k, sev: 'warn', s: t(K + ' 還沒掃過', K + ' has not swept yet')});
+            else if (x.stale) bad.push({k: k, sev: 'warn', s: t(K + ' 的讀數已 ' + x.age_h + ' 小時', K + ' readings are ' + x.age_h + 'h old')});
+        });
+        return bad;
+    }
+
+    function paintHealth(d) {
+        var el = document.getElementById('d-health');
+        if (!el) return;
+        var bad = engineFaults(d);
+        el.hidden = !bad.length;
+        if (!bad.length) { el.innerHTML = ''; return; }
+        // An engine that has not reported is NOT an engine that found nothing,
+        // and that is the entire distinction this strip exists to draw.
+        el.innerHTML = '<b>' + t('引擎狀態', 'Engine health') + '</b>' +
+            bad.map(function (b) {
+                return '<span class="d-hchip ' + b.sev + '">' + esc(b.s) + '</span>';
+            }).join('') +
+            '<i>' + t('這些引擎今天的缺席，不代表它們看過之後沒有東西。',
+                      'These engines are absent because they did not report — not because they looked and found nothing.') + '</i>';
+    }
+
+    function render(d) {
+        d = d || {};
+        document.getElementById('d-title').textContent = t('🎯 今日作戰室', '🎯 Today’s Desk');
+        // The route degrades to an error payload rather than a 500, and that
+        // payload has no date — rendered blind it printed "undefined Wed",
+        // which looks like a clock bug rather than a board that failed.
+        document.getElementById('d-when').textContent = d.date
+            ? (d.date + ' ' + t(d.weekday_zh, d.weekday_en) + ' · ' +
+               t('台北 ', 'Taipei ') + d.clock)
+            : t('讀取看板失敗：', 'the board failed to load: ') +
+              (d.error || t('未知原因', 'no reason given'));
+        document.getElementById('d-sessions').innerHTML = sessionStrip(d.sessions);
+
+        var R = d.ready || [], W = d.watching || [], H = d.holding || [];
+        document.getElementById('h-ready').textContent = t('⭐ 現在可做', '⭐ Actionable now');
+        document.getElementById('h-watch').textContent = t('👀 盯著', '👀 Watching');
+        document.getElementById('h-hold').textContent = t('📌 手上', '📌 Holding');
+        // "⭐ Actionable now: 5" reads as encouragement on its own. When not
+        // one of those five comes from a rule with positive evidence, the
+        // count says so — the grades are on the rows, but a reader skimming
+        // the headings would take the number at face value.
+        var best = R.filter(function (r) {
+            var g = (r.evidence || {}).tag;
+            return g === 'positive' || g === 'probably positive';
+        }).length;
+        document.getElementById('n-ready').textContent = !R.length ? ''
+            : (best ? R.length + t(' 筆 · 其中 ' + best + ' 筆有正期望值證據',
+                                   ' · ' + best + ' with positive evidence')
+                    : R.length + t(' 筆 · 沒有一筆來自已證實有正期望值的規則',
+                                   ' · none from a rule with positive evidence'));
+        // The cap is printed whenever it bit. A silently truncated list reads
+        // as "that is everything near a trigger" when it is not.
+        document.getElementById('n-watch').textContent = W.length
+            ? (d.watching_total > W.length
+                ? t(W.length + ' / 共 ' + d.watching_total + ' 筆最接近的',
+                    'closest ' + W.length + ' of ' + d.watching_total)
+                : W.length + t(' 筆', ''))
+            : '';
+        document.getElementById('n-hold').textContent = H.length ? H.length + t(' 筆', '') : '';
+
+        paintHealth(d);
+        document.getElementById('d-ready').innerHTML = R.length ? rows(R)
+            : emptyNote(d, ENGINE_KEYS, t(
+                '沒有標的在進場條件上。五套回檔規則橫跨約 250 個標的，大多數日子都是這樣 —— 等價格過來就是這個樣子。',
+                'Nothing is at its entry. Five pullback rules across ~250 instruments, and this is most days: waiting for price to come to you looks exactly like this.'));
+        document.getElementById('d-watch').innerHTML = W.length ? rows(W)
+            : emptyNote(d, ENGINE_KEYS, t('沒有標的接近觸發條件。',
+                                          'Nothing is close to triggering.'));
+        document.getElementById('d-hold').innerHTML = H.length ? rows(H)
+            // The empty state has to count the same thing the rows do. "No open
+            // positions" opposite a list of paper rows told the reader the
+            // list WAS positions.
+            : '<div class="d-empty">' + esc(t('紙上追蹤目前沒有未平倉的紀錄。',
+                                              'No open paper records.')) + '</div>';
+
+        var M = d.muted || [];
+        document.getElementById('d-muted-h').textContent =
+            t('🔇 為什麼這裡沒有其他偵測器（' + M.length + ' 個）',
+              '🔇 Why the other detectors are not here (' + M.length + ')');
+        document.getElementById('d-muted').innerHTML = M.map(function (m) {
+            return '<div class="d-muted-i"><b>' + esc(t(m.zh, m.en)) + '</b> — ' +
+                   esc(t(m.note_zh, m.note_en)) + '</div>';
+        }).join('');
+
+        document.getElementById('d-foot').innerHTML = esc(t(
+            '每一列都來自已經跑完的掃描，這一頁不新增任何規則；' +
+            '股票報價走的是 /tw、/us 共用的 30 秒快取。' +
+            '評級由各引擎自己的信賴區間推出，' +
+            '所以它可以和該引擎的說法相反 —— S5 樣本外為正但區間跨過零，這裡就是無優勢。' +
+            '沒有區間的（台股／美股回檔）不會被硬給一個評級，只列出它自己量到的數字。',
+            'Every row comes from a scan that already ran and this page adds no rule; ' +
+            'stock quotes come through the same 30s cache /tw and /us use. ' +
+            'Each grade is derived from that engine’s own interval, so it can contradict the engine: ' +
+            'S5 is positive out of sample but its interval crosses zero, so it grades as no edge here. ' +
+            'Engines with no interval (TW/US pullback) are not given a manufactured grade; their own measured figures are printed instead.'));
+    }
+
+    function load() {
+        fetch('/api/desk', { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(render)
+            .catch(function (e) {
+                document.getElementById('d-when').textContent =
+                    t('載入失敗：', 'failed to load: ') + e;
+            });
+    }
+    load();
+    // Cheap (a file read, no exchange call) but pointless in a hidden tab.
+    setInterval(function () { if (!document.hidden) load(); }, 120000);
+})();
+</script>
+</body>
+</html>

@@ -24,16 +24,9 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/app.css?v={{ asset_ver }}">
+    <script src="/static/theme.js?v={{ asset_ver }}"></script>
     <style>
-        :root {
 
-
-
-
-
-
-
-        }
         * { box-sizing: border-box; }
         body {
             margin: 0;
@@ -62,7 +55,7 @@
         }
         .hero-in { position: relative; }
         .hero .icon { width: 96px; height: 96px; display: block; margin: 0 auto;
-                      filter: drop-shadow(0 0 26px rgba(255,210,87,.34)); }
+                      filter: drop-shadow(0 0 26px color-mix(in srgb, var(--wolf-gold) 34%, transparent)); }
         .hero h1 { font-weight: 900; letter-spacing: -1px; font-size: 2.1rem; margin: 8px 0 4px; }
         /* The old two-tone rule targeted a <span> that no longer exists — and
            then accidentally matched the kinetic word masks, colouring the
@@ -86,21 +79,21 @@
         .hero .tag { color: var(--wolf-muted); font-size: 1.02rem; margin: 0 0 6px; }
         .hero .honest {
             display: inline-block; margin-top: 10px; padding: 6px 14px;
-            border: 1px solid rgba(255,207,75,.35); border-radius: 999px;
+            border: 1px solid color-mix(in srgb, var(--wolf-gold) 35%, transparent); border-radius: var(--r-pill);
             color: var(--wolf-gold); font-weight: 700; font-size: .85rem;
-            background: rgba(255,207,75,.07);
+            background: color-mix(in srgb, var(--wolf-gold) 7%, transparent);
         }
 
         /* ── CTA ── */
         .cta-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin: 26px 0 8px; }
         .btn {
-            display: inline-block; padding: 14px 26px; border-radius: 12px;
+            display: inline-block; padding: 14px 26px; border-radius: var(--r-md);
             font-weight: 800; text-decoration: none; font-size: 1rem;
             transition: transform .2s, box-shadow .2s; border: 1px solid transparent;
         }
         .btn:active { transform: translateY(1px) scale(.99); }
         .btn-join { background: var(--wolf-blue); color: #000; }
-        .btn-join:hover { box-shadow: 0 6px 18px rgba(0,210,255,.35); transform: translateY(-1px); color:#000; }
+        .btn-join:hover { box-shadow: 0 6px 18px color-mix(in srgb, var(--wolf-blue) 35%, transparent); transform: translateY(-1px); color:#000; }
         .btn-ghost { border-color: var(--wolf-border); color: var(--wolf-text); background: rgba(255,255,255,.03); }
         .btn-ghost:hover { border-color: var(--wolf-blue); color: var(--wolf-blue); }
 
@@ -108,7 +101,7 @@
         .stats { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin: 30px 0 6px; }
         .stat {
             background: var(--wolf-card); border: 1px solid var(--wolf-border);
-            border-radius: 16px; padding: 14px 22px; text-align: center; min-width: 150px;
+            border-radius: var(--r-lg); padding: 14px 22px; text-align: center; min-width: 150px;
             backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
         }
         .stat .num { font-size: 1.6rem; font-weight: 900; color: var(--wolf-blue); }
@@ -118,7 +111,7 @@
         /* ── cards ── */
         .card {
             background: var(--wolf-card); border: 1px solid var(--wolf-border);
-            border-radius: 20px; padding: 26px 26px; margin: 26px 0;
+            border-radius: var(--r-lg); padding: 26px 26px; margin: 26px 0;
             backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
             position: relative; overflow: hidden;
         }
@@ -138,7 +131,7 @@
         /* sample signal */
         .sig {
             background: rgba(0,0,0,.35); border: 1px solid var(--wolf-border);
-            border-radius: 14px; padding: 16px 18px; font-size: .92rem;
+            border-radius: var(--r-lg); padding: 16px 18px; font-size: .92rem;
         }
         .sig .head { font-weight: 800; }
         .sig .meta { color: var(--wolf-muted); font-size: .82rem; margin-bottom: 8px; }
@@ -169,8 +162,17 @@
         <div class="hero-in">
             <img class="icon" src="/static/logo.svg?v={{ asset_ver }}" alt="Wolf Scanner" width="96" height="96">
             <h1 data-kinetic>WOLF SCANNER</h1>
-            <p class="tag">24/7 自動化加密貨幣交易訊號 — 進場 · 停損 · 目標，一則訊息全給你</p>
-            <div class="honest">我們公開輸單，不只貼贏單</div>
+            {# POSITIONING, changed 2026-09-10. The old line — "24/7 自動化
+               加密貨幣交易訊號" — is what every signal product in this market
+               says, and it competes head-on for the one claim we cannot make
+               honestly: confidence. The products with the best-looking
+               confidence are the ones that grade coins with an invented
+               weighted score, and we measured that (see /reality). So the
+               pitch is the opposite thing, which is also the only thing here
+               a competitor cannot copy without publishing their own losses. #}
+            <p class="tag">每一則訊號都會被結算 —— 包括講錯的那些。<br>
+                我們賣的是紀錄，不是信心。</p>
+            <div class="honest">會告訴你「今天別做」的工具</div>
         </div>
     </div>
 
@@ -222,6 +224,26 @@
 終標   3,640   +4.0% · 2R</pre>
             <div class="meta">💱 一鍵跳轉下單連結 · ⚠️ 非投資建議</div>
         </div>
+    </div>
+
+    {# The three findings that ARE the product. Every number here comes from
+       a measurement in this repo, and each states what it cannot settle. #}
+    <div class="card">
+        <h2>🔬 我們自己量過的三件事</h2>
+        <ul class="honesty">
+            <li><b>加權評分表我們也做了一個，然後量它。</b>
+                把「+40 分資金流結構、+8 分動能」那種評分照做一遍，每小時排名 120 檔永續，
+                取前 5 名，跟同一小時所有幣的平均比。八個版本的信賴區間<b>全都跨過零</b>，
+                而完整加權分數還<b>輸給「只看 24 小時漲幅」</b> —— 那些權重沒有在合併資訊。
+                <span class="demo-tag">窗口 21 天，只有一種盤，證明不了更強的話</span></li>
+            <li><b>高勝率不等於賺錢，這句話我們實測過。</b>
+                48 組高勝率設定裡，46 組在賠錢。所以這裡的每個數字旁邊都放期望值和區間，
+                勝率只是其中一欄。</li>
+            <li><b>警報發出之後會怎樣，我們記下來。</b>
+                每一則警報發出當下的價格都存檔，之後對照「同一批幣、同一個方向、
+                整個排程往前挪幾小時」的對照組 —— 因為警報是成群出現的，
+                隨機抽時間會讓雜訊看起來像優勢。看得到的不只是講對的那幾則。</li>
+        </ul>
     </div>
 
     <div class="card">

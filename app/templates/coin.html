@@ -14,6 +14,7 @@
     <link rel="manifest" href="/manifest.webmanifest">
     <meta name="theme-color" content="#0a0b0f">
     <link rel="stylesheet" href="/static/app.css?v={{ asset_ver }}">
+    <script src="/static/theme.js?v={{ asset_ver }}"></script>
 <style>
 * { box-sizing: border-box; }
 body { background: var(--wolf-slate); background-image: var(--page-bg-glow);
@@ -26,90 +27,129 @@ body { background: var(--wolf-slate); background-image: var(--page-bg-glow);
 .searchbar { position: relative; margin: 10px 0 14px; }
 .searchbar input {
     width: 100%; background: var(--wolf-card); border: 1px solid var(--wolf-border);
-    border-radius: 14px; padding: 13px 46px 13px 16px; color: var(--wolf-text);
+    border-radius: var(--r-lg); padding: 13px 46px 13px 16px; color: var(--wolf-text);
     font-size: 1rem; font-weight: 700; outline: none; }
 .searchbar input:focus { border-color: var(--wolf-blue); }
 .searchbar .ico { position: absolute; right: 15px; top: 50%; transform: translateY(-50%);
                   opacity: .5; font-size: 1.05rem; }
 .sugg { position: absolute; z-index: 40; left: 0; right: 0; top: 52px;
         background: var(--wolf-card); border: 1px solid var(--wolf-border);
-        border-radius: 12px; overflow: hidden; display: none; }
+        border-radius: var(--r-md); overflow: hidden; display: none; }
 .sugg.on { display: block; }
 .sugg div { padding: 10px 14px; cursor: pointer; font-weight: 700; font-size: .86rem; }
-.sugg div:hover, .sugg div.sel { background: rgba(0,210,255,.12); }
+.sugg div:hover, .sugg div.sel { background: color-mix(in srgb, var(--wolf-blue) 12%, transparent); }
 
 .card { background: var(--wolf-card); border: 1px solid var(--wolf-border);
-        border-radius: 14px; padding: 14px; margin-bottom: 10px; }
+        border-radius: var(--r-lg); padding: 14px; margin-bottom: 10px; }
 .hd { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .sym { font-size: 1.5rem; font-weight: 800; }
 .px { font-size: 1.1rem; font-weight: 700; }
-.up { color: var(--long, #4ade80); } .dn { color: var(--short, #f87171); }
+.up { color: var(--long, var(--long)); } .dn { color: var(--short, var(--short)); }
 .muted { color: var(--wolf-muted); }
 
 /* lean banner */
-.lean { display: flex; align-items: center; justify-content: space-between;
-        gap: 12px; border-radius: 14px; padding: 13px 15px; margin-bottom: 10px;
-        border: 1px solid; }
-.lean.long { background: rgba(52,211,153,.09); border-color: rgba(52,211,153,.42); }
-.lean.short { background: rgba(248,113,113,.09); border-color: rgba(248,113,113,.42); }
-.lean.neutral { background: rgba(255,255,255,.03); border-color: var(--wolf-border); }
+.lean { border-radius: var(--r-lg); margin-bottom: 10px; border: 1px solid;
+        overflow: hidden; }
+/* Counts, not a fraction. "0 / 4" beside the words 偏多 / 偏空 reads as a
+   score out of four — precisely the weighted number this panel refuses to
+   compute. Each count carries its own label so it cannot be read as one. */
+.lean-counts { display: flex; gap: 12px; align-items: baseline; }
+.lean-counts .lc { display: flex; flex-direction: column; align-items: center;
+                   font-size: .62rem; letter-spacing: .04em; opacity: .75; }
+.lean-counts .lc b { font-size: 1.15rem; font-weight: 800; line-height: 1.1;
+                     font-variant-numeric: tabular-nums; opacity: 1; }
+.lean-counts .lc.up b { color: var(--wolf-green, var(--long)); }
+.lean-counts .lc.dn b { color: var(--wolf-red, var(--short)); }
+
+/* Disclosure headers for the three tallest blocks. Measured on a 430px
+   phone: chart 488px, 相關幣種 842px, 爆倉地圖 480px — 1,810px of a 3,405px
+   page, all of it below the verdict it was burying. */
+.fold-h { cursor: pointer; font-size: .8rem; font-weight: 800; opacity: .8;
+          letter-spacing: .04em; list-style: none; padding: 2px 0; }
+.fold-h::-webkit-details-marker { display: none; }
+.fold-h::before { content: '▸ '; opacity: .6; }
+details[open] > .fold-h::before { content: '▾ '; }
+
+.lean-in { display: flex; align-items: center; justify-content: space-between;
+           gap: 12px; padding: 13px 15px; }
+.lean-tx { min-width: 0; flex: 1 1 auto; }
+.lean.long { background: color-mix(in srgb, var(--long) 9%, transparent); border-color: color-mix(in srgb, var(--long) 42%, transparent);
+             --ln-c: var(--long, var(--long)); }
+.lean.short { background: color-mix(in srgb, var(--short) 9%, transparent); border-color: color-mix(in srgb, var(--short) 42%, transparent);
+              --ln-c: var(--short, var(--short)); }
+.lean.neutral { background: rgba(255,255,255,.03); border-color: var(--wolf-border);
+                --ln-c: var(--wolf-muted, var(--wolf-muted)); }
+/* Near-unanimous, and said so. Everything else keeps the plain banner —
+   emphasis that fires on every coin emphasises nothing. */
+.lean.t-strong { border-color: var(--ln-c); }
+.lean-hi { padding: 5px 15px; font-size: .7rem; font-weight: 800; letter-spacing: .02em;
+           color: var(--ln-c); background: color-mix(in srgb, var(--ln-c) 15%, transparent);
+           border-bottom: 1px solid color-mix(in srgb, var(--ln-c) 30%, transparent); }
 .lean-n { font-size: 1.5rem; font-weight: 800; line-height: 1; }
 .lean-l { font-size: .68rem; opacity: .75; }
+/* 多 / 中性 / 空 as widths. A margin you can see is a margin you cannot
+   misread as a direction. */
+.lean-bar { display: flex; height: 5px; border-radius: 3px; overflow: hidden;
+            margin-top: 8px; background: rgba(255,255,255,.06); }
+.lean-bar > i { display: block; height: 100%; }
+.lb-l { background: var(--long, var(--long)); }
+.lb-n { background: rgba(255,255,255,.14); }
+.lb-s { background: var(--short, var(--short)); }
 
 /* ── 🔗 相關幣種 ────────────────────────────────────────────────────────
    Tile intensity is scaled to the MOVE, so a group where everything is up 2%
    and one where three names are up 20% do not look the same. The scale is
    capped at 20% because past that the difference stops carrying information
    and the grid would just be a wall of the same green. */
-.pg{margin-bottom:14px;padding:10px 11px;border-radius:12px;
+.pg{margin-bottom:14px;padding:10px 11px;border-radius:var(--r-md);
     border:1px solid #23283a;background:linear-gradient(180deg,#141824,#11141d)}
 .pg:last-of-type{margin-bottom:0}
-.pg.hot{border-color:rgba(46,232,138,.30);
-        background:linear-gradient(180deg,rgba(46,232,138,.055),#11141d 62%)}
+.pg.hot{border-color:color-mix(in srgb, var(--long) 30%, transparent);
+        background:linear-gradient(180deg,color-mix(in srgb, var(--long) 6%, transparent),#11141d 62%)}
 .pg-hd{display:flex;align-items:center;gap:9px;margin-bottom:9px;flex-wrap:wrap}
 .pg-ax{font-size:.6rem;letter-spacing:.09em;text-transform:uppercase;font-weight:800;
-       color:#6e7688;border:1px solid #262c3c;border-radius:5px;padding:1px 6px}
-.pg-hd b{font-size:.84rem;font-weight:800;color:#e9ecf4;letter-spacing:.01em}
-.pg-n{font-size:.66rem;font-weight:800;color:#8b93a7;border:1px solid #2a2f3a;
-      border-radius:999px;padding:2px 9px;font-variant-numeric:tabular-nums}
+       color:var(--wolf-dim);border:1px solid #262c3c;border-radius:var(--r-sm);padding:1px 6px}
+.pg-hd b{font-size:.84rem;font-weight:800;color:var(--wolf-text);letter-spacing:.01em}
+.pg-n{font-size:.66rem;font-weight:800;color:var(--wolf-muted);border:1px solid #2a2f3a;
+      border-radius:var(--r-pill);padding:2px 9px;font-variant-numeric:tabular-nums}
 .pg-n.hot{color:#0b1020;border-color:transparent;
-          background:linear-gradient(135deg,#2ee88a,#7ef0b6);
-          box-shadow:0 0 14px rgba(46,232,138,.28)}
-.pg-r{font-size:.68rem;color:#8b93a7;margin-left:auto;white-space:nowrap;
+          background:linear-gradient(135deg,var(--long),var(--up-soft));
+          box-shadow:0 0 14px color-mix(in srgb, var(--long) 28%, transparent)}
+.pg-r{font-size:.68rem;color:var(--wolf-muted);margin-left:auto;white-space:nowrap;
       font-variant-numeric:tabular-nums}
-.pg-r b{color:#ffd257;font-weight:800}
+.pg-r b{color:var(--wolf-gold);font-weight:800}
 /* how much of the group is running, as a bar rather than a fraction */
 .pg-meter{height:3px;border-radius:2px;background:#1e2331;
           overflow:hidden;margin:-3px 0 9px}
 .pg-meter i{display:block;height:100%;border-radius:2px;
-            background:linear-gradient(90deg,#2ee88a,#7ef0b6)}
+            background:linear-gradient(90deg,var(--long),var(--up-soft))}
 .pg-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px}
 .pg-c{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;
-      padding:7px 6px;border:1px solid #262c3c;border-radius:10px;text-decoration:none;
+      padding:7px 6px;border:1px solid #262c3c;border-radius:var(--r-md);text-decoration:none;
       background:#141824;transition:transform .12s ease,border-color .12s ease}
 .pg-c:hover{transform:translateY(-1px);border-color:#3a4152}
-.pg-c b{font-size:.72rem;color:#e9ecf4;font-weight:800;letter-spacing:.01em}
+.pg-c b{font-size:.72rem;color:var(--wolf-text);font-weight:800;letter-spacing:.01em}
 .pg-c i{font-style:normal;font-size:.7rem;font-weight:700;
-        font-variant-numeric:tabular-nums;color:#8b93a7}
-.pg-c.up i{color:#2ee88a}
-.pg-c.dn i{color:#ff4d6d}
+        font-variant-numeric:tabular-nums;color:var(--wolf-muted)}
+.pg-c.up i{color:var(--long)}
+.pg-c.dn i{color:var(--short)}
 /* the coin you are looking at, marked in its own group */
-.pg-c.me{border-color:#ffd257;background:rgba(255,210,87,.08)}
+.pg-c.me{border-color:var(--wolf-gold);background:color-mix(in srgb, var(--wolf-gold) 8%, transparent)}
 /* A real element, not ::after. CSS `content:` is not a text node, so the
    ZH->EN walker cannot reach it — which is exactly why ::before is right for
    the drawer caret and wrong for words a reader has to understand. */
 .pg-me{position:absolute;top:-7px;left:50%;transform:translateX(-50%);
        font-size:.54rem;font-weight:800;letter-spacing:.04em;color:#0b1020;
-       background:#ffd257;border-radius:4px;padding:0 5px;white-space:nowrap}
-.pg-more{font-size:.66rem;color:#6e7688;margin-top:7px;text-align:center}
-.pg-note{font-size:.68rem;line-height:1.65;color:#8b93a7;margin-top:12px;
-         padding:10px 12px;border-radius:10px;border:1px solid #262c3c;
-         background:rgba(255,210,87,.045)}
-.pgn-h{font-size:.7rem;font-weight:800;color:#ffd257;margin-bottom:6px}
+       background:var(--wolf-gold);border-radius:4px;padding:0 5px;white-space:nowrap}
+.pg-more{font-size:.66rem;color:var(--wolf-dim);margin-top:7px;text-align:center}
+.pg-note{font-size:.68rem;line-height:1.65;color:var(--wolf-muted);margin-top:12px;
+         padding:10px 12px;border-radius:var(--r-md);border:1px solid #262c3c;
+         background:color-mix(in srgb, var(--wolf-gold) 4%, transparent)}
+.pgn-h{font-size:.7rem;font-weight:800;color:var(--wolf-gold);margin-bottom:6px}
 .pgn-r{display:flex;align-items:baseline;gap:10px;padding:2px 0}
 .pgn-r span{flex:1 1 auto;min-width:0}
 .pgn-r b{font-variant-numeric:tabular-nums;font-weight:800;color:#c9cee0;white-space:nowrap}
-.pgn-r.hi b{color:#ffd257}
+.pgn-r.hi b{color:var(--wolf-gold)}
 .pg-note p{margin:7px 0 0;padding-top:7px;border-top:1px solid #262c3c;line-height:1.7}
 /* factors */
 .f { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid rgba(255,255,255,.055); }
@@ -118,24 +158,34 @@ body { background: var(--wolf-slate); background-image: var(--page-bg-glow);
 .f-body { flex: 1 1 auto; min-width: 0; }
 .f-top { display: flex; justify-content: space-between; gap: 10px; font-size: .84rem; font-weight: 700; }
 .f-note { font-size: .72rem; color: var(--wolf-muted); margin-top: 2px; line-height: 1.5; }
-.tag { font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; }
-.tag.long { background: rgba(52,211,153,.16); color: #86efac; }
-.tag.short { background: rgba(248,113,113,.16); color: #fca5a5; }
+.tag { font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: var(--r-pill); }
+.tag.long { background: color-mix(in srgb, var(--long) 16%, transparent); color: var(--up-soft); }
+.tag.short { background: color-mix(in srgb, var(--short) 16%, transparent); color: var(--down-soft); }
 .tag.neutral { background: rgba(255,255,255,.07); color: var(--wolf-muted); }
 
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px,1fr)); gap: 8px; }
 .stat { background: rgba(255,255,255,.03); border: 1px solid var(--wolf-border);
-        border-radius: 11px; padding: 10px 12px; }
+        border-radius: var(--r-md); padding: 10px 12px; }
 .stat b { display: block; font-size: 1.02rem; margin-top: 3px; }
 .stat span { font-size: 0.68rem; color: var(--wolf-muted); text-transform: uppercase; letter-spacing: .05em; }
 .note { font-size: .7rem; color: var(--wolf-muted); line-height: 1.65; }
 .spark { width: 100%; height: 54px; display: block; }
+/* 💥 爆倉地圖. Two vertical scales on purpose: the per-level histogram is one
+   to two orders of magnitude smaller than the cumulative curves, so a shared
+   axis would flatten the bars onto the baseline and the picture would lose
+   the half that says WHERE rather than HOW MUCH. */
+.lqm-wrap { width: 100%; height: 240px; margin-top: 4px; }
+#lqm-cv { display: block; }
+.lqm-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 6px 0 8px;
+              font-size: .7rem; color: var(--wolf-muted); }
+.lqm-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.lqm-k { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
 .sec-hd { font-size: .74rem; font-weight: 800; letter-spacing: .07em;
           text-transform: uppercase; color: var(--wolf-muted); margin: 4px 2px 8px; }
 .sec-hd span { text-transform: none; letter-spacing: 0; opacity: .7; font-weight: 600; }
 .row { display: flex; align-items: center; gap: 11px; width: 100%; text-align: left;
        background: var(--wolf-card); border: 1px solid var(--wolf-border);
-       border-left: 3px solid transparent; border-radius: 12px; padding: 11px 13px;
+       border-left: 3px solid transparent; border-radius: var(--r-md); padding: 11px 13px;
        margin-bottom: 7px; cursor: pointer; color: inherit; font: inherit; }
 .row:hover { background: var(--wolf-card-hi); border-color: var(--wolf-border-hi); }
 .row.long { border-left-color: var(--long); }
@@ -148,7 +198,7 @@ body { background: var(--wolf-slate); background-image: var(--page-bg-glow);
            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row-r { text-align: right; flex: 0 0 auto; }
 .row-px { font-weight: 700; font-size: .84rem; }
-.chip { font-size: 0.68rem; font-weight: 800; padding: 2px 6px; border-radius: 999px;
+.chip { font-size: 0.68rem; font-weight: 800; padding: 2px 6px; border-radius: var(--r-pill);
         background: rgba(255,255,255,.07); color: var(--wolf-muted); }
 .chip.hot { background: var(--wolf-blue-dim); color: var(--wolf-blue); }
 .row-tv { flex:0 0 auto; text-decoration:none; font-size:1.05rem; opacity:.55;
@@ -159,14 +209,14 @@ body { background: var(--wolf-slate); background-image: var(--page-bg-glow);
         /* Chart panel. Height in vh so a phone gets a usable picture without
            pushing the analysis below the fold on a desktop. */
         .chart-card .hd { display:flex; align-items:center; justify-content:space-between; }
-        .tv-out { font-size:.7rem; color:var(--wolf-muted,#8a99ad); text-decoration:none; }
+        .tv-out { font-size:.7rem; color:var(--wolf-muted, var(--wolf-muted)); text-decoration:none; }
         .tv-out:hover { color:#22d3ee; }
         .lwc-box { position:relative; width:100%; height:min(46vh,380px); }
         #coin-lwc { width:100%; height:100%; }
         .lwc-fallback { display:flex; align-items:center; justify-content:center;
-                        height:100%; font-size:.78rem; color:var(--wolf-muted,#8a99ad); }
+                        height:100%; font-size:.78rem; color:var(--wolf-muted, var(--wolf-muted)); }
         .lwc-legend { display:flex; flex-wrap:wrap; gap:8px 12px; margin-top:8px;
-                      font-size:0.68rem; color:var(--wolf-muted,#8a99ad); }
+                      font-size:0.68rem; color:var(--wolf-muted, var(--wolf-muted)); }
         .lwc-legend .lg { display:inline-flex; align-items:center; gap:4px; }
         .lwc-legend .sw { width:11px; height:3px; border-radius:2px; display:inline-block; }
         /* The legend has to agree with the chart: leaving 壓力/支撐 lit while
@@ -175,9 +225,9 @@ body { background: var(--wolf-slate); background-image: var(--page-bg-glow);
         .lv-btn {
             margin-left:auto; margin-right:10px; cursor:pointer;
             font-family:inherit; font-size:0.68rem; font-weight:700; letter-spacing:.02em;
-            padding:4px 9px; border-radius:8px; color:var(--wolf-text);
-            border:1px solid rgba(240,212,154,.3);
-            background:linear-gradient(180deg, rgba(240,212,154,.16), rgba(240,212,154,.05));
+            padding:4px 9px; border-radius:var(--r-sm); color:var(--wolf-text);
+            border:1px solid color-mix(in srgb, var(--wolf-champagne) 30%, transparent);
+            background:linear-gradient(180deg, color-mix(in srgb, var(--wolf-champagne) 16%, transparent), color-mix(in srgb, var(--wolf-champagne) 5%, transparent));
         }
         .lv-btn[aria-pressed="false"] {
             color:var(--wolf-muted); border-color:var(--wolf-border);
@@ -241,9 +291,23 @@ body { background: var(--wolf-slate); background-image: var(--page-bg-glow);
         if (v>=1e9) return '$'+(v/1e9).toFixed(2)+'B';
         if (v>=1e6) return '$'+(v/1e6).toFixed(1)+'M';
         if (v>=1e3) return '$'+(v/1e3).toFixed(1)+'K'; return '$'+v.toFixed(2); }
-    function px(v) { v = Number(v)||0;
-        return v >= 1000 ? v.toLocaleString('en-US',{maximumFractionDigits:2})
-             : v >= 1 ? v.toFixed(4) : v.toPrecision(4); }
+    /* Delegates — see wolfPx in static/i18n.js. This copy used SIGNIFICANT
+       FIGURES below $1 while every other one used fixed decimals, so the same
+       alt price had a different number of digits here than on the card that
+       linked to it. */
+    function px(v) { return window.wolfPx ? window.wolfPx(v, true) : '—'; }
+    /* A timestamp and "how long ago" say different things and the OI card
+       needs both: the moment it happened, and how stale that makes it.
+       The elapsed half DELEGATES — wolfAgo is the one place that decides what
+       an hour looks like, and it carries the EN branch a local copy cannot. */
+    function ago(t) { return window.wolfAgo ? window.wolfAgo(t, '') : ''; }
+    function ts(t) {
+        if (!t) return '';
+        var d0 = new Date(Number(t) * 1000);
+        var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+        return p2(d0.getMonth() + 1) + '/' + p2(d0.getDate()) + ' ' +
+               p2(d0.getHours()) + ':' + p2(d0.getMinutes());
+    }
 
     function sparkline(vals) {
         if (!vals || vals.length < 2) return '';
@@ -264,7 +328,46 @@ body { background: var(--wolf-slate); background-image: var(--page-bg-glow);
                 esc((d && d.error) || '找不到這個幣種') + '</div></div>';
             return;
         }
-        var leanCls = d.long_count > d.short_count ? 'long'
+        // 偏多/偏空/中性 is two characters, and the phrase table only swaps a
+        // phrase that short when it IS the whole node — inside 「綜合傾向 · 偏
+        // 空」 it never matched. The server sends both words; this picks one.
+        function leanWord(d) {
+            return (window.wolfLang && window.wolfLang() === 'en')
+                ? (d.lean_en || d.lean) : d.lean;
+        }
+        // A reading whose sentence wraps a NUMBER carries its own English from
+        // the server (notes_en, keyed by factor). The phrase table cannot do
+        // these: pointed at 「大戶 -9%、散戶 -2% 相對各自常態」 it produced
+        // "whales 9%% above normal" with half the line still in Chinese.
+        function fnote(d, f) {
+            var en = (window.wolfLang && window.wolfLang() === 'en');
+            return (en && d.notes_en && d.notes_en[f.key]) || f.note;
+        }
+        // The counts, restated. Arithmetic about the eight readings above —
+        // never a probability, and never a word the server did not classify:
+        // WHICH tier this is comes from lean_tier, this only spells it out.
+        function leanNote(d, tier) {
+            var hi = Math.max(d.long_count, d.short_count),
+                lo = Math.min(d.long_count, d.short_count),
+                m = Math.abs(d.long_count - d.short_count),
+                zh = !(window.wolfLang && window.wolfLang() === 'en');
+            if (tier === 'strong') return zh
+                ? hi + ' 個因子同向，反向只有 ' + lo + ' 個'
+                : hi + ' factors agree, only ' + lo + ' against';
+            if (tier === 'split') return zh
+                ? '因子分歧，差距 ' + m + ' 票 —— 不算方向'
+                : 'factors disagree, margin of ' + m + ' - not a direction';
+            return zh ? '差距 ' + m + ' 票' : 'margin of ' + m;
+        }
+        // A ONE-VOTE MARGIN IS NOT A DIRECTION. This used to be "whichever
+        // count is larger", so 4-vs-3 painted the same full green banner as
+        // 7-vs-0 and the reader could not tell a near-unanimous read from a
+        // coin flip. The tier comes from the server (see coin_analysis) and a
+        // split read is drawn neutral whatever the nominal winner is.
+        var tier = d.lean_tier ||
+            (Math.abs(d.long_count - d.short_count) <= 1 ? 'split' : 'lean');
+        var leanCls = tier === 'split' ? 'neutral'
+                    : d.long_count > d.short_count ? 'long'
                     : d.short_count > d.long_count ? 'short' : 'neutral';
         var h = '';
         h += '<div class="card"><div class="hd">' +
@@ -274,28 +377,29 @@ body { background: var(--wolf-slate); background-image: var(--page-bg-glow);
                 (d.chg_24h>=0?'+':'') + Number(d.chg_24h).toFixed(2) + '% <span class="muted" style="font-size:.7rem">24h</span></span>' +
              '</div>' + sparkline(d.spark) + '</div>';
 
-        // 📈 The chart, in the page. Same engine as /strategy2
-        // (static/wolf_chart.js), same EMA periods, same meter-score pane — so
-        // "how it looks with my indicator" is answered here instead of by a
-        // round trip to TradingView. Mounted after the HTML lands, below.
-        h += '<div class="card chart-card">' +
-             '<div class="hd" style="margin-bottom:6px">' +
-               '<span class="sym" style="font-size:.85rem">📈 圖表 · 1h</span>' +
-               '<button type="button" class="lv-btn" id="lv-toggle" ' +
-                 'aria-pressed="true" title="顯示/隱藏壓力支撐線">壓力支撐</button>' +
-               '<a class="tv-out" href="https://www.tradingview.com/chart/?symbol=BINANCE:' +
-                 esc(d.base) + 'USDT.P" target="_blank" rel="noopener">TradingView ↗</a>' +
+        // The split as a BAR. "5 / 2" and "4 / 3" are one character apart and
+        // are not the same situation; a bar is read before it is parsed.
+        var tot = (d.long_count + d.short_count + d.neutral_count) || 1;
+        var bar = '<div class="lean-bar">' +
+            '<i class="lb-l" style="width:' + (d.long_count / tot * 100) + '%"></i>' +
+            '<i class="lb-n" style="width:' + (d.neutral_count / tot * 100) + '%"></i>' +
+            '<i class="lb-s" style="width:' + (d.short_count / tot * 100) + '%"></i></div>';
+        h += '<div class="lean ' + leanCls + ' t-' + tier + '">' +
+             (tier === 'strong'
+                ? '<div class="lean-hi">🔥 ' + esc(leanNote(d, tier)) + '</div>' : '') +
+             '<div class="lean-in">' +
+             '<div class="lean-tx"><div style="font-size:.9rem;font-weight:800;">綜合傾向 · ' +
+                esc(leanWord(d)) + '</div>' +
+             '<div class="lean-l">' +
+                esc(tier === 'strong' ? '八項因子的方向統計 —— 不是加權分數，也不是預測'
+                                      : leanNote(d, tier)) +
+                '</div>' + bar + '</div>' +
+             '<div class="lean-counts">' +
+                '<span class="lc up"><b>' + d.long_count + '</b>偏多</span>' +
+                '<span class="lc muted"><b>' + d.neutral_count + '</b>中性</span>' +
+                '<span class="lc dn"><b>' + d.short_count + '</b>偏空</span>' +
              '</div>' +
-             '<div class="lwc-box"><div id="coin-lwc"></div></div>' +
-             '<div class="lwc-legend" id="coin-legend"></div>' +
-             '</div>';
-
-        h += '<div class="lean ' + leanCls + '">' +
-             '<div><div style="font-size:.9rem;font-weight:800;">綜合傾向 · ' + esc(d.lean) + '</div>' +
-             '<div class="lean-l">八項因子的方向統計 —— 不是加權分數，也不是預測</div></div>' +
-             '<div style="text-align:right;"><div class="lean-n">' +
-                d.long_count + ' / ' + d.short_count + '</div>' +
-             '<div class="lean-l">偏多 / 偏空（中性 ' + d.neutral_count + '）</div></div></div>';
+             '</div></div>';
 
         h += '<div class="card">';
         (d.factors||[]).forEach(function (f) {
@@ -304,9 +408,26 @@ body { background: var(--wolf-slate); background-image: var(--page-bg-glow);
                  '<div class="f-body"><div class="f-top"><span>' + esc(f.label) + '</span>' +
                  '<span class="num">' + esc(f.value) +
                  ' <span class="tag ' + f.read + '">' + LABEL[f.read] + '</span></span></div>' +
-                 '<div class="f-note">' + esc(f.note) + '</div></div></div>';
+                 '<div class="f-note">' + esc(fnote(d, f)) + '</div></div></div>';
         });
         h += '</div>';
+
+        // 📈 The chart, in the page. Same engine as /strategy2
+        // (static/wolf_chart.js), same EMA periods, same meter-score pane — so
+        // "how it looks with my indicator" is answered here instead of by a
+        // round trip to TradingView. Mounted after the HTML lands, below.
+        h += '<details class="card chart-card" id="chart-fold"' +
+               (window.innerWidth > 760 ? ' open' : '') + '>' +
+             '<summary class="fold-h">📈 圖表 · 1h</summary>' +
+             '<div class="hd" style="margin-bottom:6px">' +
+               '<button type="button" class="lv-btn" id="lv-toggle" ' +
+                 'aria-pressed="true" title="顯示/隱藏壓力支撐線">壓力支撐</button>' +
+               '<a class="tv-out" href="https://www.tradingview.com/chart/?symbol=BINANCE:' +
+                 esc(d.base) + 'USDT.P" target="_blank" rel="noopener">TradingView ↗</a>' +
+             '</div>' +
+             '<div class="lwc-box"><div id="coin-lwc"></div></div>' +
+             '<div class="lwc-legend" id="coin-legend"></div>' +
+             '</details>';
 
         // 🔗 相關幣種 — who else in this coin's group is moving.
         // Two axes, because they disagree usefully: the ecosystem is which
@@ -321,9 +442,8 @@ body { background: var(--wolf-slate); background-image: var(--page-bg-glow);
         // this project has not got.
         var pp = d.peers || {};
         if ((pp.groups||[]).length) {
-            h += '<div class="card">';
-            h += '<div style="font-size:.74rem;font-weight:800;opacity:.7;' +
-                 'letter-spacing:.06em;margin-bottom:8px;">🔗 相關幣種 · 同組還有誰在動</div>';
+            h += '<details class="card"' + (window.innerWidth > 760 ? ' open' : '') + '>';
+            h += '<summary class="fold-h">🔗 相關幣種 · 同組還有誰在動</summary>';
             var AX = {ecosystem: '鏈上生態', sector: '產業板塊'};
             pp.groups.forEach(function (g) {
                 var pctRun = g.total ? Math.round(g.running / g.total * 100) : 0;
@@ -393,7 +513,77 @@ body { background: var(--wolf-slate); background-image: var(--page-bg-glow);
                  '<div class="pgn-r"><span>樣本</span><b>' + M.episodes + '</b></div>' +
                  '<p>大部分是大盤帶的，剩下那點在這個樣本數還分不出跟 0 的差別。' +
                  '這面板是看資金往哪裡跑，不是說落後的那檔會補漲。</p></div>';
-            h += '</div>';
+            h += '</details>';
+        }
+
+        /* ── OI 異常: when, at what price, and what since ───────────────
+           The eight-factor row already says OI is "+5.67% (1h)" — a rate with
+           no moment attached. For a coin the radar has actually flagged, the
+           question is when the build started, what the coin cost then, and
+           what it has done since. Those live in the radar's own episode row.
+           Rendered ONLY when d.oi_event exists: an absent episode draws
+           nothing, never a zeroed-out card. */
+        var oe = d.oi_event;
+        if (oe && oe.first_ts) {
+            /* Copy assembled around a live number cannot go through the phrase
+               table — the Chinese arrives glued to a digit. Same pattern the
+               lean word and the factor notes on this page already use. */
+            var oEN = !!(window.wolfLang && window.wolfLang() === 'en');
+            var oT = function (zh, en) { return oEN ? en : zh; };
+            var oSide = oe.side === 'short' ? 'dn' : oe.side === 'long' ? 'up' : 'muted';
+            var oName = oEN
+                ? ({longs_opening: 'longs opening', shorts_opening: 'shorts opening',
+                    longs_closing: 'longs closing', shorts_closing: 'shorts covering'}[oe.state]
+                   || 'OI anomaly')
+                : ({longs_opening: '多單進場', shorts_opening: '空單進場',
+                    longs_closing: '多單離場', shorts_closing: '空單回補'}[oe.state]
+                   || 'OI 異常');
+            /* since_pct is null when the run has no recorded anchor price. It
+               prints 未記錄, not 0.00% — a missing anchor is not a flat move,
+               and this board has shipped exactly that mistake before. */
+            var oSince = (oe.since_pct === null || oe.since_pct === undefined)
+                ? '<b class="num muted">' + oT('未記錄', 'not recorded') + '</b>'
+                : '<b class="num ' + (oe.since_pct >= 0 ? 'up' : 'dn') + '">'
+                  + (oe.since_pct >= 0 ? '+' : '') + Number(oe.since_pct).toFixed(2) + '%</b>';
+            h += '<div class="card">' +
+                 '<div style="font-size:.74rem;font-weight:800;opacity:.7;' +
+                    'letter-spacing:.06em;margin-bottom:8px;">' +
+                    oT('\ud83d\udce1 OI \u7570\u5e38\u7d00\u9304', '\ud83d\udce1 OI anomaly record') +
+                    (oe.massive ? ' <span class="' + oSide + '">· '
+                        + oT('大額', 'large') + '</span>' : '') +
+                 '</div>' +
+                 '<div class="stats">' +
+                 '<div class="stat"><span>' + oT('偵測到', 'Detected') + '</span>' +
+                    '<b class="num ' + oSide + '">' + esc(oName) + '</b>' +
+                    '<span style="text-transform:none">' + ago(oe.first_ts) + '</span></div>' +
+                 '<div class="stat"><span>' + oT('當時價格', 'Price then') + '</span>' +
+                    '<b class="num">' + px(oe.first_px) + '</b>' +
+                    '<span style="text-transform:none">' +
+                    (oe.first_px_ts ? ts(oe.first_px_ts) : '') + '</span></div>' +
+                 '<div class="stat"><span>' + oT('警報後至今', 'Since the alert') +
+                    '</span>' + oSince + '</div>' +
+                 '<div class="stat"><span>' + oT('OI 變化', 'OI change') + '</span>' +
+                    '<b class="num">' +
+                    (oe.oi_pct == null ? '—'
+                      : (oe.oi_pct >= 0 ? '+' : '') + Number(oe.oi_pct).toFixed(2) + '%') +
+                    '</b><span style="text-transform:none">' +
+                    (oe.span_h ? oT('於 ' + oe.span_h + ' 小時內',
+                                    'over ' + oe.span_h + 'h') : '') + '</span></div>' +
+                 '</div>' +
+                 '<p style="font-size:.72rem;opacity:.62;margin:8px 0 0;line-height:1.5;">' +
+                 oT('第一次示警在 ' + ago(oe.first_ts) + '，之後又觸發 ' + (oe.hits || 1)
+                      + ' 次。「當時價格」是這一輪最早記錄到的價格,「警報後至今」就是從那個價格算到現在。'
+                      + (oe.pctile != null ? '這次的 OI 增幅落在它自己歷史的 '
+                           + Number(oe.pctile).toFixed(1) + ' 百分位。' : '')
+                      + '偵測到的方向不是進場建議 — 這個面板量過,方向本身沒有預測力。',
+                    'First flagged ' + ago(oe.first_ts) + ', re-fired ' + (oe.hits || 1)
+                      + ' time(s). "Price then" is the earliest price recorded in this run, '
+                      + 'and "since the alert" measures from it to now.'
+                      + (oe.pctile != null ? ' This OI build sits at the '
+                           + Number(oe.pctile).toFixed(1) + 'th percentile of its own history.' : '')
+                      + ' The detected direction is not an entry suggestion — it was measured, '
+                      + 'and direction alone carries no predictive power.') +
+                 '</p></div>';
         }
 
         h += '<div class="card"><div class="stats">' +
@@ -416,9 +606,161 @@ body { background: var(--wolf-slate); background-image: var(--page-bg-glow);
             });
             h += '</div>';
         }
+        // 💥 爆倉地圖 — a LEVELS picture, never a direction. The container is
+        // written here and filled after the page lands, because the heatmap is
+        // its own request and must not hold up the analysis.
+        h += '<details class="card" id="liq-card"' +
+             (window.innerWidth > 760 ? ' open' : '') + '>' +
+             '<summary class="fold-h">💥 爆倉地圖 · 模型推估，不是成交紀錄</summary>' +
+             '<div class="lqm-wrap"><canvas id="lqm-cv"></canvas></div>' +
+             '<div class="lqm-legend" id="lqm-legend"></div>' +
+             '<div class="note" id="lqm-note">載入中…</div></details>';
         OUT.innerHTML = h;
         if (d.disclaimer) document.getElementById('disc').textContent = d.disclaimer;
-        mountChart(d.symbol || (d.base + 'USDT'));
+        // MOUNT WHEN VISIBLE, not on render. A canvas and a chart library
+        // both size themselves from their container, and a container inside a
+        // closed <details> measures zero — they would draw once, at 0×0, and
+        // never redraw when it opened.
+        whenOpen('chart-fold', function () { mountChart(d.symbol || (d.base + 'USDT')); });
+        whenOpen('liq-card', function () { mountLiqMap(d.base); });
+    }
+
+    /* 💥 爆倉地圖 — where leverage WOULD be liquidated if price got there.
+       The same three elements the competitor draws: a per-bucket liquidation
+       histogram, a cumulative long curve descending below spot, a cumulative
+       short curve ascending above it.
+
+       WHAT IS DELIBERATELY ABSENT is any arrow. The claim people read into
+       this picture — price is pulled toward the bigger cluster — was measured
+       on 2026-09-07 over 41 coins x 250 days: n=5593 de-clustered firings,
+       -0.156% per trade at 24h against a matched random-hour null of -0.015%,
+       every 95% interval straddling zero, and the decile curve non-monotone
+       (a U, i.e. noise). Fading it is not a trade either. So this draws WHERE
+       the leverage sits and says nothing about which way price goes.
+
+       It also does not vote: 幣種分析's composite never sees it. */
+    function lqmFmt(v) {
+        v = Number(v) || 0;
+        if (v >= 1e9) return '$' + (v / 1e9).toFixed(1) + 'B';
+        if (v >= 1e6) return '$' + (v / 1e6).toFixed(1) + 'M';
+        if (v >= 1e3) return '$' + (v / 1e3).toFixed(0) + 'K';
+        return '$' + v.toFixed(0);
+    }
+    function drawLiqMap(d) {
+        var cv = document.getElementById('lqm-cv');
+        if (!cv || !d || !d.ok) return;
+        var wrap = cv.parentNode, W = wrap.clientWidth || 640, H = 240;
+        var dpr = window.devicePixelRatio || 1;
+        cv.width = W * dpr; cv.height = H * dpr;
+        cv.style.width = W + 'px'; cv.style.height = H + 'px';
+        var g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.clearRect(0, 0, W, H);
+
+        var PAD_L = 6, PAD_R = 6, PAD_T = 10, PAD_B = 22;
+        var iw = W - PAD_L - PAD_R, ih = H - PAD_T - PAD_B;
+        var nb = d.nb, lo = d.lo, hi = d.hi;
+        var x = function (p) { return PAD_L + (p - lo) / (hi - lo) * iw; };
+        var bw = iw / nb;
+
+        // 1. the histogram, on its own scale — it is 1-2 orders of magnitude
+        //    smaller than the cumulative curves, so sharing an axis would
+        //    flatten it into the baseline. Two scales, two legends.
+        var barMax = 0;
+        d.levels.forEach(function (l) { barMax = Math.max(barMax, l.long + l.short); });
+        if (barMax > 0) {
+            g.fillStyle = 'rgba(180,190,210,.55)';
+            d.levels.forEach(function (l, i) {
+                var v = l.long + l.short;
+                if (v <= 0) return;
+                var bh = v / barMax * ih * 0.55;
+                g.fillRect(PAD_L + i * bw + 0.5, PAD_T + ih - bh, Math.max(1, bw - 1), bh);
+            });
+        }
+
+        // 2. the cumulative curves, filled outward from spot
+        var cmax = d.cum_max || 1;
+        var y = function (v) { return PAD_T + ih - (v / cmax) * ih; };
+        function curve(arr, from, to, stroke, fill) {
+            var pts = [];
+            for (var i = from; to > from ? i <= to : i >= to; to > from ? i++ : i--) {
+                pts.push([x((d.levels[i].lo + d.levels[i].hi) / 2), y(arr[i])]);
+            }
+            if (pts.length < 2) return;
+            g.beginPath(); g.moveTo(pts[0][0], PAD_T + ih);
+            pts.forEach(function (p) { g.lineTo(p[0], p[1]); });
+            g.lineTo(pts[pts.length - 1][0], PAD_T + ih); g.closePath();
+            g.fillStyle = fill; g.fill();
+            g.beginPath(); pts.forEach(function (p, i) { i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); });
+            g.strokeStyle = stroke; g.lineWidth = 2; g.stroke();
+        }
+        curve(d.cum_long, d.spot_i, 0, WOLF.short, 'rgba(255,77,109,.13)');
+        curve(d.cum_short, d.spot_i, nb - 1, WOLF.long, 'rgba(46,232,138,.13)');
+
+        // 3. spot
+        var sx = x(d.spot);
+        g.save(); g.setLineDash([4, 4]); g.strokeStyle = '#ffb300'; g.lineWidth = 1.5;
+        g.beginPath(); g.moveTo(sx, PAD_T); g.lineTo(sx, PAD_T + ih); g.stroke(); g.restore();
+        g.fillStyle = '#ffb300'; g.font = '600 10px Inter, sans-serif';
+        g.textAlign = sx > W / 2 ? 'right' : 'left';
+        g.fillText('現價 ' + px(d.spot),
+                   sx + (sx > W / 2 ? -6 : 6), PAD_T + 10);
+
+        // 4. price axis
+        g.fillStyle = 'rgba(160,170,190,.75)'; g.font = '10px Inter, sans-serif';
+        g.textAlign = 'left'; g.fillText(String(+lo.toPrecision(5)), PAD_L, H - 7);
+        g.textAlign = 'right'; g.fillText(String(+hi.toPrecision(5)), W - PAD_R, H - 7);
+    }
+    function mountLiqMap(base) {
+        var note = document.getElementById('lqm-note');
+        var leg = document.getElementById('lqm-legend');
+        if (!note) return;
+        fetch('/api/liq_heatmap?coin=' + encodeURIComponent(base) + '&tf=15m')
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (d) {
+                var card = document.getElementById('liq-card');
+                if (!d || !d.ok) {
+                    // A coin with no Binance perp or too little history has no
+                    // map. Say that, rather than drawing an empty axis that
+                    // reads as "no leverage is positioned here".
+                    if (card) card.style.display = 'none';
+                    return;
+                }
+                drawLiqMap(d);
+                var zh = !(window.wolfLang && window.wolfLang() === 'en');
+                leg.innerHTML =
+                    '<span><i class="lqm-k" style="background:var(--short)"></i>' +
+                      (zh ? '多單累積 ' : 'cum. long ') + lqmFmt(d.below_usd) + '</span>' +
+                    '<span><i class="lqm-k" style="background:var(--long)"></i>' +
+                      (zh ? '空單累積 ' : 'cum. short ') + lqmFmt(d.above_usd) + '</span>' +
+                    '<span><i class="lqm-k" style="background:rgba(180,190,210,.55)"></i>' +
+                      (zh ? '各價位爆倉量' : 'per-level') + '</span>';
+                // EVERY ASSUMPTION THAT MOVES THE PICTURE, on the page.
+                // weighted_by matters most: the route falls back to volume
+                // when open-interest history is missing, and volume counts
+                // CLOSES too, so it invents levels that never existed.
+                var byOI = d.weighted_by === 'open-interest growth';
+                note.innerHTML = zh
+                    ? '槓桿假設 ' + esc(d.lev_mix || '') + '，進場價取每根 K 棒收盤，未計維持保證金 —— '
+                      + '<b>真實爆倉會比圖上更早觸發</b>。已被價格走過的價位視為已清掉。'
+                      + '權重來源：<b>' + (byOI ? '未平倉增量' : '成交量（未平倉歷史不足，較不可靠）') + '</b>，'
+                      + '總量校準到目前未平倉 ' + lqmFmt(d.oi_usd) + '。'
+                      + '<br>這是<b>位置圖，不是方向</b> —— '
+                      + '「價格會被較大的一側吸過去」實測 41 幣 × 250 天、5,593 筆：'
+                      + '<b>量不到任何拉力</b>，信賴區間含 0，扣成本後為負。'
+                      + '（點估計 −0.156%／筆，但中位數 +0.254%，去掉最差的 10 筆就翻正，'
+                      + '所以正確的說法是「零」，不是「反向」。）'
+                    : 'Leverage assumed ' + esc(d.lev_mix || '') + ', entry = each bar close, maintenance margin ignored — '
+                      + '<b>real liquidations fire earlier than drawn</b>. Levels price has traded through are cleared. '
+                      + 'Weighted by <b>' + (byOI ? 'open-interest growth' : 'volume (OI history missing — less reliable)')
+                      + '</b>, scaled to current OI ' + lqmFmt(d.oi_usd) + '.'
+                      + '<br>This is a <b>map of where stops sit, not a direction</b> — the "price is pulled to the bigger side" '
+                      + 'claim measured over 41 coins x 250 days (n=5,593): <b>no measurable pull</b>, interval containing zero, negative after costs. '
+                      + '(Point estimate -0.156%/trade, but the median firing is +0.254% and dropping the worst 10 of 5,593 flips it positive — so the honest word is zero, not inverse.)';
+            })
+            .catch(function () {
+                var card = document.getElementById('liq-card');
+                if (card) card.style.display = 'none';
+            });
     }
 
     // The chart is rebuilt per symbol because render() replaces the container
@@ -454,6 +796,21 @@ body { background: var(--wolf-slate); background-image: var(--page-bg-glow);
         if (box) box.classList.toggle('lv-off', !_levelsOn);
         if (_chart) _chart.showLevels(_levelsOn);
     });
+
+    /* Run `fn` once: now if the fold is already open, otherwise the first
+       time it is opened. Guarded by a flag on the element so a reader who
+       opens and closes it twice does not build two charts. */
+    function whenOpen(id, fn) {
+        var el = document.getElementById(id);
+        if (!el) { fn(); return; }
+        if (el.open) { el.dataset.mounted = '1'; fn(); return; }
+        el.addEventListener('toggle', function () {
+            if (el.open && !el.dataset.mounted) {
+                el.dataset.mounted = '1';
+                fn();
+            }
+        });
+    }
 
     function mountChart(sym) {
         if (!window.WolfChart || !window.LightweightCharts) {

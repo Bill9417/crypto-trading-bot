@@ -113,28 +113,46 @@ NON_CRYPTO = set("""
 NON_MOMENTUM = set("USDC USDT FDUSD TUSD DAI USDE PAXG XAUT XAU XAG PAX".split())
 
 
-def tradfi_bases() -> set:
-    """Stock/commodity perp tickers, from the segment map S4 already caches.
+def tradfi_bases(markets: dict = None) -> set:
+    """Stock/commodity perp tickers, from the exchange's own market metadata.
 
     This venue lists AAPL, AMD and BABA beside the coins. They are not an
     unclassified crypto sector — they are not crypto — and counting them as
     "unmapped" made the board look two-thirds unclassified when the real
-    crypto coverage was fine. Read from disk, never fetched: a sector board
-    must not add an API call, and a missing cache means an empty set rather
-    than a guess.
+    crypto coverage was fine.
+
+    ⚠️ THIS READ A DEAD FILE FOR 25 DAYS. It used to take the segment map out
+    of strategy4_state.json["universe"], and the only writer of that key was
+    strategy4.universe(), deleted with the engine on 2026-08-26. The file still
+    exists and still loads, so nothing failed: .get("universe") returned {} and
+    the function quietly fell back to the static lists below. Measured on
+    2026-09-20 the exchange listed 198 stock/commodity perp bases and the
+    static fallback knew 40 of them, 17 of which overlapped — so 181 were
+    invisible, and the fifteen biggest by volume (MSTR, MU, INTC, CRCL, SNDK,
+    SKHYNIX, C, F, CL, BZ …) sat on the crypto board as 未分類, dragging the
+    printed coverage down and inflating the unclassified count the footer
+    reports. A stopped clock that degrades into a plausible answer is the worst
+    shape this repo keeps finding.
+
+    `markets` is ccxt's loaded market map. The web process has it already —
+    passing it in costs NOTHING, which is what lets this keep the property the
+    old docstring was defending: a sector board must not add an API call. The
+    classifier is market_data.is_tradfi_market, reused rather than re-derived,
+    because the raw `info` payload it reads is the same one the executor and
+    the crowd radar gate on and the three must never drift apart.
+
+    With no markets passed, the static lists still answer — the same fallback
+    as before, now the documented path rather than an accident.
     """
-    import json
-    import os
-    try:
-        path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                            "strategy4_state.json")
-        with open(path, encoding="utf-8") as f:
-            uni = json.load(f).get("universe") or {}
-        cached = {sym.split("/")[0].upper() for sym, seg in uni.items()
-                  if seg == "tradfi"}
-    except Exception:  # noqa: BLE001 — no cache = fall back to the static list
-        cached = set()
-    return cached | NON_CRYPTO | NON_MOMENTUM
+    live = set()
+    if markets:
+        try:
+            from market_data import is_tradfi_market
+            live = {(m.get("base") or "").upper() for m in markets.values()
+                    if m.get("base") and is_tradfi_market(m)}
+        except Exception:  # noqa: BLE001 — a board never breaks on a classifier
+            live = set()
+    return live | NON_CRYPTO | NON_MOMENTUM
 
 
 def board(rows: list, min_members: int = None, min_volume: float = 0.0,
@@ -185,9 +203,17 @@ def board(rows: list, min_members: int = None, min_volume: float = 0.0,
             # answering. Sorted best-first so the list reads the same way the
             # board does, and carrying the raw base so the card can link
             # straight to /coin/<base>.
+            # PRICE AND SIZE TRAVEL WITH THE ROW. The ticker rows already
+            # carry both and they were being dropped here, so a card that
+            # opened a sector could show which coins were in it and not what
+            # any of them cost — the one thing a reader looks for next. No
+            # extra call: this is the same fetch, kept rather than discarded.
             "members": [
                 {"base": m["base"],
-                 "change_pct": round(float(m["change_pct"]), 2)}
+                 "change_pct": round(float(m["change_pct"]), 2),
+                 "price": m.get("price"),
+                 "volume_usdt": (round(float(m["volume_usdt"]))
+                                 if m.get("volume_usdt") is not None else None)}
                 for m in sorted(members, key=lambda x: -x["change_pct"])
             ],
         })

@@ -264,7 +264,6 @@ def test_the_sweep_logs_the_trade_before_it_trades_it():
     assert src.index("trade_log.note(sig") < src.index("zone_bybit_exec.consider")
 
 
-
 def test_the_ledger_knows_this_strategy():
     """A strategy missing from strategy_ledger.STRATEGIES does not merely go
     unreported — record_open warns and its closed trades fall into the MANUAL
@@ -535,16 +534,6 @@ def test_only_the_rule_that_allows_ties_carries_the_flag():
     assert TL.VARIANTS["blue_agree"].get("flagged")
     for name in ("all", "blue_only", "long_above_tunnel"):
         assert not TL.VARIANTS[name].get("flagged"), name
-
-
-def test_the_row_and_the_card_both_show_the_flag():
-    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(here, "templates", "trades.html"),
-              encoding="utf-8") as f:
-        html = f.read()
-    assert "r.ca_read === 'neutral'" in html, "no badge on the row"
-    assert "T.tieLine(v.flagged)" in html, "no split on the card"
-    assert "中性放行" in html and "allowed on a tie" in html
 
 
 def test_the_card_describes_the_rule_that_is_running():

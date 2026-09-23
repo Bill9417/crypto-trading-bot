@@ -132,6 +132,7 @@ def sweep(client=None, now_ts: float = None) -> dict:
     held = {r["ticker"] for r in store["rows"] if r.get("exit_price") is None}
     out = {"scanned": 0, "fired": 0, "errors": 0, "held": len(held),
            "bar_day": None}
+    readings = []
     for ticker, bybit_sym in universe(client):
         if ticker in held:                 # one position per name
             continue
@@ -149,6 +150,20 @@ def sweep(client=None, now_ts: float = None) -> dict:
             _d = _et_now(daily[-1][0]).strftime("%Y-%m-%d")
             if _d > (out.get("bar_day") or ""):
                 out["bar_day"] = _d
+        # KEEP WHERE EVERY NAME SITS, not only the ones that fire. S6.reading()
+        # has existed since the rule shipped and nothing read it: the bars are
+        # already pulled and both numbers already computed, so the universe's
+        # position is free once a day. It is what lets 今日作戰室 say "AAPL is
+        # at RSI(2) 8.4, needs <10" instead of showing an empty board that
+        # cannot be told apart from a dead feed. Never breaks a sweep.
+        try:
+            r = S6.reading(daily)
+            if r:
+                r["ticker"] = ticker
+                r["bybit_symbol"] = bybit_sym
+                readings.append(r)
+        except Exception:  # noqa: BLE001
+            pass
         try:
             sig = S6.signal(daily)
         except Exception as exc:  # noqa: BLE001
@@ -170,6 +185,8 @@ def sweep(client=None, now_ts: float = None) -> dict:
                 print(f"[s6] exec error {ticker}: {exc}")
     if out["fired"]:
         S6O.save(store)
+    # Handed back, not written here — tick() owns the single atomic write.
+    out["readings"] = readings
     return out
 
 
@@ -202,11 +219,21 @@ def tick(client=None, now_ts: float = None) -> dict:
     if not fresh and et.hour < LATE_CUTOFF_ET:
         print(f"[s6] newest bar is {res.get('bar_day')}, not {today} — "
               f"will retry this hour rather than score a stale session")
+        res.pop("readings", None)
         return {**res, "retry": True}
     if not fresh:
         print(f"[s6] no bar for {today} by {LATE_CUTOFF_ET}:00 ET "
               f"(holiday or feed outage) — closing the day out")
     state["last_day"] = today
+    # Only a sweep that saw TODAY's close may replace the stored readings. On
+    # a holiday the loop still runs and still returns a full set — computed
+    # from yesterday's bar — and overwriting with those would date-stamp stale
+    # numbers as current. `readings_ts` is what the desk ages them by.
+    readings = res.pop("readings", None)
+    if fresh and readings is not None:
+        state["readings"] = readings
+        state["readings_ts"] = now_ts
+    res["readings"] = len(readings or ())
     tmp = f"{STATE_FILE}.{os.getpid()}.tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f)

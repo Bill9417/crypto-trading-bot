@@ -17,6 +17,23 @@ Agreement between things that disagree often is the only signal here.
 AN OBSERVE LIST, NOT A TRADE LIST. Nothing here has an entry, a stop or a
 target attached, on purpose — the engines that produce those have their own
 boards with their own measured records beside them.
+
+THE ANCHOR IS THE MOMENT THE HEADLINE BECAME TRUE. Each row says "N 個引擎"
+and reports what the price has done since — and "since" used to mean the
+coin's FIRST sighting of the day, when one engine had spoken and the headline
+did not yet exist. A coin that ran 6% on one engine's word and then picked up a
+second was crediting 「2 個引擎」 with a move that happened before the second
+engine arrived. Every tier now keeps its own anchor (`marks`) and the row reads
+the one matching the count it is displaying, or says which fallback it used.
+
+AND THE CROSSING IS RECORDED. `KEEP_DAYS` is three, so every anchor was deleted
+before anyone could ask the one question this list makes that is its own rather
+than borrowed from an engine: does a coin SEVERAL independent engines named do
+better than a coin one named? Each crossing at or above MARK_MIN engines now
+goes to `followthrough` as kind "watch" with its breadth attached, measured
+against the same rotation null as every other alert there. Note what that is
+NOT: it is not a second record of zones or flips firing — those own their books
+— it is the compound claim, which no engine book contains.
 """
 import json
 import os
@@ -27,11 +44,25 @@ from zoneinfo import ZoneInfo
 TZ = ZoneInfo(os.getenv("TZ_DISPLAY", "Asia/Taipei"))
 STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                           "daily_watch.json")
-# Ten, not five. Five was the reference's shape; this list ranks by how many
-# engines agree, and on a normal day the 2-engine tier is a dozen coins deep —
-# cutting at five hid most of a tier and made the boundary look meaningful when
-# it was just where the list stopped.
-TOP_N = int(os.getenv("WATCH_TOP_N", "10"))
+# FIVE, and the objection to five is now answered rather than ignored.
+#
+# This was ten, and the comment here argued that five "hid most of a tier and
+# made the boundary look meaningful when it was just where the list stopped".
+# That was true of the card as it stood: a bare 1…10 down the side with nothing
+# saying how deep the tie ran. It is no longer true of the card as it stands —
+# every group now carries its own depth ("3 個引擎 · 共 26 檔，只列出 3") and
+# the footer names the cut explicitly. The boundary cannot be misread as a
+# qualification when the row above it says how many it left behind.
+#
+# And the ranking was never a precision ordering to begin with, which is the
+# other half of why the depth matters more than the length. Measured on this
+# list's OWN follow-through ledger (678 crossings, 424 settled) breadth does
+# not predict: the 3-engine tier does WORSE than the 2-engine tier at every
+# horizon, and at +4h it is the only slice here that fails the rotation null
+# outright. So a longer list is not a more accurate list, it is the same
+# undifferentiated tie shown further down. `record` puts those numbers on the
+# card, beside the ranking they judge.
+TOP_N = int(os.getenv("WATCH_TOP_N", "5"))
 # Keep a couple of days so a morning look still shows yesterday's list while
 # today's is still thin.
 KEEP_DAYS = int(os.getenv("WATCH_KEEP_DAYS", "3"))
@@ -184,14 +215,20 @@ def _sightings() -> dict:
     # The engines themselves still run and still have their own pages; what is
     # removed is their vote in a number that implies evidence.
 
-    try:
-        import vol_thrust as _vt
-        for r in _vt.top():
-            m = r.get("vol_mult")
-            vol = f"量 {m:.1f}x" if isinstance(m, (int, float)) else "量能不明"
-            note(r.get("base"), "thrust", f"隧道上方·{vol}", "long")
-    except Exception:  # noqa: BLE001
-        pass
+    # ⚠️ THE THRUST COLLECTOR LIVED HERE, and the comment above said it did not.
+    # Removed 2026-09-20. 隧道上方爆量 was dropped from SRC_ZH on 2026-09-03 for
+    # measuring -0.202R per firing hour with an interval clear of zero, but only
+    # the DISPLAY was retired: this block kept calling note(..., "thrust", ...)
+    # on every refresh, and `hits` summed every source including it. `hits` is
+    # the ranking's second key, so a detector with no chip, no vote in the
+    # 「N 個引擎」 badge and a proven negative expectancy was still choosing which
+    # coins sat at the top. On the day it was found, 34 of 494 coins carried
+    # contaminated counts — RESOLV's 79 "persistence" hits were 70 thrust votes
+    # and 9 from the engines actually shown.
+    #
+    # `top()` now derives the count from the same filtered subset it renders, so
+    # history heals on read the way the srcs filter already does; this block is
+    # gone so the state file stops accumulating votes nothing may read.
 
     try:
         import json as _j
@@ -214,6 +251,135 @@ def _sightings() -> dict:
     return out
 
 
+# From how many agreeing engines a crossing is worth ANCHORING and RECORDING.
+# One engine flagging a coin is that engine's own alert and that engine's own
+# book; two is the first moment this list is claiming anything of its own.
+MARK_MIN = int(os.getenv("WATCH_MARK_MIN", "2"))
+
+
+def _side_of(srcs: dict):
+    """The one side every directional engine agrees on, or None.
+
+    None covers BOTH "they disagree" and "none of them expressed a side" — the
+    two cases the card already refuses to call a direction, and the two cases
+    the ledger records with direction 0 so they are counted and never scored.
+    """
+    sides = {v.get("side") for v in srcs.values() if v.get("side")}
+    return next(iter(sides)) if len(sides) == 1 else None
+
+
+def _mark(rec: dict, base: str, srcs: dict, wall: int, price_of,
+          pending: list = None) -> None:
+    """Stamp the price at the moment this coin reached N agreeing engines.
+
+    ⚠️ THE ANCHOR HAS TO MATCH THE CLAIM. The card's headline is "3 個引擎",
+    and the number beside it used to be measured from `first_px` — the price at
+    the coin's FIRST sighting of the day, when one engine had spoken and the
+    headline did not yet exist. So a row could say "three engines flagged this
+    and it is +6%" while most of the +6% happened before the second engine
+    arrived. Each tier now keeps its own anchor and the row reads the one that
+    matches the count it is displaying.
+
+    Tiers only ever grow within a day (an engine's vote is never removed from
+    `srcs`), so a crossing happens once and the mark is written once.
+
+      at  — when the tier was first OBSERVED, price or no price
+      ts  — when the anchor price was actually taken
+      px  — that price
+
+    `at` and `ts` differ when the crossing was seen by a caller with no price
+    source (the Telegram /watch reply passes none). The row shows `ts`, since
+    that is the moment the percentage is measured from; `at` is what stops the
+    card implying the two were the same.
+    """
+    n = len(srcs)
+    if n < MARK_MIN or not base:
+        return
+    marks = rec.setdefault("marks", {})
+    m = marks.get(str(n))
+    # `w` says the crossing was WITNESSED. A mark without it was written before
+    # this rule existed — 36 of them, on coins whose engines had already been
+    # agreeing for ten refreshes — and it carries no information: `at` records
+    # when the code first looked, not when the coin crossed. Dropped rather
+    # than migrated, so the row falls back to the first-sighting anchor and
+    # says so. Self-healing: this also cleans a state file restored from a
+    # backup taken before the rule.
+    if m is not None and not m.get("w"):
+        marks.pop(str(n), None)
+        m = None
+    if m is None:
+        # ⚠️ DID WE WITNESS THE CROSSING, or is this the first time we LOOKED?
+        # Every engine here carries `n`, the number of refreshes it has been
+        # seen for, and it is 1 on the pass an engine joins. So a tier with no
+        # engine at n=1 was already true before this pass — which is every coin
+        # on the board the first time this code runs, and every coin on the
+        # board after a restart mid-day.
+        #
+        # Stamping those would anchor a card at "now" and record a crossing
+        # that actually happened hours ago, with the move it is being asked
+        # about already spent. They get no mark at all, so the row falls back
+        # to the first-sighting anchor and SAYS so; from the next 台北 midnight
+        # every coin starts at zero engines and every crossing is witnessed.
+        if not any((v.get("n") or 0) <= 1 for v in srcs.values()):
+            return
+        m = marks[str(n)] = {"at": wall, "w": 1}
+    if m.get("px") or price_of is None:
+        return
+    try:
+        px = price_of(base)
+    except Exception:  # noqa: BLE001 — a watchlist never breaks on a price
+        px = None
+    if not px:
+        return
+    m["px"], m["ts"] = float(px), wall
+    m["side"] = _side_of(srcs)
+    if pending is not None:
+        pending.append((base, dict(m), n, sorted(srcs)))
+
+
+def _record(pending: list) -> None:
+    """Hand this pass's crossings to the follow-through ledger, in ONE write.
+
+    ⚠️ Batched deliberately. `followthrough.note()` loads and rewrites the
+    whole ledger per call, and that ledger runs to twelve thousand rows — a
+    busy pass crosses twenty coins at once, and twenty full rewrites of a
+    multi-megabyte file is a page load's worth of I/O for twenty short rows.
+    One load, twenty appends, one save.
+
+    WHY THIS LIST AND NOT ITS ENGINES. Every engine feeding this card either
+    owns an outcome book (zones, flips) or is deliberately denied one, and a
+    second, differently-computed record of the same firing is the drift this
+    repo keeps paying for. What has never been recorded is the CARD'S OWN
+    claim: that a coin several independent engines named is worth watching
+    more than one they did not. `meta.engines` travels with the row so that
+    claim can be split by breadth and checked against the ranking.
+
+    Direction 0 where the engines disagree or none of them named a side —
+    recorded for the count, never scored, because turning "we did not say"
+    into a 0.0% return asserts the price stayed still.
+    """
+    if not pending:
+        return
+    try:
+        import followthrough
+        store = followthrough.load()
+        for base, mark, engines, srcs in pending:
+            side = mark.get("side")
+            followthrough.note(
+                "watch", base, mark.get("px"),
+                1 if side == "long" else -1 if side == "short" else 0,
+                ts=mark.get("ts"),
+                meta={"engines": engines, "srcs": srcs, "side": side},
+                store=store,
+                # Two engines at 10:05 and three at 10:40 are two different
+                # claims about two different prices, and they land in the same
+                # hourly cooldown bucket.
+                tag=f"e{engines}")
+        followthrough.save(store)
+    except Exception as exc:  # noqa: BLE001 — bookkeeping never breaks the list
+        print(f"[watch] ledger note failed: {exc}")
+
+
 # How often the tally may advance. Without this the count measures PAGE LOADS,
 # not time: leaving the dashboard open would inflate every coin on it, and two
 # people looking would double it. At a fixed cadence a hit means "still there
@@ -234,6 +400,7 @@ def refresh(now=None, force: bool = False, price_of=None) -> dict:
     wall = int(time.time())
     if not force and wall - int(today.get("updated") or 0) < REFRESH_SEC:
         return today
+    crossings: list = []
     for base, srcs in _sightings().items():
         rec = today["coins"].setdefault(base, {"srcs": {}, "hits": 0, "first": wall})
         # THE PRICE WHEN THIS COIN WAS FIRST NAMED TODAY. Without it the list
@@ -273,13 +440,53 @@ def refresh(now=None, force: bool = False, price_of=None) -> dict:
             s["side"] = side
         rec["hits"] = sum(v["n"] for v in rec["srcs"].values())
         rec["last"] = wall
+        # Filtered the same way top() filters on read, so a retired engine
+        # cannot mark a tier it no longer has a vote in.
+        _mark(rec, base, {k: v for k, v in rec["srcs"].items() if k in SRC_ZH},
+              wall, price_of, crossings)
     today["refreshes"] += 1
     today["updated"] = wall
     state[day] = today
     for old in sorted(state)[:-KEEP_DAYS]:
         state.pop(old, None)
     _save(state)
+    # After the tally is on disk, never before: a crossing recorded against a
+    # tally that then failed to save would be a row in the ledger that this
+    # list has no memory of making.
+    _record(crossings)
     return today
+
+
+def _anchor(rec: dict, engines: int) -> dict:
+    """The price this row's percentage should be measured from.
+
+    Exact tier first; then the highest LOWER tier that has a price, because a
+    coin that reached three engines at 10:40 while the market was closed to us
+    still has an honest 2-engine anchor and reporting nothing there would hide
+    a real move; then the first sighting of the day, which is what the card
+    used to use for everything. Every one of those says which it is, so the
+    footer can label the column truthfully instead of averaging three
+    different meanings into one number.
+    """
+    marks = rec.get("marks") or {}
+    lower = sorted((int(x) for x in marks if x.isdigit() and int(x) < engines),
+                   reverse=True)
+    for k in [engines] + lower:
+        m = marks.get(str(k))
+        if m and m.get("px"):
+            return {"px": m["px"], "ts": m.get("ts"), "at": m.get("at"),
+                    "engines": k,
+                    "kind": "tier" if k == engines else "lower"}
+    if rec.get("first_px"):
+        return {"px": rec["first_px"], "ts": rec.get("first_px_ts"),
+                "at": rec.get("first"), "engines": None, "kind": "first"}
+    # No price anywhere yet, but the crossing itself is still a fact and the
+    # card is better for saying when it happened than for saying nothing.
+    m = marks.get(str(engines))
+    if m:
+        return {"px": None, "ts": None, "at": m.get("at"),
+                "engines": engines, "kind": "pending"}
+    return {}
 
 
 def top(n: int = None, now=None, do_refresh: bool = True, price_of=None) -> dict:
@@ -302,6 +509,7 @@ def top(n: int = None, now=None, do_refresh: bool = True, price_of=None) -> dict
         if not srcs:
             continue
         sides = {v.get("side") for v in srcs.values() if v.get("side")}
+        anc = _anchor(rec, len(srcs))
         rows.append({
             "base": base,
             # Two engines pointing OPPOSITE ways is not two engines agreeing.
@@ -312,11 +520,44 @@ def top(n: int = None, now=None, do_refresh: bool = True, price_of=None) -> dict
             # Breadth first, then persistence. A coin three engines flagged
             # once beats one engine that flagged the same coin thirty times.
             "engines": len(srcs),
-            "hits": rec.get("hits", 0),
+            # ⚠️ HOW MANY OF THEM ACTUALLY NAME A SIDE.
+            #
+            # The badge read "4 個引擎 多" on every row, and on every row only
+            # three of the four had said anything about direction: OI 異常
+            # reports that open interest moved abnormally and deliberately
+            # expresses NO side (see _sightings, where it is the one note()
+            # call with side=None). The count and the word were computed from
+            # different populations and then printed as one phrase, so a
+            # reader saw four engines agreeing on long when three did — and on
+            # a row whose OI reading was 持倉 -7.0%, open interest FALLING, the
+            # silent fourth was padding a long headline.
+            #
+            # `engines` stays the number that were flagged, because that is
+            # what the card's own header promises (「幾個獨立引擎點名」) and
+            # what the tiers rank by. This is the number the DIRECTION is
+            # entitled to claim.
+            "n_side": sum(1 for v in srcs.values() if v.get("side")),
+            "n_nodir": sum(1 for v in srcs.values() if not v.get("side")),
+            # FROM THE FILTERED SUBSET, never the stored total. `hits` is the
+            # ranking's second key and the stored field sums EVERY source that
+            # ever wrote — including engines since retired from SRC_ZH for
+            # measuring negative. Deriving it here means a retirement heals the
+            # ordering retroactively, exactly as it already heals the chips and
+            # the 「N 個引擎」 badge one line above.
+            "hits": sum(v.get("n", 0) for v in srcs.values()),
             "last": rec.get("last", 0),
             "first": rec.get("first", 0),
             "first_px": rec.get("first_px"),
             "first_px_ts": rec.get("first_px_ts"),
+            # The anchor the row's OWN headline is measured from. Falls back
+            # down the tiers and finally to the first sighting, and always
+            # says which of those it is — a percentage whose starting point is
+            # a guess must not look like one whose starting point is the claim.
+            "anchor_px": anc.get("px"),
+            "anchor_ts": anc.get("ts"),
+            "anchor_at": anc.get("at"),
+            "anchor_engines": anc.get("engines"),
+            "anchor_kind": anc.get("kind"),
             "why": [{"src": s, "label": SRC_ZH.get(s, s),
                      "note": v.get("note"), "n": v.get("n", 0),
                      # travels with every chip so the card can never show an
@@ -345,9 +586,17 @@ def top(n: int = None, now=None, do_refresh: bool = True, price_of=None) -> dict
     cut = shown[-1]["engines"] if shown else 0
     tied_total = sum(1 for r in rows if r["engines"] == cut)
     tied_shown = sum(1 for r in shown if r["engines"] == cut)
+    # Per tier, how many coins are in it at all. The list is ranked by breadth
+    # and rows within a tier are tied, so "3 個引擎 · 28 檔中列出 10" is the
+    # honest heading for a group; a bare 1…10 down the side reads as a ranking
+    # of ten distinguishable things when it is one tie and part of another.
+    counts: dict = {}
+    for r in rows:
+        counts[str(r["engines"])] = counts.get(str(r["engines"]), 0) + 1
     return {"date": day, "refreshes": today.get("refreshes", 0),
             "updated": today.get("updated"),
             "tracked": len(today.get("coins") or {}),
             "tier_engines": cut,
             "tier_hidden": max(0, tied_total - tied_shown),
+            "tier_counts": counts,
             "top": shown}

@@ -32,7 +32,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 PAGES = ["/", "/market", "/flow", "/coin", "/universe", "/strategies",
-         "/funnel", "/performance", "/reality", "/trades", "/stocks",
+         "/funnel", "/performance", "/reality", "/desk", "/receipts", "/stocks",
          "/copy", "/account", "/bybit", "/health", "/tw", "/us", "/markets"]
 
 MIN_TOUCH = 32

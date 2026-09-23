@@ -16,25 +16,26 @@
     <meta name="theme-color" content="#0a0b0f">
     <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
     <link rel="stylesheet" href="/static/app.css?v={{ asset_ver }}">
+    <script src="/static/theme.js?v={{ asset_ver }}"></script>
     <style>
         /* Shares the site visual language (funnel/market/health): blue-accent
            sticky bar, .card + .card-h, .chips + .reg-pill. Theme vars + nav come
            from app.css; only the tab strip is page-specific. */
         :root {
-            --blue: #00d2ff;
-            --blue-dim: rgba(0,210,255,.14);
-            --gold: #ffcf4b;
+        /* Aliases, 2026-09-11. These names stay because the rules below
+           use them everywhere; the VALUES now come from app.css, so this
+           page cannot drift from the rest of the site again. See the
+           palette note in app.css for what was measured. */
+            --blue: var(--wolf-blue);
+            --blue-dim: var(--wolf-blue-dim);
+            --gold: var(--wolf-gold);
             --bybit: #f7a600;
             --slate: var(--wolf-slate);
-            --card: rgba(33,40,62,.80);
-            --border: rgba(255,255,255,.10);
-            --muted: #93a3b8;
-            --text: #f2f6fb;
-            --long: #16a34a;
-            --short: #dc2626;
-            --amber: #f59e0b;
-            --radius: 14px;
-            --shadow: 0 14px 40px rgba(0,0,0,.4);
+            --card: var(--wolf-card);
+            --border: var(--wolf-border);
+            --muted: var(--wolf-muted);
+            --text: var(--wolf-text);
+            --amber: var(--wolf-amber);
         }
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         html { -webkit-text-size-adjust: 100%; }
@@ -56,7 +57,7 @@
             display: flex; align-items: center; justify-content: space-between; gap: 10px;
         }
         .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
-        .brand-icon { font-size: 1.7rem; line-height: 1; filter: drop-shadow(0 0 7px rgba(0,210,255,.4)); }
+        .brand-icon { font-size: 1.7rem; line-height: 1; filter: drop-shadow(0 0 7px color-mix(in srgb, var(--wolf-blue) 40%, transparent)); }
         .brand h1 { font-size: clamp(1rem,3.6vw,1.2rem); font-weight: 900; margin: 0; letter-spacing: -.4px; white-space: nowrap; }
         .brand h1 span { color: var(--blue); }
         .brand-sub { font-size: .7rem; color: var(--muted); margin-top: 2px; display: flex; align-items: center; gap: 6px; }
@@ -66,10 +67,10 @@
         .btn {
             background: rgba(255,255,255,.04); border: 1px solid var(--border);
             color: var(--muted); font: inherit; font-weight: 700; font-size: .78rem;
-            padding: 9px 13px; border-radius: 11px; cursor: pointer;
+            padding: 9px 13px; border-radius: var(--r-md); cursor: pointer;
             display: inline-flex; align-items: center; gap: 6px; transition: .15s; white-space: nowrap;
         }
-        .btn:hover, .btn:active { border-color: rgba(0,210,255,.4); color: var(--text); background: rgba(255,255,255,.07); }
+        .btn:hover, .btn:active { border-color: color-mix(in srgb, var(--wolf-blue) 40%, transparent); color: var(--text); background: rgba(255,255,255,.07); }
 
         /* ── Tab strip (page-specific, blue-accent to match) ── */
         /* Flex, not a fixed grid: at 7 tabs a repeat(6,1fr) grid put one
@@ -100,12 +101,12 @@
         .lu .ci { font-size: .68rem; color: var(--wolf-muted);
                   font-variant-numeric: tabular-nums; }
         .lu-tag { display: inline-block; font-size: 0.68rem; font-weight: 900;
-                  letter-spacing: .06em; padding: 2px 7px; border-radius: 999px;
+                  letter-spacing: .06em; padding: 2px 7px; border-radius: var(--r-pill);
                   border: 1px solid transparent; }
-        .lu-live { color: #86efac; border-color: rgba(134,239,172,.4);
-                   background: rgba(134,239,172,.10); }
+        .lu-live { color: var(--up-soft); border-color: color-mix(in srgb, var(--up-soft) 40%, transparent);
+                   background: color-mix(in srgb, var(--up-soft) 10%, transparent); }
         .lu-paper { color: var(--wolf-muted); border-color: var(--border); }
-        .lu-off { color: #fca5a5; border-color: rgba(252,165,165,.32); }
+        .lu-off { color: var(--down-soft); border-color: color-mix(in srgb, var(--down-soft) 32%, transparent); }
         .lu-row-on { cursor: pointer; }
         .lu-row-on:hover td { background: rgba(255,255,255,.03); }
         .lu-foot { font-size: .68rem; color: var(--wolf-muted); line-height: 1.65;
@@ -120,13 +121,13 @@
             background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--border);
             border-radius: var(--radius); padding: 12px 14px; transition: .15s;
         }
-        .tab:hover { border-color: rgba(0,210,255,.4); }
-        .tab.active { border-left-color: var(--blue); background: linear-gradient(90deg, rgba(0,210,255,.08), transparent); box-shadow: var(--shadow); }
+        .tab:hover { border-color: color-mix(in srgb, var(--wolf-blue) 40%, transparent); }
+        .tab.active { border-left-color: var(--blue); background: linear-gradient(90deg, color-mix(in srgb, var(--wolf-blue) 8%, transparent), transparent); box-shadow: var(--shadow); }
         .tab .tnum { font-size: 0.68rem; font-weight: 900; letter-spacing: 1.4px; color: var(--muted); text-transform: uppercase; }
         .tab.active .tnum { color: var(--blue); }
         .tab .tname { font-size: .98rem; font-weight: 900; margin-top: 3px; display: flex; align-items: center; gap: 7px; }
         .tab .tsub { font-size: .68rem; color: var(--muted); margin-top: 2px; }
-        .tdot { width: 7px; height: 7px; border-radius: 999px; background: var(--muted); flex-shrink: 0; }
+        .tdot { width: 7px; height: 7px; border-radius: var(--r-pill); background: var(--muted); flex-shrink: 0; }
         .tdot.on { background: var(--long); box-shadow: 0 0 8px var(--long); }
         .tdot.alert { background: var(--gold); box-shadow: 0 0 8px var(--gold); }
 
@@ -136,11 +137,11 @@
         /* ── Strategy header row ── */
         .shead { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; margin: 2px 2px 14px; }
         .shead h2 { font-size: 1.12rem; font-weight: 900; margin: 0; letter-spacing: -.3px; }
-        .sbadge { font-size: 0.68rem; font-weight: 900; letter-spacing: .4px; padding: 3px 9px; border-radius: 999px; text-transform: uppercase; }
+        .sbadge { font-size: 0.68rem; font-weight: 900; letter-spacing: .4px; padding: 3px 9px; border-radius: var(--r-pill); text-transform: uppercase; }
         .sbadge.venue { background: var(--blue-dim); color: var(--blue); }
         .sbadge.tf { background: rgba(255,255,255,.05); color: var(--muted); }
-        .sbadge.live { background: rgba(34,197,94,.16); color: var(--long); }
-        .sbadge.alert { background: rgba(255,207,75,.16); color: var(--gold); }
+        .sbadge.live { background: color-mix(in srgb, var(--long) 16%, transparent); color: var(--long); }
+        .sbadge.alert { background: color-mix(in srgb, var(--wolf-gold) 16%, transparent); color: var(--gold); }
 
         /* ── Grid + card shell (matches funnel .card / .card-h) ── */
         /* Every measured strategy has THREE cards — 規則 / 量到的數字 /
@@ -164,7 +165,7 @@
         .card-h { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; }
         .card-h .ic { font-size: 1.05rem; }
         .card-h h2 { font-size: .98rem; font-weight: 800; margin: 0; }
-        .card-h .scope { font-size: 0.68rem; font-weight: 800; color: var(--muted); background: rgba(255,255,255,.05); border: 1px solid var(--border); padding: 2px 8px; border-radius: 999px; text-transform: uppercase; margin-left: auto; }
+        .card-h .scope { font-size: 0.68rem; font-weight: 800; color: var(--muted); background: rgba(255,255,255,.05); border: 1px solid var(--border); padding: 2px 8px; border-radius: var(--r-pill); text-transform: uppercase; margin-left: auto; }
 
         /* ── Rules list ── */
         ul.rules { list-style: none; margin: 0; padding: 0; }
@@ -173,18 +174,18 @@
         ul.rules li::before { content: "▸"; position: absolute; left: 2px; color: var(--blue); }
         ul.rules li b { color: var(--text); font-weight: 800; }
         ul.rules li .en { color: var(--muted); }
-        code.k { color: var(--gold); background: rgba(255,207,75,.09); padding: 1px 6px; border-radius: 6px; font-weight: 700; font-size: .82em; }
+        code.k { color: var(--gold); background: color-mix(in srgb, var(--wolf-gold) 9%, transparent); padding: 1px 6px; border-radius: var(--r-sm); font-weight: 700; font-size: .82em; }
 
         /* ── Live column (chips + reg-pill from funnel, + rows) ── */
         .chips { display: grid; grid-template-columns: repeat(2,1fr); gap: 9px; margin-bottom: 12px; }
-        .chip { background: rgba(255,255,255,.03); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; text-align: center; }
+        .chip { background: rgba(255,255,255,.03); border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 12px; text-align: center; }
         .chip .k { font-size: 0.68rem; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); font-weight: 700; }
         .chip .v { font-size: 1.3rem; font-weight: 900; margin-top: 3px; }
         .chip .v.blue { color: var(--blue); } .chip .v.gold { color: var(--gold); }
-        .reg-pill { display: inline-block; padding: 3px 11px; border-radius: 999px; font-size: .82rem; font-weight: 900; letter-spacing: .4px; margin-top: 4px; }
-        .reg-bear { background: rgba(239,68,68,.16); color: var(--short); }
-        .reg-bull { background: rgba(34,197,94,.16); color: var(--long); }
-        .reg-neutral, .reg-unknown { background: rgba(245,158,11,.16); color: var(--amber); }
+        .reg-pill { display: inline-block; padding: 3px 11px; border-radius: var(--r-pill); font-size: .82rem; font-weight: 900; letter-spacing: .4px; margin-top: 4px; }
+        .reg-bear { background: color-mix(in srgb, var(--short) 16%, transparent); color: var(--short); }
+        .reg-bull { background: color-mix(in srgb, var(--long) 16%, transparent); color: var(--long); }
+        .reg-neutral, .reg-unknown { background: color-mix(in srgb, var(--wolf-amber) 16%, transparent); color: var(--amber); }
         .kv { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid rgba(255,255,255,.05); font-size: .83rem; }
         .kv:first-child { border-top: none; }
         .kv .k { color: var(--muted); } .kv .v { font-weight: 800; }
@@ -193,16 +194,16 @@
         .swhy { font-size: .76rem; line-height: 1.75; padding: 0 0 8px 2px; opacity: .9; }
         .srow .b { font-weight: 900; min-width: 52px; }
         .srow .conv { margin-left: auto; font-weight: 800; color: var(--gold); }
-        .dir { font-size: 0.68rem; font-weight: 900; padding: 2px 8px; border-radius: 999px; letter-spacing: .4px; }
-        .dir.long { background: rgba(34,197,94,.16); color: var(--long); }
-        .dir.short { background: rgba(239,68,68,.16); color: var(--short); }
+        .dir { font-size: 0.68rem; font-weight: 900; padding: 2px 8px; border-radius: var(--r-pill); letter-spacing: .4px; }
+        .dir.long { background: color-mix(in srgb, var(--long) 16%, transparent); color: var(--long); }
+        .dir.short { background: color-mix(in srgb, var(--short) 16%, transparent); color: var(--short); }
         .plan { font-size: .74rem; color: var(--muted); margin-top: 8px; line-height: 1.5; }
         .muted { color: var(--muted); }
-        .eng { font-size: 0.68rem; color: var(--muted); background: rgba(255,255,255,.05); padding: 1px 7px; border-radius: 999px; }
+        .eng { font-size: 0.68rem; color: var(--muted); background: rgba(255,255,255,.05); padding: 1px 7px; border-radius: var(--r-pill); }
         .st { margin-left: auto; font-weight: 800; }
         .detail-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; font-size: .78rem; font-weight: 800; color: var(--blue); text-decoration: none; }
         .detail-link:hover { text-decoration: underline; }
-        .disclaimer { margin-top: 14px; font-size: .74rem; line-height: 1.6; color: #cdd6e2; background: rgba(255,207,75,.05); border: 1px solid rgba(255,207,75,.16); border-radius: 10px; padding: 11px 13px; }
+        .disclaimer { margin-top: 14px; font-size: .74rem; line-height: 1.6; color: #cdd6e2; background: color-mix(in srgb, var(--wolf-gold) 5%, transparent); border: 1px solid color-mix(in srgb, var(--wolf-gold) 16%, transparent); border-radius: var(--r-md); padding: 11px 13px; }
         .disclaimer b { color: var(--gold); }
         .empty { color: var(--muted); font-size: .82rem; padding: 8px 0; line-height: 1.6; }
     </style>
@@ -361,7 +362,7 @@
                     扣手續費後<b>沒有穩定正期望值</b>，高勝率來自幾何（緊停利），不是預測力。當作參考、非投資建議。
                 </div>
             </div>
-            <div class="card" style="border-color:rgba(255,210,87,.35)">
+            <div class="card" style="border-color:color-mix(in srgb, var(--wolf-gold) 35%, transparent)">
                 {% set m = p.s2.measured %}
                 <div class="card-h"><span class="ic">🔬</span><h2>量到的數字</h2>
                     <span class="scope">What it measured</span></div>
@@ -452,6 +453,7 @@
     {% if s7 %}
     {% set m = s7.measured %}
     {% set m2 = s7.exit_ab %}
+    {% set sab = s7.stop_ab %}
     <!-- ══════════════ STRATEGY 7 ══════════════ -->
     <section class="panel active" id="panel-s7">
         <div class="shead">
@@ -469,48 +471,62 @@
                     <li data-i18n-html="s7r2">次日收盤進場，<b>收盤站上 {{ s7.exit_sma }} 日均就出場</b>（實測平均 {{ m2.new.hold }} 天），
                         最多抱 <code class="k">{{ s7.max_hold }}</code> 天。掛單進出，不追價。</li>
                     <li data-i18n-html="s7r3">訊號和下單是<b>同一個交易所的同一個商品</b> —— 沒有跨交易所的價差問題。</li>
-                    {% if s7.live %}<li data-i18n-html="s7r4">保命停損 <code class="k">−{{ s7.stop }}%</code>：實測最差的一筆是 −19.4%，
-                        停損放在它外面，所以它是保命用的，不是規則的一部分。</li>{% endif %}
+                    {% if s7.live %}<li data-i18n-html="s7r4">保命停損 <code class="k">−{{ s7.stop }}%</code>：
+                        <b>它不是免費的。</b>舊出場（上限 10 天）最差一筆是 −19.6%，沒有一筆跌破 −20%，所以當時說它「放在資料外面」是對的。
+                        改成 20 天出場之後最差一筆是 <code class="k">{{ '%.1f'|format(sab.worst_none) }}%</code>，
+                        <b>{{ sab.breach20_pct }}% 的單子會跌破 −20%</b> —— 它已經是規則的一部分了。
+                        走真實日線路徑實測：不停損 {{ '%+.3f'|format(sab.none) }}%／筆，
+                        停 −25% 變 <code class="k">{{ '%+.3f'|format(sab.s25) }}%</code>／筆，
+                        最差一筆從 {{ '%.1f'|format(sab.worst_none) }}% 收到 {{ '%.1f'|format(sab.worst_25) }}%。
+                        <b>用約 0.7% 的報酬換掉尾巴風險</b>，弱勢幣上也一樣要付（{{ '%+.3f'|format(sab.weak_none) }}% → {{ '%+.3f'|format(sab.weak_25) }}%）。</li>{% endif %}
                 </ul>
             </div>
             <div class="card">
                 <div class="card-h"><span class="ic">🔬</span><h2>量到的數字</h2><span class="scope">What it measured</span></div>
                 <ul class="rules">
-                    <li data-i18n-html="s7m1">{{ m.coins }} 個大幣、約 3.5 年 Bybit 日線、掛單進出：
+                    <li data-i18n-html="s7m1">{{ m.coins }} 個大幣、Bybit 全部日線（每檔最多 1,460 根）、掛單進出<b>並扣掉真實資金費率</b>：
                         <code class="k">{{ '%+.3f'|format(m.per) }}%</code>／筆 ·
                         勝率 <b>{{ m.wr }}%</b> · 持有 {{ m.hold }} 天（n={{ m.n }}）。
                         信賴區間 <code class="k">[{{ '%+.2f'|format(m.ci_lo) }}, {{ '%+.2f'|format(m.ci_hi) }}]</code>
-                        —— <b>完全不碰零</b>。</li>
+                        —— <b>不含零</b>。</li>
                     <li data-i18n-html="s7m2"><b>中位數那筆 {{ '%+.3f'|format(m.median) }}%。</b>這是這條規則被選中的原因：
                         這個專案量過的其他規則幾乎都是「平均為正、中位數為負」——
                         靠少數大單撐著。那種形狀不會複利。這條有一半以上的單子<b>直接是賺的</b>。</li>
-                    <li data-i18n-html="s7m3">每半年 <b>{{ m.halves_pos }}/{{ m.halves }}</b> 為正 · 最大回落 <code class="k">{{ m.dd }}%</code>。</li>
-                    <li data-i18n-html="s7m4">把門檻放寬到 RSI2&lt;10，三個指標<b>同時</b>變差（中位數 {{ '%+.3f'|format(m.loose_median) }}%、
-                        回落 {{ m.loose_dd }}%）—— 這是真門檻的樣子，不是挑出來的。</li>
+                    <li data-i18n-html="s7m3">每半年 <b>{{ m.halves_pos }}/{{ m.halves }}</b> 為正 ·
+                        最差的一筆 <code class="k">{{ '%.1f'|format(m.worst) }}%</code> ·
+                        資金費率吃掉 <code class="k">{{ '%.3f'|format(m.funding) }}%</code>／筆。</li>
+                    <li data-i18n-html="s7m4">把門檻放寬到 RSI2&lt;10，平均掉到 {{ '%+.3f'|format(m.loose_per) }}%、
+                        中位數 {{ '%+.3f'|format(m.loose_median) }}%，區間還<b>碰到零</b>
+                        —— 這是真門檻的樣子，不是挑出來的。</li>
                 </ul>
                 <ul class="rules" style="margin-top:10px;border-top:1px solid rgba(255,255,255,.08);padding-top:10px">
-                    <li data-i18n-html="s7ab"><b>2026-09-03 出場改寬了。</b>原本收盤站上 5 日均就出場（約 3 天），
-                        砍在行情還在走的時候。同一份資料、同一套成本，{{ m2.coins }} 檔大幣：
+                    <li data-i18n-html="s7ab"><b>2026-09-03 出場改寬了，改對了，但當時的數字灌水。</b>
+                        原本收盤站上 5 日均就出場（約 3 天），砍在行情還在走的時候。當時的 A／B 只跑了約 654 天，
+                        報出 <code class="k">+4.910%</code>；<b>2026-09-06 用全部歷史重跑</b>（{{ m2.coins }} 檔、每檔最多 {{ m2.bars }} 根日線）：
                         舊出場 <code class="k">{{ '%+.3f'|format(m2.old.per) }}%</code>／中位數 {{ '%+.3f'|format(m2.old.median) }}%，
                         新出場 <code class="k">{{ '%+.3f'|format(m2.new.per) }}%</code>／中位數 {{ '%+.3f'|format(m2.new.median) }}%。
-                        前後兩半都變好（{{ '%+.2f'|format(m2.old.wf1) }}→{{ '%+.2f'|format(m2.new.wf1) }} ·
-                        {{ '%+.2f'|format(m2.old.wf2) }}→{{ '%+.2f'|format(m2.new.wf2) }}）。</li>
+                        <b>改寬是真的有用，只是幅度沒有那麼大。</b></li>
                     <li data-i18n-html="s7ab2"><b>而且是「出場規則」在做事，不是單純抱久。</b>
                         抱久本來就會多吃到行情，所以要比的是<b>同樣天數、但沒有出場邏輯</b>的固定持有：
-                        約 9 天固定持有只有 {{ '%+.3f'|format(m2.flat9.per) }}%／中位數 {{ '%+.3f'|format(m2.flat9.median) }}%；
-                        固定抱 20 天更是<b>中位數為負</b>（{{ '%+.3f'|format(m2.flat20.median) }}%）——
-                        那就是這個專案最不信的形狀。隨機進場對照組 {{ '%+.3f'|format(m2.new.null) }}%，
+                        固定抱 {{ m2.flat10.hold|int }} 天平均 {{ '%+.3f'|format(m2.flat10.per) }}%，
+                        但<b>中位數只有 {{ '%+.3f'|format(m2.flat10.median) }}%</b>、勝率 {{ m2.flat10.wr }}%
+                        —— 那就是這個專案最不信的形狀。隨機進場對照組 {{ '%+.3f'|format(m2.new.null) }}%，
                         所以真正的優勢是 <code class="k">{{ '%+.3f'|format(m2.new.per - m2.new.null) }}%</code>。
                         拿掉最賺的 3 檔還有 {{ '%+.3f'|format(m2.new.minus_top3) }}%，{{ m2.new.coins_pos }}/{{ m2.new.coins_n }} 檔為正。</li>
-                    <li data-i18n-html="s7ab3">⚠️ <b>代價是資金卡比較久</b>：平均持有 {{ m2.old.hold }} → {{ m2.new.hold }} 天。
-                        以「每一天的資金效率」算，舊出場其實比較高——但這條規則一年只出手約 44 次，
-                        位置本來就空著，所以卡久不是問題。上面那組 {{ m.n }} 筆的原始研究是<b>舊出場</b>跑的，數字沒有改寫。</li>
+                    <li data-i18n-html="s7ab3">⚠️ <b>前後兩半並不是都一樣好。</b>
+                        當時說「前後兩半都變好」是把那 654 天切一半，等於拿同一段行情比自己。
+                        用全部歷史依訊號日期切：前半 <code class="k">{{ '%+.3f'|format(m2.new.wf1) }}%</code>（區間碰到零），
+                        後半 <code class="k">{{ '%+.3f'|format(m2.new.wf2) }}%</code>。
+                        <b>這條規則是被比較近的那一半撐著的。</b>另外資金卡得比較久（{{ m2.old.hold }} → {{ m2.new.hold }} 天），
+                        資金費率也跟著變成三倍，已經扣在上面的數字裡了。</li>
                 </ul>
                 <p class="muted" data-i18n-html="s7m5" style="font-size:.7rem;line-height:1.7;margin:8px 0 0">
-                    ⚠️ <b>倖存者偏差。</b>幣是用今天的成交額排的，跌下去沒回來的不在名單裡。
-                    按各幣自己的漲跌分兩半，<b>弱的那一半仍有 {{ '%+.3f'|format(m.weak_half) }}%</b>，
-                    區間一樣離開零 —— 這是偏差的下界，不是把它消掉。<br>
-                    ⚠️ 只有約 3.5 年，而且大部分是多頭。n={{ m.n }} 不算多。
+                    ⚠️ <b>倖存者偏差，而且比之前說的嚴重。</b>幣是用今天的成交額排的，跌下去沒回來的不在名單裡。
+                    按各幣自己的年化報酬分兩半，弱的那一半平均只剩
+                    <b>{{ '%+.3f'|format(m.weak_half) }}%</b>，區間 <b>[{{ '%+.2f'|format(m.weak_lo) }}, {{ '%+.2f'|format(m.weak_hi) }}]</b>
+                    <b>已經含零</b>（舊版說「弱的一半仍有 +1.918%、區間離開零」，全部歷史上不成立）。
+                    但弱的一半<b>中位數還有 {{ '%+.3f'|format(m.weak_median) }}%</b> —— 掉的是尾巴，不是中心。<br>
+                    ⚠️ 四年，而且大部分是多頭。n={{ m.n }} 不算多。
                 </p>
             </div>
             <div class="card">
@@ -581,7 +597,7 @@
             <span class="sbadge tf">日線</span>
             <span class="sbadge alert">純紙上．永不下單</span>
         </div>
-        <div class="card" style="border-color:rgba(255,77,109,.45);margin-bottom:12px">
+        <div class="card" style="border-color:color-mix(in srgb, var(--short) 45%, transparent);margin-bottom:12px">
             <div class="card-h"><span class="ic">⚠️</span><h2>回測結論：這條規則沒有優勢</h2>
                 <span class="scope">Measured negative</span></div>
             <ul class="rules">
@@ -725,17 +741,30 @@ var LU = {
 
 /* Ordered by weight of evidence, not by number. The three that hold money
    were the last three tabs, which is exactly backwards. */
+/* NAMES here, NUMBERS from the server. The three measured rows used to carry
+   their own copies of per/lo/hi/med, and on 2026-09-08 this table headlined
+   S7 at +2.320% [+1.36, +3.28] median +2.395% while S7's own panel — same
+   page, one scroll down — said +3.097% [+0.87, +5.09] median +4.769. The
+   evidence block was corrected on 2026-09-06; the literal was not.
+
+   S5 was wrong in both directions at once: an interval of [-0.46, +0.90] that
+   appears in no module (the measured one is [-0.288, +0.84]), and med:null on
+   a rule whose median IS measured, at -0.031 — a known-negative median shown
+   as "not measured", on the column that exists to expose exactly that. */
+var LU_NUM = {{ params.lineup|tojson }};
 var LINEUP = [
-  {k:'s7', zh:'大幣波段', en:'Large-cap swing',
-   per:2.320, lo:1.360, hi:3.282, med:2.395, unit:'%'},
-  {k:'s6', zh:'美股回檔', en:'US pullback',
-   per:0.413, lo:0.294, hi:0.524, med:null, unit:'%'},
-  {k:'s5', zh:'順勢回檔', en:'Trend pullback',
-   per:0.203, lo:-0.46, hi:0.90, med:null, unit:'%'},
-  {k:'s2', zh:'信心量表', en:'Confluence meter', per:null},
-  {k:'s1', zh:'多重共振', en:'Confluence lights', per:null},
-  {k:'s3', zh:'旗標翻轉', en:'Flag flip', per:null}
-];
+  {k:'s7', zh:'大幣波段', en:'Large-cap swing', unit:'%'},
+  {k:'s6', zh:'美股回檔', en:'US pullback', unit:'%'},
+  {k:'s5', zh:'順勢回檔', en:'Trend pullback', unit:'%'},
+  {k:'s2', zh:'信心量表', en:'Confluence meter'},
+  {k:'s1', zh:'多重共振', en:'Confluence lights'},
+  {k:'s3', zh:'旗標翻轉', en:'Flag flip'}
+].map(function (r) {
+  var n = LU_NUM[r.k] || {};
+  r.per = n.per == null ? null : n.per;
+  r.lo = n.lo; r.hi = n.hi; r.med = n.med;
+  return r;
+});
 
 function luState(k){
   var e = (P[k] || {});
@@ -800,15 +829,15 @@ var I18N = {
   s7m1: function(){ var m = (P.s7 || {}).measured || {}; var f = function(n,d){
       return (n >= 0 ? '+' : '') + Number(n).toFixed(d); };
     return t(
-    m.coins + ' 個大幣、約 3.5 年 Bybit 日線、掛單進出：<code class="k">' + f(m.per,3) +
-      '%</code>／筆 · 勝率 <b>' + m.wr + '%</b> · 持有 ' + m.hold + ' 天（n=' + m.n +
-      '）。信賴區間 <code class="k">[' + f(m.ci_lo,2) + ', ' + f(m.ci_hi,2) +
-      ']</code> —— <b>完全不碰零</b>。',
-    m.coins + ' large caps, about 3.5 years of Bybit daily bars, limit orders ' +
-      'both ways: <code class="k">' + f(m.per,3) + '%</code> per trade · win rate ' +
-      '<b>' + m.wr + '%</b> · held ' + m.hold + ' days (n=' + m.n + '). CI ' +
-      '<code class="k">[' + f(m.ci_lo,2) + ', ' + f(m.ci_hi,2) +
-      ']</code> — <b>it never touches zero</b>.'); },
+    m.coins + ' 個大幣、Bybit 全部日線（每檔最多 1,460 根）、掛單進出<b>並扣掉真實資金費率</b>：' +
+      '<code class="k">' + f(m.per,3) + '%</code>／筆 · 勝率 <b>' + m.wr + '%</b> · ' +
+      '持有 ' + m.hold + ' 天（n=' + m.n + '）。信賴區間 <code class="k">[' +
+      f(m.ci_lo,2) + ', ' + f(m.ci_hi,2) + ']</code> —— <b>不含零</b>。',
+    m.coins + ' large caps, every daily bar Bybit has (up to 1,460 each), maker ' +
+      'in and out <b>and real funding charged</b>: <code class="k">' + f(m.per,3) +
+      '%</code> per trade · win rate <b>' + m.wr + '%</b> · held ' + m.hold +
+      ' days (n=' + m.n + '). Interval <code class="k">[' + f(m.ci_lo,2) + ', ' +
+      f(m.ci_hi,2) + ']</code> — <b>clear of zero</b>.'); },
   s7m2: function(){ var m = (P.s7 || {}).measured || {}; var f = function(n,d){
       return (n >= 0 ? '+' : '') + Number(n).toFixed(d); };
     return t(
@@ -820,82 +849,118 @@ var I18N = {
       '"mean positive, median negative" — carried by a few big winners. That ' +
       'shape does not compound. Here <b>more than half the trades make money ' +
       'on their own</b>.'); },
-  s7m3: function(){ var m = (P.s7 || {}).measured || {}; return t(
-    '每半年 <b>' + m.halves_pos + '/' + m.halves + '</b> 為正 · 最大回落 ' +
-      '<code class="k">' + m.dd + '%</code>。',
+  s7m3: function(){ var m = (P.s7 || {}).measured || {}; var f = function(n,d){
+      return (n >= 0 ? '+' : '') + Number(n).toFixed(d); };
+    return t(
+    '每半年 <b>' + m.halves_pos + '/' + m.halves + '</b> 為正 · 最差的一筆 ' +
+      '<code class="k">' + Number(m.worst).toFixed(1) + '%</code> · 資金費率吃掉 ' +
+      '<code class="k">' + Number(m.funding).toFixed(3) + '%</code>／筆。',
     '<b>' + m.halves_pos + ' of ' + m.halves + '</b> half-year periods positive · ' +
-      'worst drawdown <code class="k">' + m.dd + '%</code>.'); },
+      'worst single trade <code class="k">' + Number(m.worst).toFixed(1) + '%</code> · ' +
+      'funding takes <code class="k">' + Number(m.funding).toFixed(3) +
+      '%</code> per trade.'); },
   s7m4: function(){ var m = (P.s7 || {}).measured || {}; var f = function(n,d){
       return (n >= 0 ? '+' : '') + Number(n).toFixed(d); };
     return t(
-    '把門檻放寬到 RSI2&lt;10，三個指標<b>同時</b>變差（中位數 ' + f(m.loose_median,3) +
-      '%、回落 ' + m.loose_dd + '%）—— 這是真門檻的樣子，不是挑出來的。',
-    'Loosen the gate to RSI2&lt;10 and all three numbers get worse <b>together</b> ' +
-      '(median ' + f(m.loose_median,3) + '%, drawdown ' + m.loose_dd + '%) — that ' +
-      'is what a real threshold looks like, not a cherry-picked one.'); },
+    '把門檻放寬到 RSI2&lt;10，平均掉到 ' + f(m.loose_per,3) + '%、中位數 ' +
+      f(m.loose_median,3) + '%，區間還<b>碰到零</b> —— 這是真門檻的樣子，不是挑出來的。',
+    'Loosen the gate to RSI2&lt;10 and the mean falls to ' + f(m.loose_per,3) +
+      '% with a median of ' + f(m.loose_median,3) + '% and an interval that ' +
+      '<b>touches zero</b> — that is what a real threshold looks like, not a ' +
+      'cherry-picked one.'); },
   s7ab: function(){ var a=(P.s7||{}).exit_ab||{}, o=a.old||{}, n=a.new||{};
     var f=function(v,d){ return (v>=0?'+':'')+Number(v).toFixed(d===undefined?3:d); };
     return t(
-    '<b>2026-09-03 出場改寬了。</b>原本收盤站上 5 日均就出場（約 3 天），砍在行情還在走的時候。' +
-      '同一份資料、同一套成本，' + a.coins + ' 檔大幣：舊出場 <code class="k">' + f(o.per) +
+    '<b>2026-09-03 出場改寬了，改對了，但當時的數字灌水。</b>原本收盤站上 5 日均就出場' +
+      '（約 3 天），砍在行情還在走的時候。當時的 A／B 只跑了約 654 天，報出 ' +
+      '<code class="k">+4.910%</code>；<b>2026-09-06 用全部歷史重跑</b>（' + a.coins +
+      ' 檔、每檔最多 ' + a.bars + ' 根日線）：舊出場 <code class="k">' + f(o.per) +
       '%</code>／中位數 ' + f(o.median) + '%，新出場 <code class="k">' + f(n.per) +
-      '%</code>／中位數 ' + f(n.median) + '%。前後兩半都變好（' + f(o.wf1,2) + '→' + f(n.wf1,2) +
-      ' · ' + f(o.wf2,2) + '→' + f(n.wf2,2) + '）。',
-    '<b>The exit was widened on 2026-09-03.</b> It used to close on the first ' +
-      'close back above the 5-day SMA — about three days — cutting trades while ' +
-      'the move was still running. Same data, same costs, ' + a.coins +
-      ' large caps: old exit <code class="k">' + f(o.per) + '%</code> / median ' +
+      '%</code>／中位數 ' + f(n.median) + '%。<b>改寬是真的有用，只是幅度沒有那麼大。</b>',
+    '<b>The exit was widened on 2026-09-03. That was right, but the number ' +
+      'published with it was inflated.</b> It used to close on the first close ' +
+      'back above the 5-day SMA — about three days — cutting trades while the ' +
+      'move was still running. That A/B ran on only ~654 days and reported ' +
+      '<code class="k">+4.910%</code>. <b>Re-run on the full history on ' +
+      '2026-09-06</b> (' + a.coins + ' coins, up to ' + a.bars + ' daily bars ' +
+      'each): old exit <code class="k">' + f(o.per) + '%</code> / median ' +
       f(o.median) + '%, new exit <code class="k">' + f(n.per) + '%</code> / median ' +
-      f(n.median) + '%. BOTH walk-forward halves improved (' + f(o.wf1,2) + '→' +
-      f(n.wf1,2) + ' and ' + f(o.wf2,2) + '→' + f(n.wf2,2) + ').'); },
-  s7ab2: function(){ var a=(P.s7||{}).exit_ab||{}, n=a.new||{}, f9=a.flat9||{}, f20=a.flat20||{};
+      f(n.median) + '%. <b>The widening genuinely helps — by less than was claimed.</b>'); },
+  s7ab2: function(){ var a=(P.s7||{}).exit_ab||{}, n=a.new||{}, f10=a.flat10||{};
     var f=function(v){ return (v>=0?'+':'')+Number(v).toFixed(3); };
     return t(
     '<b>而且是「出場規則」在做事，不是單純抱久。</b>抱久本來就會多吃到行情，所以要比的是' +
-      '<b>同樣天數、但沒有出場邏輯</b>的固定持有：約 9 天固定持有只有 ' + f(f9.per) +
-      '%／中位數 ' + f(f9.median) + '%；固定抱 20 天更是<b>中位數為負</b>（' + f(f20.median) +
-      '%）—— 那就是這個專案最不信的形狀。隨機進場對照組 ' + f(n.null) +
+      '<b>同樣天數、但沒有出場邏輯</b>的固定持有：固定抱 ' + Math.round(f10.hold) +
+      ' 天平均 ' + f(f10.per) + '%，但<b>中位數只有 ' + f(f10.median) + '%</b>、勝率 ' +
+      f10.wr + '% —— 那就是這個專案最不信的形狀。隨機進場對照組 ' + f(n.null) +
       '%，所以真正的優勢是 <code class="k">' + f(n.per - n.null) + '%</code>。拿掉最賺的 3 檔還有 ' +
       f(n.minus_top3) + '%，' + n.coins_pos + '/' + n.coins_n + ' 檔為正。',
     '<b>And it is the exit RULE doing the work, not simply a longer hold.</b> ' +
       'Holding longer captures more drift by itself, so the thing to beat is a ' +
-      '<b>fixed hold of the same length with no exit logic</b>: a flat ~9-day ' +
-      'hold scores only ' + f(f9.per) + '% / median ' + f(f9.median) + '%, and a ' +
-      'flat 20-day hold has a <b>NEGATIVE median</b> (' + f(f20.median) + '%) — the ' +
-      'carried-by-outliers shape this project rejects. Against a random-entry ' +
+      '<b>fixed hold of the same length with no exit logic</b>: a flat ' +
+      Math.round(f10.hold) + '-day hold averages ' + f(f10.per) + '% but its ' +
+      '<b>median is only ' + f(f10.median) + '%</b> at a ' + f10.wr + '% win rate — ' +
+      'the carried-by-outliers shape this project rejects. Against a random-entry ' +
       'control of ' + f(n.null) + '%, the real edge is <code class="k">' +
       f(n.per - n.null) + '%</code>. Drop the three best coins and it is still ' +
       f(n.minus_top3) + '%, with ' + n.coins_pos + ' of ' + n.coins_n + ' coins positive.'); },
   s7ab3: function(){ var a=(P.s7||{}).exit_ab||{}, o=a.old||{}, n=a.new||{};
-    var m=(P.s7||{}).measured||{};
+    var f=function(v){ return (v>=0?'+':'')+Number(v).toFixed(3); };
     return t(
-    '⚠️ <b>代價是資金卡比較久</b>：平均持有 ' + o.hold + ' → ' + n.hold + ' 天。' +
-      '以「每一天的資金效率」算，舊出場其實比較高 —— 但這條規則一年只出手約 44 次，' +
-      '位置本來就空著，所以卡久不是問題。上面那組 ' + m.n + ' 筆的原始研究是<b>舊出場</b>跑的，數字沒有改寫。',
-    '⚠️ <b>The cost is that capital sits longer</b>: average hold ' + o.hold +
-      ' → ' + n.hold + ' days. Per capital-DAY the old exit is actually more ' +
-      'efficient — but this rule fires only about 44 times a year, so the slot ' +
-      'was sitting empty anyway. The ' + m.n + '-trade study above was run on the ' +
-      '<b>OLD exit</b> and its numbers have not been rewritten.'); },
+    '⚠️ <b>前後兩半並不是都一樣好。</b>當時說「前後兩半都變好」是把那 654 天切一半，' +
+      '等於拿同一段行情比自己。用全部歷史依訊號日期切：前半 <code class="k">' + f(n.wf1) +
+      '%</code>（區間碰到零），後半 <code class="k">' + f(n.wf2) + '%</code>。' +
+      '<b>這條規則是被比較近的那一半撐著的。</b>另外資金卡得比較久（' + o.hold + ' → ' +
+      n.hold + ' 天），資金費率也跟著變成三倍，已經扣在上面的數字裡了。',
+    '⚠️ <b>The two halves are NOT equally good.</b> The earlier claim that both ' +
+      'walk-forward halves improved came from splitting that same ~654-day ' +
+      'window, which compares one regime against itself. Split by signal date ' +
+      'over the full history: first half <code class="k">' + f(n.wf1) +
+      '%</code> (interval touches zero), second half <code class="k">' + f(n.wf2) +
+      '%</code>. <b>The rule is carried by the more recent half.</b> Capital also ' +
+      'sits longer (' + o.hold + ' → ' + n.hold + ' days), which triples the ' +
+      'funding paid — already deducted from the figures above.'); },
   s7m5: function(){ var m = (P.s7 || {}).measured || {}; var f = function(n,d){
       return (n >= 0 ? '+' : '') + Number(n).toFixed(d); };
     return t(
-    '⚠️ <b>倖存者偏差。</b>幣是用今天的成交額排的，跌下去沒回來的不在名單裡。' +
-      '按各幣自己的漲跌分兩半，<b>弱的那一半仍有 ' + f(m.weak_half,3) + '%</b>，' +
-      '區間一樣離開零 —— 這是偏差的下界，不是把它消掉。<br>' +
-      '⚠️ 只有約 3.5 年，而且大部分是多頭。n=' + m.n + ' 不算多。',
-    '⚠️ <b>Survivorship bias.</b> The coin list is ranked by today\'s volume, so ' +
-      'anything that fell and never came back is missing. Split the coins in half ' +
-      'by their own performance and <b>the weaker half still returns ' +
-      f(m.weak_half,3) + '%</b>, with an interval that still clears zero — that ' +
-      'bounds the bias, it does not remove it.<br>' +
-      '⚠️ Only about 3.5 years, and mostly a bull market. n=' + m.n + ' is not large.'); },
-  s7r4: function(){ var q = P.s7 || {}; return t(
-    '保命停損 <code class="k">−' + q.stop + '%</code>：實測最差的一筆是 −19.4%，' +
-      '停損放在它外面，所以它是保命用的，不是規則的一部分。',
-    'Catastrophe stop <code class="k">−' + q.stop + '%</code>: the worst ' +
-      'measured trade was −19.4%, and the stop sits outside it — so it is a ' +
-      'survival backstop, not part of the rule.'); }
+    '⚠️ <b>倖存者偏差，而且比之前說的嚴重。</b>幣是用今天的成交額排的，跌下去沒回來的不在名單裡。' +
+      '按各幣自己的年化報酬分兩半，弱的那一半平均只剩 <b>' + f(m.weak_half,3) + '%</b>，' +
+      '區間 <b>[' + f(m.weak_lo,2) + ', ' + f(m.weak_hi,2) + ']</b>' +
+      '<b>已經含零</b>（舊版說「弱的一半仍有 +1.918%、區間離開零」，全部歷史上不成立）。' +
+      '但弱的一半<b>中位數還有 ' + f(m.weak_median,3) + '%</b> —— 掉的是尾巴，不是中心。<br>' +
+      '⚠️ 四年，而且大部分是多頭。n=' + m.n + ' 不算多。',
+    '⚠️ <b>Survivorship bias, and it is worse than was stated.</b> The universe ' +
+      'is ranked by today\'s turnover, so a coin that fell and never came back ' +
+      'is not in it. Split by each coin\'s own annualised return, the weaker ' +
+      'half now averages only <b>' + f(m.weak_half,3) + '%</b>, interval ' +
+      '<b>[' + f(m.weak_lo,2) + ', ' + f(m.weak_hi,2) + ']</b> — ' +
+      '<b>which contains zero</b>. (The old text said the weaker half still paid ' +
+      '+1.918% with an interval clear of zero; that does not hold on the full ' +
+      'history.) But its <b>median trade is still ' + f(m.weak_median,3) + '%</b> — ' +
+      'what survivorship removes is the tail, not the centre.<br>' +
+      '⚠️ Four years, most of it a bull market. n=' + m.n + ' is not many.'); },
+  s7r4: function(){ var q = P.s7 || {}, a = q.stop_ab || {};
+    var f = function(v,d){ return (v>=0?'+':'')+Number(v).toFixed(d===undefined?3:d); };
+    var g = function(v){ return Number(v).toFixed(1); };
+    return t(
+    '保命停損 <code class="k">−' + q.stop + '%</code>：<b>它不是免費的。</b>' +
+      '舊出場（上限 10 天）最差一筆是 −19.6%，沒有一筆跌破 −20%，所以當時說它「放在資料外面」是對的。' +
+      '改成 20 天出場之後最差一筆是 <code class="k">' + g(a.worst_none) + '%</code>，<b>' +
+      a.breach20_pct + '% 的單子會跌破 −20%</b> —— 它已經是規則的一部分了。' +
+      '走真實日線路徑實測：不停損 ' + f(a.none) + '%／筆，停 −25% 變 <code class="k">' +
+      f(a.s25) + '%</code>／筆，最差一筆從 ' + g(a.worst_none) + '% 收到 ' + g(a.worst_25) +
+      '%。<b>用約 0.7% 的報酬換掉尾巴風險</b>，弱勢幣上也一樣要付（' + f(a.weak_none) +
+      '% → ' + f(a.weak_25) + '%）。',
+    'Catastrophe stop <code class="k">−' + q.stop + '%</code>: <b>it is not ' +
+      'free.</b> Under the OLD exit (10-day cap) the worst trade was −19.6% and ' +
+      'nothing ever breached −20%, so calling it a backstop outside the data was ' +
+      'fair. Under the 20-day exit the worst trade is <code class="k">' +
+      g(a.worst_none) + '%</code> and <b>' + a.breach20_pct + '% of trades breach ' +
+      '−20%</b> — it is part of the rule now. Walked on the real daily path: no ' +
+      'stop ' + f(a.none) + '% per trade, a −25% stop ' + f(a.s25) + '%, with the ' +
+      'worst trade cut from ' + g(a.worst_none) + '% to ' + g(a.worst_25) + '%. ' +
+      '<b>About 0.7% of return buys away the tail</b>, and it costs the same on ' +
+      'the weaker coins (' + f(a.weak_none) + '% → ' + f(a.weak_25) + '%).'); }
 };
 function paintI18n(){
   Array.prototype.forEach.call(document.querySelectorAll('[data-i18n]'), function(el){
@@ -923,7 +988,7 @@ function renderLineup(){
     var lbl = st === 'live' ? LU.live() : st === 'off' ? LU.off()
             : st === 'sig' ? LU.sig() : LU.paper();
     var per = r.per == null ? '<span class="ci">' + LU.none() + '</span>'
-        : '<span class="num" style="color:' + (r.per > 0 ? '#86efac' : '#fca5a5') + '">'
+        : '<span class="num" style="color:' + (r.per > 0 ? WOLF.upSoft : WOLF.downSoft) + '">'
           + (r.per > 0 ? '+' : '') + r.per.toFixed(3) + r.unit + '</span>';
     /* An interval that crosses zero is shown as crossing zero — it is the
        difference between "measured to work" and "not yet shown to". */
@@ -932,7 +997,7 @@ function renderLineup(){
           + (r.hi > 0 ? '+' : '') + r.hi.toFixed(2) + ']'
           + (r.lo > 0 ? ' ✓' : '') + '</span>';
     var med = r.med == null ? '<span class="ci">—</span>'
-        : '<span class="num" style="color:' + (r.med > 0 ? '#86efac' : '#fca5a5') + '">'
+        : '<span class="num" style="color:' + (r.med > 0 ? WOLF.upSoft : WOLF.downSoft) + '">'
           + (r.med > 0 ? '+' : '') + r.med.toFixed(3) + '%</span>';
     h += '<tr class="lu-row-on" data-go="' + r.k + '">'
        + '<td><span class="lu-name">' + (EN ? r.en : r.zh) + '</span>'
@@ -970,12 +1035,12 @@ function pctBook(elId, url, opts){
         '<span style="opacity:.7">'+opts.rare+'</span></p>';
       return;
     }
-    var col = s.mean==null ? 'var(--muted)' : (s.mean>0 ? '#86efac' : '#fca5a5');
+    var col = s.mean==null ? 'var(--muted)' : (s.mean>0 ? WOLF.upSoft : WOLF.downSoft);
     var h = '<div style="font-size:1.5rem;font-weight:900;color:'+col+'">'+
             (s.mean==null ? '尚未結算' : pct(s.mean))+
             '<span style="font-size:0.68rem;color:var(--muted);font-weight:700"> ／筆</span></div>';
     h += '<div class="muted" style="font-size:.72rem;margin-top:6px;line-height:1.7">';
-    h += '已結算 <b>'+(s.n||0)+'</b> 筆・持倉 <b>'+(s.open||0)+'</b>';
+    h += '已結算 <b>'+(s.n==null?'—':s.n)+'</b> 筆・持倉 <b>'+(s.open==null?'—':s.open)+'</b>';
     if (s.waiting) h += '・掛單中 <b>'+s.waiting+'</b>';
     if (s.wr!=null) h += '・勝率 '+s.wr.toFixed(0)+'%';
     /* The median travels with the mean. For these two it is the number that
@@ -1018,12 +1083,12 @@ pctBook('live-s8','/api/s8',{rare:'三個條件同時成立，40 個幣大約一
         '這種組合本來就不常出現：180 天 119 個幣才 '+(S5M.pooled_n||751)+' 次。</span></p>';
       return;
     }
-    var col = s.mean==null ? 'var(--muted)' : (s.mean>0 ? '#86efac' : '#fca5a5');
+    var col = s.mean==null ? 'var(--muted)' : (s.mean>0 ? WOLF.upSoft : WOLF.downSoft);
     var h = '<div style="font-size:1.5rem;font-weight:900;color:'+col+'">'+
             (s.mean==null ? '尚未結算' : pct(s.mean))+
             '<span style="font-size:0.68rem;color:var(--muted);font-weight:700"> ／筆</span></div>';
     h += '<div class="muted" style="font-size:.72rem;margin-top:6px;line-height:1.7">';
-    h += '已結算 <b>'+(s.n||0)+'</b> 筆・進行中 <b>'+(s.open||0)+'</b> 筆';
+    h += '已結算 <b>'+(s.n==null?'—':s.n)+'</b> 筆・進行中 <b>'+(s.open==null?'—':s.open)+'</b> 筆';
     if (s.wr!=null) h += '・勝率 '+s.wr.toFixed(0)+'%';
     /* The median travels with the mean everywhere this number is shown. For a
        tail-driven rule they disagree in sign, and either one alone is half. */

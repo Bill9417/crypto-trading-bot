@@ -433,8 +433,14 @@ def test_the_card_marks_which_rows_the_record_follows():
     # numbers became labelled chips, because a label glued to a live number
     # ("紀錄只跟其中 8 檔") can never match a phrase-table key. The claim is the
     # same one and all three figures must still be on the card.
-    assert "'紀錄有跟', d.tracked_n" in seg, \
-        "the card does not say how many are tracked"
+    # Updated 2026-09-08: still 「紀錄有跟」, but no longer `d.tracked_n`.
+    # tracked_n counts tracked rows inside the 12h RETAIN window, so a book
+    # that had been FULL for 42 hours reported 「紀錄有跟 1」 next to 「同時最多 8」
+    # and next to a 沒空位略過 count that only makes sense when it is full. The
+    # book's own open count ships in the same payload and was rendered nowhere.
+    assert "'紀錄有跟'" in seg, "the card does not say how many are tracked"
+    assert "d.live.open" in seg, \
+        "the count is back on the retain window instead of the book"
     assert "'列出', d.live_n" in seg, \
         "the tracked count has nothing to be compared against"
     assert "max_concurrent" in seg, "the cap behind that number is not shown"
@@ -469,9 +475,20 @@ def test_it_is_no_longer_counted_by_the_watchlist():
     assert "thrust" not in daily_watch.SRC_ZH
     assert "thrust" not in daily_watch.SRC_EDGE
 
-def test_only_the_capped_slice_reaches_the_watchlist(tmp_path, monkeypatch):
-    """54 hits a day beside every coin would break the breadth ranking, which
-    is the one job the watchlist has."""
+def test_thrust_does_not_reach_the_watchlist_at_all(tmp_path, monkeypatch):
+    """The retirement is now complete, in BOTH directions.
+
+    隧道上方爆量 was dropped from 每日觀察 on 2026-09-03 for measuring -0.202R
+    per firing hour with an interval clear of zero — but only the DISPLAY was
+    retired. `_sightings()` kept recording thrust votes, and `hits` (the
+    ranking's second sort key) summed every source, so an engine with no chip
+    and no vote in the 「N 個引擎」 badge still chose which coins sat at the top:
+    34 of 494 coins carried contaminated counts the day it was found.
+
+    This test used to assert the OPPOSITE — that a capped slice of thrust hits
+    reached the watchlist — which is why the contamination looked deliberate.
+    What the cap protects is the CARD, and that is asserted directly below.
+    """
     import daily_watch as W
     monkeypatch.setattr(W, "STATE_FILE", str(tmp_path / "dw.json"))
     monkeypatch.setattr(T, "STATE_FILE", str(tmp_path / "thrust_state.json"))
@@ -479,17 +496,44 @@ def test_only_the_capped_slice_reaches_the_watchlist(tmp_path, monkeypatch):
         {"symbol": f"S{i}/USDT:USDT", "base": f"S{i}", "fired_ts": time.time(),
          "vol_mult": float(i)} for i in range(30)]})
     seen = [b for b, srcs in W._sightings().items() if "thrust" in srcs]
-    assert len(seen) == T.TOP_N, f"{len(seen)} coins flagged, cap is {T.TOP_N}"
+    assert not seen, f"thrust is still voting on the watchlist: {seen[:5]}"
+
+
+def test_only_the_capped_slice_is_offered_as_the_strongest(tmp_path, monkeypatch):
+    """54 hits a day is a list, not a ranking — top() is where the cap lives."""
+    monkeypatch.setattr(T, "STATE_FILE", str(tmp_path / "thrust_state.json"))
+    T.save_state({"recent": [
+        {"symbol": f"S{i}/USDT:USDT", "base": f"S{i}", "fired_ts": time.time(),
+         "vol_mult": float(i)} for i in range(30)]})
+    rows = T.top()
+    assert len(rows) == T.TOP_N, f"{len(rows)} rows, cap is {T.TOP_N}"
+    # Strongest first, so the cap keeps the loudest rather than the newest.
+    assert [r["vol_mult"] for r in rows] == sorted(
+        (r["vol_mult"] for r in rows), reverse=True)
 
 
 def test_an_unknown_multiple_is_not_written_as_flat(tmp_path, monkeypatch):
-    import daily_watch as W
-    monkeypatch.setattr(W, "STATE_FILE", str(tmp_path / "dw.json"))
+    """A missing volume multiple must never become "量 0.0x" — that reads as a
+    measured collapse in volume on a row whose whole reason for existing is a
+    volume spike.
+
+    This used to be asserted on the watchlist chip, which no longer exists.
+    The reading itself is what matters: vol_thrust keeps it None rather than
+    defaulting it, and the card prints 不明 for it.
+    """
+    import os
     monkeypatch.setattr(T, "STATE_FILE", str(tmp_path / "thrust_state.json"))
     T.save_state({"recent": [{"symbol": "X/USDT:USDT", "base": "X",
                               "fired_ts": time.time(), "vol_mult": None}]})
-    note = W._sightings()["X"]["thrust"]["note"]
-    assert "0.0x" not in note and "不明" in note
+    row = T.top()[0]
+    assert row["vol_mult"] is None, "an absent multiple was defaulted to a number"
+
+    idx = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                       "templates", "index.html")
+    with open(idx, encoding="utf-8") as f:
+        html = f.read()
+    assert "vm===null?'不明':(vm+'x')" in html, \
+        "the thrust card no longer distinguishes an absent multiple from 0.0x"
 
 
 def test_a_failed_write_does_not_destroy_the_existing_state(tmp_path,

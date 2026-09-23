@@ -386,18 +386,23 @@ def zones_at(ohlcv: list, at: int = None) -> list:
                   key=lambda z: -z["strength"])
 
 
-def signal(ohlcv: list, at: int = None) -> dict:
+def signal(ohlcv: list, at: int = None, kinds=None) -> dict:
     """{} unless a signal fired on bar `at`.
 
     Otherwise {side, kind, role, zone, trend, price, at} — `kind` is 'bounce'
     or 'break', which the indicator distinguishes and the old version of this
     file had no concept of.
+
+    `kinds` picks among what fired BEFORE choosing the strongest. Filtering
+    after would throw away a bounce on a bar where a stronger zone also broke
+    — a valid setup declined for being on the same candle as one we skip.
     """
     res = replay(ohlcv, at)
-    if not res["events"]:
+    events = [e for e in res["events"] if kinds is None or e["kind"] in kinds]
+    if not events:
         return {}
     end = (len(ohlcv) - 1) if at is None else int(at)
-    f = res["events"][0]
+    f = events[0]
     return {"side": f["side"], "kind": f["kind"], "role": f["role"],
             "strength": f["strength"],
             "zone": {"top": f["top"], "bottom": f["bottom"],
@@ -407,7 +412,7 @@ def signal(ohlcv: list, at: int = None) -> dict:
             "trend": trend(ohlcv, end), "price": res["close"], "at": end}
 
 
-def at_zone(ohlcv: list, side: str, at: int = None) -> bool:
+def at_zone(ohlcv: list, side: str, at: int = None, band=None) -> bool:
     """Is the bar INTERACTING with a strong zone whose role agrees with `side`?
 
     Deliberately looser than signal(). A 5m bar rarely resolves a level on the
@@ -415,6 +420,12 @@ def at_zone(ohlcv: list, side: str, at: int = None) -> bool:
     everything for a reason about candle alignment rather than about the
     market. The confirming timeframe is asked the weaker, honest question: do
     you also think we are at a level that matters?
+
+    `band` = (bottom, top) of the 15m zone. Without it, ANY strong 5m level the
+    bar touches counted — including one somewhere else in the bar's range — so
+    「5m ✓ 同區」 could be printed about two different levels. With it, the 5m
+    zone has to overlap the 15m one: the same price, seen on both timeframes,
+    which is what the card says.
     """
     if not ohlcv:
         return False
@@ -428,6 +439,8 @@ def at_zone(ohlcv: list, side: str, at: int = None) -> bool:
         if z["strength"] < SIG_MIN_STR:
             continue
         role = "support" if close > z["anchor"] else "resistance"
+        if band is not None and not (z["bottom"] <= band[1] and z["top"] >= band[0]):
+            continue                      # a 5m level at a different price
         if role == want and hi >= z["bottom"] and lo <= z["top"]:
             return True
     return False
@@ -548,7 +561,28 @@ CONFIRM_TF = os.getenv("ZONE_CONFIRM_TF", "5m")
 CONFIRM_CANDLES = int(os.getenv("ZONE_CONFIRM_CANDLES", "400"))
 # Off by default: the agreement is RECORDED on every signal so the forward
 # book can price it, and the board sorts confirmed ones first.
+#
+# STILL OFF AFTER BEING MEASURED, 2026-09-13 (zone_outcomes.MEASURED_PRECISION,
+# 60 Binance perps x 120 days of 5m, 8,410 signals). Neither the loose check
+# nor a same-level one moved the result against a coin flip on the same bars:
+# requiring it throws away 56-80% of signals to buy nothing.
 REQUIRE_CONFIRM = os.getenv("ZONE_REQUIRE_CONFIRM", "false").strip().lower() in ("1", "true", "yes")
+
+# WHICH OF THE INDICATOR'S TWO SIGNALS THIS REPO TRADES. The .pine draws both
+# and still does — this is the trading layer, not the mirror.
+#
+# BREAKS ARE OFF BY MEASUREMENT (2026-09-13, same lab). They were 62% of all
+# signals, and their direction was WORSE than flipping a coin on the same bars
+# in all four halves (symbols 1/2, time 1/2: edge -0.153, -0.078, -0.126,
+# -0.100R), pooled -0.114R [-0.221, -0.014]. Bounces were +0.069R vs their coin
+# [-0.043, +0.181] — not proven, but not worse than nothing. Every variant is
+# still NEGATIVE after costs (bounce -0.37R, break -0.44R); dropping breaks
+# removes the half of the board that measured as anti-information, it does
+# not make the rest a strategy.
+SIGNAL_KINDS = tuple(k.strip() for k in
+                     os.getenv("ZONE_SIGNAL_KINDS", "bounce").split(",")
+                     if k.strip() in ("bounce", "break")) or ("bounce",)
+KINDS_SINCE = "2026-09-13"
 
 
 def consider(sym: str, ohlcv: list, state: dict, now: float,
@@ -568,7 +602,7 @@ def consider(sym: str, ohlcv: list, state: dict, now: float,
     last = (state.get("last") or {}).get(sym)
     if last and now - last < COOLDOWN_SEC:
         return {}
-    sig = signal(closed)
+    sig = signal(closed, kinds=SIGNAL_KINDS)
     if not sig:
         return {}
     pl = plan(sig["price"], sig["zone"], sig["side"])
@@ -595,7 +629,10 @@ def consider(sym: str, ohlcv: list, state: dict, now: float,
         try:
             rows = fetch_tf(sym, CONFIRM_TF, CONFIRM_CANDLES)
             if rows and len(rows) > 260:
-                tf5 = "agree" if at_zone(rows[:-1], sig["side"]) else "no"
+                # band= : the SAME level on 5m, not any level the bar touched.
+                tf5 = "agree" if at_zone(rows[:-1], sig["side"],
+                                         band=(sig["zone"]["bottom"],
+                                               sig["zone"]["top"])) else "no"
         except Exception as exc:  # noqa: BLE001 — confirmation must not cost the signal
             print(f"[zone] {sym} {CONFIRM_TF} check failed: {exc}")
     if REQUIRE_CONFIRM and tf5 != "agree":

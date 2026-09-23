@@ -162,24 +162,27 @@ def test_web_view_rows_carry_the_episode_fields():
 # ── multi-span read ─────────────────────────────────────────────────────────
 
 def test_spans_are_computed_off_the_series_already_in_hand():
-    """Four windows, no extra request: oi_history() returns the whole series
-    for one call, so this is arithmetic rather than bandwidth."""
-    oi = [100.0 + i for i in range(30)]
-    px = [10.0 + i * 0.1 for i in range(30)]
+    """Every ladder window, no extra request: oi_history() returns the whole
+    series for one call, so this is arithmetic rather than bandwidth."""
+    oi = [100.0 + i for i in range(200)]
+    px = [10.0 + i * 0.1 for i in range(200)]
     sp = CR.assess(oi, px, span=8, min_oi_pct=1.0, pctile_gate=50.0)["spans"]
-    assert set(sp) == {"15m", "30m", "1h", "2h"}
+    assert set(sp) == {lbl for lbl, _ in CR.SPAN_LABELS}
     # a rising series must read positive and GROW with the window
-    assert 0 < sp["15m"]["oi"] < sp["30m"]["oi"] < sp["1h"]["oi"] < sp["2h"]["oi"]
+    reads = [sp[lbl]["oi"] for lbl, _ in CR.SPAN_LABELS]
+    assert 0 < reads[0]
+    assert reads == sorted(reads), "a longer window must contain a bigger move"
 
 
 def test_a_window_longer_than_the_data_is_omitted_not_zeroed():
-    """A fresh listing genuinely has no 2h read. Printing 0.0% would assert its
-    open interest had not moved."""
-    oi = [100.0, 101.0, 103.0, 106.0, 110.0]
-    px = [10.0, 10.1, 10.2, 10.3, 10.4]
-    sp = CR.assess(oi, px, span=2, min_oi_pct=0.5, pctile_gate=50.0)["spans"]
-    assert "15m" in sp and "30m" in sp
-    assert "2h" not in sp, "a window with no data must be absent, not zero"
+    """A fresh listing genuinely has no 24h read. Printing 0.0% would assert
+    its open interest had not moved."""
+    oi = [100.0 + i for i in range(30)]        # 30 bars = 7.5h
+    px = [10.0 + i * 0.1 for i in range(30)]
+    sp = CR.assess(oi, px, span=8, min_oi_pct=0.5, pctile_gate=50.0)["spans"]
+    assert "2h" in sp and "6h" in sp
+    assert "12h" not in sp and "24h" not in sp, \
+        "a window with no data must be absent, not zero"
 
 
 def test_a_zero_baseline_is_skipped_rather_than_divided_by():

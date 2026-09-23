@@ -16,6 +16,7 @@
     <meta name="theme-color" content="#0a0b0f">
     <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
     <link rel="stylesheet" href="/static/app.css?v={{ asset_ver }}">
+    <script src="/static/theme.js?v={{ asset_ver }}"></script>
     <style>
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         html { -webkit-text-size-adjust: 100%; }
@@ -36,7 +37,7 @@
             display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
         }
         .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
-        .brand-icon { font-size: 1.6rem; line-height: 1; filter: drop-shadow(0 0 7px rgba(0,210,255,.4)); }
+        .brand-icon { font-size: 1.6rem; line-height: 1; filter: drop-shadow(0 0 7px color-mix(in srgb, var(--wolf-blue) 40%, transparent)); }
         .brand h1 { font-size: clamp(1rem,3.4vw,1.18rem); font-weight: 900; margin: 0; letter-spacing: -.4px; white-space: nowrap; }
         .brand h1 span { color: var(--wolf-blue); }
         .brand-sub { font-size: .68rem; color: var(--wolf-muted); font-weight: 600; }
@@ -45,7 +46,7 @@
         .sym-pick select {
             background: rgba(255,255,255,.04); border: 1px solid var(--wolf-border);
             color: var(--wolf-text); font-size: .82rem; font-weight: 700; padding: 7px 10px;
-            border-radius: 9px; cursor: pointer; font-family: inherit;
+            border-radius: var(--r-sm); cursor: pointer; font-family: inherit;
         }
         .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
         /* wide screens: a slim meter rail + a dominant, large chart */
@@ -56,22 +57,22 @@
             backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
         }
         .panel-title { font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--wolf-muted); margin: 0 0 12px; }
-        .s2pill { font-size: .68rem; font-weight: 800; letter-spacing: .04em; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+        .s2pill { font-size: .68rem; font-weight: 800; letter-spacing: .04em; padding: 4px 10px; border-radius: var(--r-pill); white-space: nowrap; }
         .s2pill-off { color: var(--wolf-muted); background: rgba(255,255,255,.06); border: 1px solid var(--wolf-border); }
         .s2pill-dry { color: #8fd0ff; background: rgba(0,160,255,.12); border: 1px solid rgba(0,160,255,.35); }
-        .s2pill-test { color: var(--wolf-gold); background: rgba(255,207,75,.12); border: 1px solid rgba(255,207,75,.4); }
-        .s2pill-live { color: #ff6b6b; background: rgba(255,80,80,.14); border: 1px solid rgba(255,80,80,.45); }
-        .s2warn { margin: 10px 0 0; font-size: .72rem; font-weight: 700; color: #ff9b6b; background: rgba(255,90,40,.10); border: 1px solid rgba(255,120,60,.4); border-radius: 9px; padding: 9px 12px; }
+        .s2pill-test { color: var(--wolf-gold); background: color-mix(in srgb, var(--wolf-gold) 12%, transparent); border: 1px solid color-mix(in srgb, var(--wolf-gold) 40%, transparent); }
+        .s2pill-live { color: var(--short); background: rgba(255,80,80,.14); border: 1px solid rgba(255,80,80,.45); }
+        .s2warn { margin: 10px 0 0; font-size: .72rem; font-weight: 700; color: #ff9b6b; background: rgba(255,90,40,.10); border: 1px solid rgba(255,120,60,.4); border-radius: var(--r-sm); padding: 9px 12px; }
         .s2rules { margin: 12px 0 4px; padding-left: 18px; }
         .s2rules li { font-size: .78rem; line-height: 1.5; color: var(--wolf-text); margin: 0 0 8px; }
         .s2rules li b { color: var(--wolf-text); }
-        .s2rules code, .s2-live-howto code { font-size: .72rem; background: rgba(255,255,255,.07); border: 1px solid var(--wolf-border); border-radius: 5px; padding: 1px 5px; }
+        .s2rules code, .s2-live-howto code { font-size: .72rem; background: rgba(255,255,255,.07); border: 1px solid var(--wolf-border); border-radius: var(--r-sm); padding: 1px 5px; }
         .price-line { font-size: .8rem; color: var(--wolf-muted); }
         .price-line b { color: var(--wolf-text); font-variant-numeric: tabular-nums; }
         .insuff {
             display: none; margin-top: 8px; font-size: .68rem; font-weight: 700;
-            color: var(--wolf-gold); background: rgba(255,207,75,.10);
-            border: 1px solid rgba(255,207,75,.35); border-radius: 8px; padding: 6px 10px;
+            color: var(--wolf-gold); background: color-mix(in srgb, var(--wolf-gold) 10%, transparent);
+            border: 1px solid color-mix(in srgb, var(--wolf-gold) 35%, transparent); border-radius: var(--r-sm); padding: 6px 10px;
         }
         .note { font-size: 0.68rem; color: var(--wolf-muted); line-height: 1.5; margin-top: 12px; }
         .chart-panel { display: flex; flex-direction: column; }
@@ -82,13 +83,13 @@
             display: inline-flex; align-items: center; gap: 6px;
             background: rgba(255,255,255,.04); border: 1px solid var(--wolf-border);
             color: var(--wolf-text); font-family: inherit; font-size: .72rem; font-weight: 700;
-            padding: 7px 11px; border-radius: 9px; cursor: pointer; text-decoration: none;
+            padding: 7px 11px; border-radius: var(--r-sm); cursor: pointer; text-decoration: none;
             transition: background .12s, border-color .12s;
         }
         .chart-btn:hover { background: rgba(255,255,255,.08); border-color: var(--wolf-blue); }
-        .chart-btn.primary { color: var(--wolf-blue); border-color: rgba(0,210,255,.4); }
+        .chart-btn.primary { color: var(--wolf-blue); border-color: color-mix(in srgb, var(--wolf-blue) 40%, transparent); }
         /* the chart — much larger than before, and it grows with the viewport */
-        .tv-wrap { height: clamp(560px, 80vh, 1080px); border-radius: 12px; overflow: hidden; position: relative; }
+        .tv-wrap { height: clamp(560px, 80vh, 1080px); border-radius: var(--r-md); overflow: hidden; position: relative; }
         #s2-lwc { width: 100%; height: 100%; }
         .lwc-fallback { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px;
                         text-align: center; font-size: .78rem; color: var(--wolf-muted); }
@@ -111,7 +112,7 @@
         .sig-list { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
         .sig-empty { font-size: .76rem; color: var(--wolf-muted); padding: 10px 4px; }
         .sig-row { display: grid; grid-template-columns: 84px 1fr auto auto auto; align-items: center; gap: 10px;
-                   padding: 9px 12px; border-radius: 10px; background: rgba(255,255,255,.02);
+                   padding: 9px 12px; border-radius: var(--r-md); background: rgba(255,255,255,.02);
                    border-left: 3px solid var(--wolf-border); cursor: pointer; transition: background .12s; }
         .sig-row:hover { background: rgba(255,255,255,.05); }
         .sig-row.long  { border-left-color: var(--long); }
@@ -228,7 +229,7 @@
             </div>
             <div id="s2-heatmap" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:6px;margin-top:10px;"></div>
             <p class="note">The meter score for the most-traded USDT perps, refreshed by the 15m scanner every sweep.
-               <b style="color:#4ade80;">Green ≥ 85</b> / <b style="color:#f87171;">red ≤ 15</b> are live-entry-grade conviction; click a tile to load it in the chart above.</p>
+               <b style="color:var(--long);">Green ≥ 85</b> / <b style="color:var(--short);">red ≤ 15</b> are live-entry-grade conviction; click a tile to load it in the chart above.</p>
         </div>
 
         <div class="panel" style="margin-top:14px;">
@@ -401,11 +402,11 @@
         // ── Live 15m signals (from the stand-alone scanner) ──
         var sigList = document.getElementById('s2-sig-list');
         var sigMeta = document.getElementById('s2-sig-meta');
+        /* Delegates — see static/i18n.js. This copy was hardcoded ENGLISH,
+           so it printed "45m ago" on a page that is otherwise 中文, and it had
+           no days branch: a three-day-old signal read "72h ago". */
         function ago(ts) {
-            var s = Math.max(0, Math.floor(Date.now() / 1000 - ts));
-            if (s < 90) return s + 's ago';
-            if (s < 5400) return Math.round(s / 60) + 'm ago';
-            return Math.round(s / 3600) + 'h ago';
+            return window.wolfAgo ? window.wolfAgo(ts, '—') : '—';
         }
         function renderSignals(d) {
             var sigs = d.signals || [];
@@ -413,8 +414,11 @@
                 sigMeta.textContent = 'Scanner not running — start it with ./run_strategy2.sh';
             } else {
                 var fresh = Math.max(0, Math.floor(Date.now() / 1000 - d.generated_at));
+                /* The duration comes from i18n.js so it matches every other
+                   board, and the label follows the page's language — this line
+                   printed English inside an otherwise 中文 page. */
                 sigMeta.textContent = (d.scanning || 0) + ' perps · ' + (d.timeframe || '15m') +
-                    ' · last scan ' + (fresh < 90 ? fresh + 's' : Math.round(fresh / 60) + 'm') + ' ago';
+                    ' · ' + wolfT('上次掃描 ', 'last scan ') + wolfAgoSec(fresh);
             }
             if (!sigs.length) {
                 sigList.innerHTML = '<div class="sig-empty">No signals yet — they appear here when one fires.</div>';

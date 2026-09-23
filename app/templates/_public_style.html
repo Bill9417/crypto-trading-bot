@@ -1,11 +1,21 @@
-{# Shared look for the PUBLIC family pages (/tw 台股, /us 美股).
+{# Shared look for the PUBLIC family pages (/markets 總覽, /tw 台股, /us 美股).
 
-   These two are the only no-login pages dad opens from a LINE link, and they
+   These three are the only no-login pages dad opens from a LINE link, and they
    have to feel like one product. The CSS lives here rather than in app.css
    because these pages deliberately ship self-contained — no nav, no i18n.js,
    no theme toggle — so a cold phone open is one request and one render.
 
-   Included by tw.html and us.html; edit here, never in one page only. #}
+   2026-09-13 — ONE DESIGN SYSTEM, not three. Before this the three pages had
+   six different chip implementations (.pill .stag .mk-tag .us-badge .gate
+   .pick-tag), four different stat tiles (.kpi .lv .rc .ix), two different
+   section headers (.seclabel with 2px CJK letter-spacing vs .mk-h with a gold
+   rule), two different verdict banners for the SAME verdict, and two page
+   widths — so switching tabs moved the whole layout. Each of those is now one
+   component with aliases, and the surfaces follow the dashboard's signal card:
+   a left accent rail, a two-layer sheen, an inset top highlight.
+
+   Included by markets.html, tw.html and us.html; edit here, never in one page
+   only. #}
 <style>
     :root {
         /* The same content width app.css defines, repeated here because the
@@ -15,6 +25,9 @@
            /markets ran the full 2000px on a wide monitor. Repeating the token
            is the smaller evil than every public page inventing a number. */
         --page-max: 1180px;
+        /* The reading column. Prose at 1180px is 150 characters a line, which
+           nobody reads; blocks that are sentences rather than data cap here. */
+        --read-max: 760px;
         /* LITERAL, not var(--wolf-slate). These pages do not load app.css —
            that is the whole point of shipping them self-contained — so a
            reference to a token defined there resolves to NOTHING. When the
@@ -22,20 +35,38 @@
            became invalid and the body fell back to WHITE while --text stayed
            #f2f6fb. The result was a white page with near-white text: the
            title, the index value and the entire watchlist were invisible, on
-           the only two pages that are opened from a LINE link by someone who
+           the only pages that are opened from a LINE link by someone who
            cannot report a bug. Mirrored from app.css and pinned by
            test_public_pages_do_not_reference_tokens_they_cannot_see. */
         --bg: #0a0b0f;                 /* app.css --wolf-slate */
-        --card: rgba(23,25,32,.92);
-        --card2: #171920;
-        --line: rgba(255,255,255,.09);
-        --text: #f2f6fb;
-        --muted: #93a3b8;
-        --blue: #38bdf8;
-        --gold: #ffcf4b;
-        --green: #22c55e;
-        --red: #f05252;
-        --amber: #f59e0b;
+        --card: rgba(28,31,40,0.94);   /* app.css --wolf-card */
+        --card2: #1b1e26;              /* the same fill, flat, for a nested block */
+        --line: rgba(255,255,255,0.10);/* app.css --wolf-border */
+        --text: #f3f5f8;               /* app.css --wolf-text */
+        --muted: #93a3b8;              /* app.css --wolf-muted */
+        --blue: #38bdf8;               /* NOT mirrored: these pages are read in
+                                          daylight from a LINE link, and the
+                                          site cyan is too light on white-ish
+                                          phone screens at full brightness */
+        --gold: #ffd257;               /* app.css --wolf-gold */
+        --green: #4ade80;              /* app.css --long */
+        --red: #f87171;                /* app.css --short */
+        --amber: #f59e0b;              /* app.css --wolf-amber */
+
+        /* Radius scale — mirrors app.css --r-lg/--r-md/--r-sm/--r-pill. The
+           audit found twelve different border-radius values across the site;
+           four is the whole vocabulary. */
+        --r-lg: 15px;
+        --r-md: 11px;
+        --r-sm: 8px;
+        --r-pill: 999px;
+        /* Elevation, from the dashboard's signal card. The inset top line is
+           what makes a dark card read as a raised surface rather than a hole. */
+        --elev: 0 3px 18px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.06);
+        --elev-hi: 0 8px 26px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.08);
+        /* The sheen every raised surface carries, so one edit restyles all
+           three pages instead of forty rules. */
+        --sheen: linear-gradient(158deg, rgba(255,255,255,.055), rgba(255,255,255,.012));
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html { -webkit-text-size-adjust: 100%; }
@@ -64,93 +95,268 @@
             linear-gradient(180deg, #0d0f14 0%, #0a0b0f 55%, #08090c 100%);
         background-attachment: fixed;
     }
-
-    /* 🎯 立即可進場 — gold, because it is the one actionable block on the page */
-    /* text-align is set explicitly: this block sat inside .regime (centred)
-       on both pages and inherited it, which reads wrong for a data list. */
-    .picks-card { text-align:left; border-radius:16px; padding:14px 16px; margin:4px 0 16px;
-                  border:1px solid rgba(255,207,75,.30);
-                  background:linear-gradient(160deg, rgba(255,207,75,.09), rgba(255,207,75,.02)); }
-    .picks-hd { font-size:.95rem; font-weight:900; color:var(--gold); margin-bottom:8px;
-                text-align:left; }
-    .picks-sub { font-size:.68rem; font-weight:700; opacity:.7; }
-    .picks-none { font-size:.82rem; line-height:1.8; padding:6px 0; }
-    .picks-dim { color:var(--muted); font-size:.72rem; }
-    .pick-row { padding:9px 0; border-top:1px solid rgba(255,255,255,.07); }
-    .pick-row:first-of-type { border-top:0; }
-    .pick-name { font-size:.9rem; }
-    .pick-tag { font-size:0.68rem; font-weight:800; padding:2px 7px; border-radius:999px;
-                background:rgba(34,197,94,.18); color:var(--green); margin-left:6px; }
-    .pick-lv { display:flex; flex-wrap:wrap; gap:4px 14px; margin-top:4px;
-               font-size:.76rem; font-variant-numeric:tabular-nums; }
-    .pick-lv .up { color:var(--green); } .pick-lv .dn { color:var(--red); }
-    .picks-watch { margin-top:9px; padding-top:8px; font-size:.74rem;
-                   border-top:1px solid rgba(255,255,255,.07); color:var(--muted); }
-    .picks-watch span { margin-right:10px; }
-    .picks-watch i { font-style:normal; color:var(--gold); }
-    .picks-edge { margin-top:9px; font-size:.7rem; color:var(--muted); line-height:1.6; }
     .num { font-variant-numeric: tabular-nums; }
-    .wrap { max-width: 620px; margin: 0 auto; padding: 18px 15px calc(40px + env(safe-area-inset-bottom)); }
+    .wrap { max-width: var(--page-max); margin: 0 auto;
+            padding: 18px 15px calc(40px + env(safe-area-inset-bottom)); }
+    /* Prose, not data. Anything that is sentences caps at a readable measure
+       and centres inside the wide page rather than running its full width. */
+    .col { max-width: var(--read-max); margin-left: auto; margin-right: auto; }
 
-    /* Header */
+    /* ── Layout primitives ───────────────────────────────────────────────
+       Every multi-column block on these three pages uses one of these, so a
+       column count is a decision made once. auto-fit + minmax means the phone
+       gets one column with no media query and no page-local breakpoint to
+       drift from the others. */
+    .g2, .g3, .g4 { display: grid; gap: 10px; align-items: start; }
+    .g2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+    /* min(48%, …) rather than min(100%, …): on a phone these fall to TWO
+       columns, not one. Four index tiles stacked one per line is four screens
+       of scrolling to read four numbers. auto-fit then collapses the empty
+       tracks, so four tiles always fill the row evenly on a desktop instead of
+       leaving a gap where a fifth would go. */
+    .g3 { grid-template-columns: repeat(auto-fit, minmax(min(48%, 230px), 1fr)); }
+    .g4 { grid-template-columns: repeat(auto-fit, minmax(min(48%, 170px), 1fr)); }
+    /* A fixed two-up that stays two-up on the phone — counts, not cards. */
+    .g2x { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+    /* The board grid: cards side by side on a desktop, stacked on a phone.
+       minmax(0,1fr), not 1fr: plain 1fr is minmax(AUTO,1fr), so a card whose
+       min-content is wide pushes its column past its half and the two sides
+       stop being equal. */
+    .board { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+             gap: 14px; align-items: start; }
+    @media (max-width: 900px) { .board { grid-template-columns: 1fr; } }
+    .board > .card { margin: 0; }          /* the grid owns the gaps now */
+    .span2 { grid-column: 1 / -1; }        /* runs across both columns */
+    @media (max-width: 900px) { .span2 { grid-column: auto; } }
+
+    /* ── Card ─────────────────────────────────────────────────────────────
+       The dashboard's signal-card surface: a radial glow from the top-left
+       corner, a diagonal sheen over the fill, an inset top highlight and a
+       drop shadow. Set --c on a card to give it an accent rail. */
+    .card {
+        position: relative; overflow: hidden;
+        background:
+            radial-gradient(120% 90% at 0% 0%, var(--card-glow, transparent) 0%, transparent 58%),
+            var(--sheen),
+            var(--card);
+        border: 1px solid var(--line); border-radius: var(--r-lg);
+        box-shadow: var(--elev);
+        padding: 14px 15px; margin-bottom: 12px;
+    }
+    /* The rail. Only on cards that opt in, because a rail on every card is a
+       stripe pattern rather than an accent. */
+    .card.acc::before {
+        content: ""; position: absolute; inset: 0 auto 0 0; width: 3px;
+        background: var(--accent, var(--green)); opacity: .9;
+    }
+    .card.acc { padding-left: 17px; }
+    .card.buy  { --accent: var(--gold); border-color: rgba(255,210,87,.42);
+                 --card-glow: rgba(255,210,87,.10); }
+    .card.done { opacity: .72; }
+
+    /* ── Panel head ───────────────────────────────────────────────────────
+       Inside a card. Title, optional meta, optional link pushed right. */
+    .ph {
+        display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap;
+        margin: 0 0 11px; padding-bottom: 8px; border-bottom: 1px solid var(--line);
+    }
+    .ph h2 { font-size: 1rem; font-weight: 900; margin: 0; color: var(--text);
+             letter-spacing: .01em; }
+    /* short rule under the section title — head the card, not the page */
+    .ph h2::after { content: ""; display: block; height: 2px; width: 30px;
+                    margin-top: 5px; border-radius: 2px; opacity: .85;
+                    background: linear-gradient(90deg, var(--accent, var(--gold)), transparent); }
+    .ph .ph-m { font-size: .72rem; color: var(--muted); }
+    .ph .ph-a { margin-left: auto; font-size: .74rem; font-weight: 700;
+                color: var(--blue); text-decoration: none; white-space: nowrap;
+                display: inline-flex; align-items: center;
+                min-height: 34px; padding: 0 10px; margin-right: -10px; }
+
+    /* ── Section label ────────────────────────────────────────────────────
+       Above a card. Was `letter-spacing: 2px` on 12px muted text: on CJK that
+       renders as 觀 察 清 單, which reads as a rendering fault rather than as
+       emphasis, and it put the label BELOW the body copy in contrast. */
+    .seclabel {
+        display: flex; align-items: center; gap: 9px;
+        font-size: 13px; font-weight: 800; color: var(--text);
+        margin: 22px 2px 10px;
+    }
+    .seclabel::before { content: ""; width: 3px; height: 15px; border-radius: 2px;
+                        background: linear-gradient(180deg, var(--accent, var(--gold)), transparent); }
+    .seclabel::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+    .seclabel small { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+
+    /* ── Header ───────────────────────────────────────────────────────────── */
     .head { text-align: center; padding: 6px 0 14px; }
     .head h1 { margin: 0; font-size: 22px; font-weight: 900; letter-spacing: .5px; }
-    .head .sub { margin-top: 5px; font-size: 12.5px; color: var(--muted); }
+    .head .sub { margin-top: 5px; font-size: 12.5px; color: var(--muted);
+                 max-width: var(--read-max); margin-left: auto; margin-right: auto; }
 
-    /* Top tabs — the two public pages link to each other */
+    /* ── Top tabs — the three public pages link to each other ────────────── */
     .tabs { display: flex; gap: 8px; margin: 2px 0 16px; }
     .tabs a {
-        flex: 1; text-align: center; padding: 9px 6px; border-radius: 12px;
+        flex: 1; text-align: center; padding: 10px 6px; border-radius: var(--r-md);
         font-size: 14px; font-weight: 700; text-decoration: none;
         color: var(--muted); background: var(--card); border: 1px solid var(--line);
+        box-shadow: inset 0 1px 0 rgba(255,255,255,.04);
     }
     .tabs a.on { color: var(--text); border-color: rgba(56,189,248,.55);
-                 background: linear-gradient(160deg, rgba(56,189,248,.16), rgba(56,189,248,.04)); }
+                 background: linear-gradient(160deg, rgba(56,189,248,.18), rgba(56,189,248,.04));
+                 box-shadow: inset 0 1px 0 rgba(255,255,255,.10), 0 0 18px -8px var(--blue); }
     .tabs a:active { transform: translateY(1px); }
 
-    /* Verdict / status banner */
+    /* ── Verdict banner ───────────────────────────────────────────────────
+       ONE component for the one verdict. /tw and /markets both answer "can
+       the 台股 strategy trade today"; they used to answer it in two different
+       shapes — a centred banner on one page, a left-aligned hero on the other
+       — so the same sentence looked like two different claims. */
     .regime {
-        border-radius: 16px; padding: 16px 18px; margin: 4px 0 18px;
-        border: 1px solid var(--line); text-align: center;
+        position: relative; overflow: hidden;
+        border-radius: var(--r-lg); padding: 16px 18px; margin: 4px 0 18px;
+        border: 1px solid var(--line);
+        background: var(--sheen), var(--card);
+        box-shadow: var(--elev);
     }
-    .regime.ok  { background: linear-gradient(160deg, rgba(34,197,94,.16), rgba(34,197,94,.04)); border-color: rgba(34,197,94,.4); }
-    .regime.off { background: linear-gradient(160deg, rgba(148,163,184,.12), rgba(148,163,184,.03)); }
-    .regime.warn{ background: linear-gradient(160deg, rgba(240,82,82,.14), rgba(240,82,82,.03)); border-color: rgba(240,82,82,.38); }
-    .regime .verdict { font-size: 19px; font-weight: 900; }
+    .regime::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px;
+                      background: var(--accent, var(--muted)); opacity: .9; }
+    .regime.ok  { --accent: var(--green); border-color: rgba(74,222,128,.40);
+                  background: radial-gradient(120% 100% at 0% 0%, rgba(74,222,128,.15), transparent 62%),
+                              var(--sheen), var(--card); }
+    .regime.off { --accent: var(--muted); }
+    .regime.warn{ --accent: var(--red); border-color: rgba(248,113,113,.38);
+                  background: radial-gradient(120% 100% at 0% 0%, rgba(248,113,113,.14), transparent 62%),
+                              var(--sheen), var(--card); }
+    .regime .verdict { font-size: 20px; font-weight: 900; line-height: 1.3; }
     .regime.ok .verdict  { color: var(--green); }
     .regime.off .verdict { color: var(--muted); }
     .regime.warn .verdict{ color: var(--red); }
-    .regime .why { margin-top: 6px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+    .regime .why { margin-top: 6px; font-size: 13px; color: var(--muted); line-height: 1.65; }
+    .regime .why b { color: var(--text); }
     .regime .idx { margin-top: 9px; font-size: 12.5px; color: var(--muted); }
     .regime .idx b { color: var(--text); }
     /* Condition checklist — a verdict with two gates has to show both, or the
        one it does show looks like it contradicts the verdict. */
-    .checks { margin-top: 11px; display: grid; gap: 6px; text-align: left; }
+    .checks { margin-top: 12px; display: grid; gap: 7px;
+              grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
     .chk {
         display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
-        font-size: 12.5px; padding: 7px 11px; border-radius: 10px;
+        font-size: 12.5px; padding: 8px 12px; border-radius: var(--r-md);
         background: rgba(255,255,255,.04); border: 1px solid var(--line);
     }
     .chk .c-k { color: var(--muted); }
-    .chk .c-v { font-weight: 700; white-space: nowrap; }
+    .chk .c-v { font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .chk.pass { border-color: rgba(74,222,128,.34); background: rgba(74,222,128,.09); }
     .chk.pass .c-k { color: var(--text); }
     .chk.pass .c-v { color: var(--green); }
     .chk.fail .c-v { color: var(--red); }
+    /* The time the verdict was computed from, parked on the banner's own line
+       rather than floating in the body copy. */
+    .regime .asof { margin-top: 10px; font-size: 11.5px; color: var(--muted);
+                    font-variant-numeric: tabular-nums; }
 
-    /* Section label */
-    .seclabel {
-        display: flex; align-items: center; gap: 8px;
-        font-size: 12px; letter-spacing: 2px; color: var(--muted);
-        margin: 20px 2px 10px;
+    /* ── Chips ────────────────────────────────────────────────────────────
+       ONE chip. --c picks the colour; every named variant below is that same
+       rule with a different --accent, so a chip can never again be "the green one
+       on /tw but the other green on /us". */
+    .chip, .pill, .stag, .mk-tag, .gate, .us-badge, .pick-tag, .buytag {
+        /* A default ON the chip, so a bare chip never inherits the accent of
+           the card it sits in — `--c` is inherited like any custom property,
+           and a plain ⌛ pill inside a gold .card.buy would turn gold. */
+        --accent: var(--muted);
+        display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+        font-size: 11.5px; font-weight: 800; line-height: 1.45;
+        padding: 3px 9px; border-radius: var(--r-pill);
+        color: var(--accent, var(--muted));
+        /* rgba fallback first: on a browser without color-mix the declaration
+           below is dropped, and a chip with no background is still legible. */
+        background: rgba(255,255,255,.06);
+        background: color-mix(in srgb, var(--accent, #93a3b8) 15%, transparent);
+        border: 1px solid rgba(255,255,255,.12);
+        border: 1px solid color-mix(in srgb, var(--accent, #93a3b8) 38%, transparent);
     }
-    .seclabel::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+    .chip.good, .pill.tp, .us-badge, .pick-tag, .gate.pass { --accent: var(--green); }
+    .chip.bad,  .pill.sl, .pill.live, .us-badge.lost       { --accent: var(--red); }
+    .chip.warn, .pill.new, .stag.breakout, .mk-tag.hot     { --accent: var(--gold); }
+    .chip.info, .pill.track, .stag.pullback, .us-badge.new { --accent: var(--blue); }
+    .chip.dim,  .pill.shut, .gate.fail, .mk-tag            { --accent: var(--muted); }
+    .us-badge.done { --accent: var(--green); }
+    /* 接近進場價 is the page's one call to action, so it is the one SOLID
+       chip on it — everything else is a tint. */
+    .buytag { --accent: var(--gold); color: #1a1205; background: var(--gold);
+              border-color: var(--gold); margin-left: 8px; }
+    .gate .g-ref { font-weight: 600; opacity: .78; font-variant-numeric: tabular-nums; }
+    .stag { margin-left: 7px; vertical-align: middle; }
 
-    /* Card */
-    .card {
-        background: var(--card); border: 1px solid var(--line);
-        border-radius: 15px; padding: 14px 15px; margin-bottom: 12px;
+    /* ── Stat tile ────────────────────────────────────────────────────────
+       ONE tile. .kpi/.lv/.rc/.ix were four copies of this with four different
+       paddings, radii and label sizes. */
+    .tile, .kpi, .lv, .rc, .ix {
+        background: rgba(255,255,255,.035); border: 1px solid var(--line);
+        border-radius: var(--r-md); padding: 10px 11px; min-width: 0;
     }
-    .card.buy  { border-color: rgba(255,207,75,.55); box-shadow: 0 0 0 1px rgba(255,207,75,.25) inset; }
+    .tile .k, .kpi .k, .lv .k, .rc .rk, .ix .ix-k {
+        font-size: 11.5px; font-weight: 700; line-height: 1.35;
+    }
+    .tile .v, .kpi .v, .lv .v, .rc .rv, .ix .ix-v {
+        font-size: 1.05rem; font-weight: 900; margin-top: 3px; line-height: 1.15;
+        font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+    }
+    .tile .s, .kpi .s, .lv .d, .ix .ix-c {
+        font-size: 11.5px; margin-top: 4px; line-height: 1.45;
+        font-variant-numeric: tabular-nums;
+    }
+    /* Muted is the DEFAULT for a label or a caption, not a rule that outranks
+       the class on the element. `.tile .s` is two classes and `.up` is one, so
+       a plain descendant selector here painted every tile's change grey — the
+       change is the whole point of the caption. :where() contributes nothing
+       to specificity, so the utility below still wins. */
+    :where(.tile, .kpi, .lv, .rc, .ix) :where(.k, .rk, .ix-k, .s, .d, .ix-c) {
+        color: var(--muted);
+    }
+    /* A headline count, when the tile IS the answer. */
+    .kpi .v { font-size: 1.6rem; }
+    .kpi .v.hot { color: var(--gold); }   /* action, not a direction */
+    .lv { text-align: center; }
+    .lv .v { font-size: 1.05rem; }
+    .lv.entry .v { color: var(--text); }
+    .lv.stop  .v, .lv.stop .d { color: var(--red); }
+    .lv.goal  .v, .lv.goal .d { color: var(--green); }
+    .levels { display: grid; grid-template-columns: repeat(3, minmax(0,1fr));
+              gap: 8px; margin-top: 11px; }
+    .ix .ix-c { font-size: .78rem; font-weight: 800; margin-top: 2px; }
+
+    /* ── Key/value row ──────────────────────────────────────────────────── */
+    .krow { display: flex; justify-content: space-between; gap: 10px;
+            padding: 8px 0; font-size: .86rem; align-items: baseline; }
+    .krow + .krow { border-top: 1px solid var(--line); }
+    .krow .k { color: var(--muted); }
+    .krow .v { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    /* 🎯 立即可進場 — gold, because it is the one actionable block on the page */
+    .picks-card { text-align:left; border-radius:var(--r-lg); padding:14px 16px; margin:4px 0 16px;
+                  border:1px solid rgba(255,210,87,.30); box-shadow:var(--elev);
+                  background:radial-gradient(120% 100% at 0% 0%, rgba(255,210,87,.13), transparent 60%),
+                             var(--sheen), var(--card); }
+    .picks-hd { font-size:.95rem; font-weight:900; color:var(--gold); margin-bottom:8px;
+                text-align:left; }
+    .picks-sub { font-size:.72rem; font-weight:700; opacity:.7; }
+    .picks-none { font-size:.82rem; line-height:1.8; padding:6px 0; }
+    .picks-dim { color:var(--muted); font-size:.74rem; }
+    /* Tiles, not separated rows. A `border-top` separator needs to know which
+       row is first IN ITS COLUMN, and :first-of-type only ever knows the first
+       in the whole grid — so the top of column two grew a stray rule. */
+    .picks-rows { display:grid; gap:9px;
+                  grid-template-columns:repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+    .pick-row { padding:10px 12px; border:1px solid var(--line);
+                border-radius:var(--r-md); background:rgba(255,255,255,.035); }
+    .pick-name { font-size:.9rem; }
+    .pick-lv { display:flex; flex-wrap:wrap; gap:4px 14px; margin-top:4px;
+               font-size:.78rem; font-variant-numeric:tabular-nums; }
+    .picks-watch { margin-top:9px; padding-top:8px; font-size:.76rem;
+                   border-top:1px solid rgba(255,255,255,.07); color:var(--muted); }
+    .picks-watch span { margin-right:10px; }
+    .picks-watch i { font-style:normal; color:var(--gold); }
+    .picks-edge { margin-top:9px; font-size:.72rem; color:var(--muted); line-height:1.6; }
 
     /* Collapsed "still waiting" list. The page is read on a phone from a LINE
        link, so the setups that are AT their entry price today get the screen
@@ -159,15 +365,17 @@
        NOT called .verdict — that is already the regime banner's headline
        (.regime .verdict), and reusing it made this block inherit a 19px
        centred green font and rendered as a second copy of the banner. */
-    .edgecard { border:1px solid rgba(255,207,75,.30); background:rgba(255,207,75,.06);
-               border-radius:14px; padding:12px 14px; margin:0 0 14px; }
-    .ec-h { font-size:13.5px; font-weight:800; color:var(--gold,#ffcf4b); margin-bottom:8px; }
-    .ec-row { display:flex; flex-direction:column; gap:1px; font-size:13px; margin-bottom:7px; }
+    .edgecard { border:1px solid rgba(255,210,87,.30); border-radius:var(--r-lg);
+                padding:13px 15px; margin:0 0 14px; box-shadow:var(--elev);
+                background:radial-gradient(120% 100% at 0% 0%, rgba(255,210,87,.10), transparent 60%),
+                           var(--sheen), var(--card); }
+    .ec-h { font-size:13.5px; font-weight:800; color:var(--gold); margin-bottom:9px; }
+    .ec-row { display:flex; flex-direction:column; gap:1px; font-size:13px; margin-bottom:8px; }
     .ec-row > span:first-child { font-weight:700; }
     .ec-row b { margin-left:6px; font-variant-numeric:tabular-nums; }
     .ec-row .ec-s { font-size:12px; color:var(--muted); }
     .ec-note { font-size:12.5px; line-height:1.75; color:var(--muted);
-             border-top:1px solid rgba(255,255,255,.08); padding-top:8px; margin-top:4px; }
+             border-top:1px solid rgba(255,255,255,.08); padding-top:9px; margin-top:4px; }
     .ec-note b { color:var(--text); }
 
     .fold { margin: 2px 0 18px; }
@@ -176,8 +384,8 @@
         display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
         /* 48px tall: a thumb target, not a text link */
         min-height: 48px; padding: 12px 16px;
-        border: 1px solid var(--line); border-radius: 14px;
-        background: rgba(255,255,255,.02);
+        border: 1px solid var(--line); border-radius: var(--r-md);
+        background: var(--sheen), rgba(255,255,255,.02);
         -webkit-tap-highlight-color: transparent;
     }
     .fold > summary::-webkit-details-marker { display: none; }
@@ -191,42 +399,14 @@
     .fold-h { font-size: 12.5px; color: var(--muted); }
     .fold-body { padding-top: 14px; }
 
-    /* Footer refresh link — the last sub-32px target on the public pages. */
-    .foot a { display: inline-block; padding: 9px 12px; margin: -4px 0; }
-    .card.done { opacity: .72; }
     .crow { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
     .name { font-size: 17px; font-weight: 700; }
-    .name .code { color: var(--muted); font-weight: 500; font-size: 13px; margin-left: 5px; }
-
-    .stag { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; margin-left: 7px; vertical-align: middle; }
-    .stag.breakout { color: var(--gold); background: rgba(255,207,75,.14); border: 1px solid rgba(255,207,75,.35); }
-    .stag.pullback { color: var(--blue); background: rgba(56,189,248,.12); border: 1px solid rgba(56,189,248,.3); }
-
-    .pill { font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
-    .pill.new  { background: rgba(255,207,75,.16); color: var(--gold); border: 1px solid rgba(255,207,75,.4); }
-    .pill.track{ background: rgba(56,189,248,.14); color: var(--blue); border: 1px solid rgba(56,189,248,.35); }
-    .pill.tp   { background: rgba(34,197,94,.16); color: var(--green); border: 1px solid rgba(34,197,94,.4); }
-    .pill.sl   { background: rgba(240,82,82,.15); color: var(--red); border: 1px solid rgba(240,82,82,.4); }
-    .pill.live { background: rgba(240,82,82,.15); color: var(--red); border: 1px solid rgba(240,82,82,.4); }
-    .pill.shut { background: rgba(148,163,184,.14); color: var(--muted); border: 1px solid var(--line); }
-
-    .up { color: var(--green); } .dn { color: var(--red); } .flat { color: var(--muted); }
+    .name .code { color: var(--muted); font-weight: 500; font-size: 13px; margin-left: 5px;
+                  font-variant-numeric: tabular-nums; }
 
     .live { margin: 9px 0 2px; font-size: 13px; color: var(--muted); }
-    .live .px { color: var(--text); font-weight: 700; font-size: 15px; }
-    .buytag {
-        display: inline-block; margin-left: 8px; font-size: 11.5px; font-weight: 700;
-        color: #1a1205; background: var(--gold); padding: 2px 8px; border-radius: 999px;
-    }
-
-    .levels { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 11px; }
-    .lv { background: var(--card2); border-radius: 11px; padding: 9px 10px; text-align: center; }
-    .lv .k { font-size: 11px; color: var(--muted); }
-    .lv .v { font-size: 16px; font-weight: 800; margin-top: 3px; }
-    .lv .d { font-size: 11.5px; margin-top: 2px; }
-    .lv.entry .v { color: var(--text); }
-    .lv.stop  .v { color: var(--red); }   .lv.stop .d  { color: var(--red); }
-    .lv.goal  .v { color: var(--green); } .lv.goal .d { color: var(--green); }
+    .live .px { color: var(--text); font-weight: 800; font-size: 15px;
+                font-variant-numeric: tabular-nums; }
 
     /* Quote rows (美股 indices) */
     .qrow {
@@ -235,73 +415,90 @@
     }
     .qrow:last-child { border-bottom: 0; }
     .qrow .q-name { font-size: 14.5px; font-weight: 600; }
-    .qrow .q-name small { display: block; font-size: 11px; color: var(--muted); font-weight: 400; margin-top: 2px; }
+    .qrow .q-name small { display: block; font-size: 11.5px; color: var(--muted);
+                          font-weight: 400; margin-top: 2px; }
     .qrow .q-right { text-align: right; white-space: nowrap; }
-    .qrow .q-px { font-size: 16px; font-weight: 800; }
-    .qrow .q-chg { font-size: 12.5px; font-weight: 700; margin-top: 2px; }
+    .qrow .q-px { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .qrow .q-chg { font-size: 12.5px; font-weight: 800; margin-top: 2px;
+                   font-variant-numeric: tabular-nums; }
 
     /* Breadth bar */
-    .bar { display: flex; height: 8px; border-radius: 999px; overflow: hidden; background: var(--card2); margin: 10px 0 8px; }
+    .bar { display: flex; height: 8px; border-radius: var(--r-pill); overflow: hidden;
+           background: var(--card2); margin: 10px 0 8px; }
     .bar .b-up { background: var(--green); }
     .bar .b-dn { background: var(--red); }
     .movers { font-size: 12.5px; color: var(--muted); line-height: 1.85; }
     .movers b { color: var(--text); font-weight: 600; }
 
     .trail { margin-top: 10px; font-size: 12.5px; color: var(--muted); background: rgba(255,255,255,.03);
-             border: 1px solid var(--line); border-radius: 10px; padding: 8px 11px; line-height: 1.5; }
+             border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 11px; line-height: 1.5; }
     .trail b { color: var(--text); }
-    .trail.locked { background: rgba(34,197,94,.09); border-color: rgba(34,197,94,.32); color: #86e0aa; }
+    .trail.locked { background: rgba(74,222,128,.09); border-color: rgba(74,222,128,.32); color: #86e0aa; }
     .trail.locked b { color: var(--green); }
     .fin { margin-top: 8px; font-size: 12.5px; color: var(--muted); background: rgba(255,255,255,.03);
-           border: 1px solid var(--line); border-radius: 10px; padding: 8px 11px; line-height: 1.6; }
+           border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 11px; line-height: 1.6; }
     .fin .up, .fin .dn { font-weight: 700; }
     .fin .next { display: block; margin-top: 3px; color: rgba(154,167,189,.75); font-size: 11px; }
     .size { margin-top: 8px; font-size: 12.5px; color: var(--muted); background: rgba(234,179,8,.07);
-            border: 1px solid rgba(234,179,8,.25); border-radius: 10px; padding: 8px 11px; line-height: 1.6; }
+            border: 1px solid rgba(234,179,8,.25); border-radius: var(--r-md); padding: 8px 11px; line-height: 1.6; }
     .size b { color: #f5d67b; font-weight: 700; }
 
     /* 累計成績 — the honest track record. Deliberately plain: no green hero
        number, because the sample is small and the point is that it is shown at
        all, not that it looks good. */
-    .record { background: var(--card); border: 1px solid var(--line); border-radius: 15px;
+    .record { position: relative; overflow: hidden;
+              background: var(--sheen), var(--card); border: 1px solid var(--line);
+              border-radius: var(--r-lg); box-shadow: var(--elev);
               padding: 15px 16px; margin-top: 18px; }
-    .record .rtitle { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 11px; }
-    .record .rgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; }
-    .record .rc { background: rgba(255,255,255,.03); border: 1px solid var(--line);
-                  border-radius: 11px; padding: 9px 6px; text-align: center; }
-    .record .rc .rk { font-size: 11px; color: var(--muted); }
-    .record .rc .rv { font-size: 17px; font-weight: 800; margin-top: 3px; }
-    .record .rnote { margin-top: 11px; font-size: 12px; color: var(--muted); line-height: 1.7; }
+    .record .rtitle { font-size: 13.5px; font-weight: 800; color: var(--text); margin-bottom: 4px; }
+    /* The span caption. Was UNSTYLED — it inherited the UA's 16px at full text
+       brightness, so the small print about the sample rendered LARGER and
+       brighter than the title it qualified. */
+    .record .rspan { font-size: 11.5px; color: var(--muted); line-height: 1.6;
+                     margin-bottom: 11px; font-variant-numeric: tabular-nums; }
+    .record .rgrid { display: grid; gap: 9px;
+                     grid-template-columns: repeat(auto-fit, minmax(min(100%, 92px), 1fr)); }
+    .record .rc { text-align: center; }
+    .record .rc .rv { font-size: 1.05rem; }
+    /* Same bug as .rspan, and worse: 16px inside a 61px-wide centred tile blew
+       that one tile to 161px tall while its siblings stayed at 60. */
+    .record .rc .rsub { font-size: 10.9px; color: var(--muted); line-height: 1.45;
+                        margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .record .rnote { margin-top: 12px; font-size: 12px; color: var(--muted); line-height: 1.7; }
     .record .rnote b { color: var(--text); }
     .record .rwarn { margin-top: 9px; font-size: 12px; line-height: 1.7;
                      color: #f0c674; background: rgba(234,179,8,.08);
-                     border: 1px solid rgba(234,179,8,.25); border-radius: 10px; padding: 8px 11px; }
+                     border: 1px solid rgba(234,179,8,.25); border-radius: var(--r-md); padding: 8px 11px; }
 
-    .meta { margin-top: 10px; font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; gap: 10px; }
+    .meta { margin-top: 10px; font-size: 12px; color: var(--muted);
+            display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
     .hit { margin-top: 9px; font-size: 13px; font-weight: 700; }
     .hit.tp { color: var(--green); } .hit.sl { color: var(--red); }
 
     .note {
         margin-top: 12px; font-size: 13px; color: var(--muted); line-height: 1.75;
         background: rgba(56,189,248,.07); border: 1px solid rgba(56,189,248,.25);
-        border-radius: 12px; padding: 11px 13px;
+        border-radius: var(--r-md); padding: 11px 13px;
     }
     .note b { color: var(--text); }
 
     .empty { text-align: center; color: var(--muted); padding: 26px 10px; font-size: 14px; line-height: 1.7; }
 
     .guide {
-        background: var(--card); border: 1px solid var(--line); border-radius: 15px;
+        background: var(--sheen), var(--card); border: 1px solid var(--line);
+        border-radius: var(--r-lg); box-shadow: var(--elev);
         padding: 15px 16px; margin-top: 22px; font-size: 13px; color: var(--muted); line-height: 1.85;
     }
     .guide b { color: var(--text); }
     .disc { margin-top: 14px; font-size: 12px; color: var(--muted); text-align: center; line-height: 1.7; }
     .foot { margin-top: 18px; text-align: center; font-size: 11.5px; color: rgba(154,167,189,.7); }
-    .foot a { color: var(--blue); text-decoration: none; }
+    .foot a { color: var(--blue); text-decoration: none;
+              display: inline-block; padding: 9px 12px; margin: -4px 0; }
 
     .tg-cta {
         display: flex; align-items: center; justify-content: center; gap: 8px;
-        margin-top: 22px; padding: 14px; border-radius: 15px;
+        margin: 22px auto 0; max-width: var(--read-max);
+        padding: 14px; border-radius: var(--r-lg);
         background: linear-gradient(160deg, rgba(56,189,248,.16), rgba(56,189,248,.05));
         border: 1px solid rgba(56,189,248,.4);
         color: var(--blue); font-weight: 800; font-size: 14.5px;
@@ -314,8 +511,27 @@
     .backlink {
         display: inline-flex; align-items: center; gap: 6px;
         font-size: 13px; font-weight: 600; color: var(--muted);
-        text-decoration: none; padding: 7px 13px; border-radius: 999px;
+        text-decoration: none; padding: 8px 14px; border-radius: var(--r-pill);
         border: 1px solid var(--line); background: var(--card);
     }
     .backlink:hover { color: var(--text); border-color: var(--blue); }
+
+    /* ── Direction colour — LAST in the sheet on purpose ─────────────────
+       A utility that loses the cascade to a component rule is a utility
+       that silently does nothing; these go last so they always win. ─────────────────────────────────────────────────
+       .up/.dn describe the SIGN of the number. .inv says that for this
+       reading, up is the bad direction — VIX rising is fear rising, a yield
+       spiking pressures equities. Until 2026-09-13 /markets painted a falling
+       VIX red while /us painted the same reading green: the colour is a claim,
+       and the two pages were making opposite ones about one number. */
+    .up { color: var(--green); }
+    .dn { color: var(--red); }
+    .fl, .flat { color: var(--muted); }
+    .inv.up { color: var(--red); }
+    .inv.dn { color: var(--green); }
+
+    @media (prefers-reduced-motion: reduce) {
+        .tabs a:active, .tg-cta:active { transform: none; }
+        .fold > summary::after { transition: none; }
+    }
 </style>

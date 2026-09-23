@@ -18,6 +18,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/app.css?v={{ asset_ver }}">
+    <script src="/static/theme.js?v={{ asset_ver }}"></script>
     <style>
         /* ════════════════════════════════════════════════════════════════
            REPLACED THE 3D STAR MAP, 2026-09-03.
@@ -38,18 +39,28 @@
               cannot make a decision from is not a view.
 
            What is here now: the same universe, in 2D, on the two axes of the
-           ONLY rule in this project that measures positive out-of-sample —
-           S7, +4.910% per trade, median +5.474%, edge over a random-entry
-           null +3.908%. Its rule is exactly two numbers per coin, so every
+           best-evidenced rule in this project — S7, +3.097% per trade net of
+           fees AND funding, median +4.769%, edge over a random-entry null
+           +2.239% (re-measured 2026-09-06 on the full daily history; the
+           +4.910% shown before came from a ~654-day window). Its later half
+           carries it, which the strategies page states in full. Its rule is
+           exactly two numbers per coin, so every
            coin HAS a position against it, and the question the page answers
            is the one worth asking: which of these is at, or near, the setup
            that pays.
            ════════════════════════════════════════════════════════════════ */
         :root {
-            --u-blue:#00d2ff; --u-gold:#ffcf4b; --u-slate:#0a0b0f;
-            --u-border:rgba(255,255,255,.10); --u-border-hi:rgba(255,255,255,.18);
-            --u-muted:#93a3b8; --u-dim:#64748b; --u-text:#f2f6fb;
-            --u-long:#4ade80; --u-short:#f87171; --u-radius:16px;
+        /* Aliases, 2026-09-11. These names stay because the rules below
+           use them everywhere; the VALUES now come from app.css, so this
+           page cannot drift from the rest of the site again. See the
+           palette note in app.css for what was measured. */
+            --u-blue: var(--wolf-blue);   --u-gold: var(--wolf-gold);
+            --u-slate: var(--wolf-slate);
+            --u-border: var(--wolf-border); --u-border-hi: var(--wolf-border-hi);
+            --u-muted: var(--wolf-muted);   --u-dim: var(--wolf-dim);
+            --u-text: var(--wolf-text);
+            --u-long: var(--long);          --u-short: var(--short);
+            --u-radius: var(--r-lg);
         }
         * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
         body {
@@ -62,13 +73,13 @@
 
         .hero { position:relative; overflow:hidden; border-radius:var(--u-radius);
                 border:1px solid var(--u-border); padding:16px 18px; margin-bottom:14px;
-                background:linear-gradient(135deg, rgba(0,210,255,.10), rgba(167,139,250,.07) 45%, rgba(26,31,48,.92)); }
+                background:linear-gradient(135deg, color-mix(in srgb, var(--wolf-blue) 10%, transparent), color-mix(in srgb, var(--wolf-violet) 7%, transparent) 45%, rgba(26,31,48,.92)); }
         .hero h1 { margin:0 0 4px; font-size:clamp(1.15rem,2.6vw,1.5rem); font-weight:900; letter-spacing:-.02em; }
         .hero p { margin:0; font-size:.78rem; line-height:1.65; color:var(--u-muted); max-width:70ch; }
 
         .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
                  gap:10px; margin-bottom:14px; }
-        .stat { border:1px solid var(--u-border); border-radius:14px; padding:11px 13px;
+        .stat { border:1px solid var(--u-border); border-radius:var(--r-lg); padding:11px 13px;
                 background:rgba(255,255,255,.03); }
         .stat .k { font-size:.68rem; color:var(--u-muted); font-weight:700; }
         .stat .v { font-size:1.4rem; font-weight:900; margin-top:2px; font-variant-numeric:tabular-nums; }
@@ -99,14 +110,14 @@
 
         .list { display:flex; flex-direction:column; gap:6px; }
         .row { display:grid; grid-template-columns:1fr auto auto; gap:8px; align-items:baseline;
-               padding:7px 9px; border-radius:10px; background:rgba(255,255,255,.03);
+               padding:7px 9px; border-radius:var(--r-md); background:rgba(255,255,255,.03);
                border:1px solid var(--u-border); text-decoration:none; color:inherit; }
         .row:hover { border-color:var(--u-border-hi); }
         .row b { font-weight:800; font-size:.82rem; }
         .row .n { font-size:.74rem; font-variant-numeric:tabular-nums; color:var(--u-muted); }
         .row .need { font-size:.68rem; font-weight:700; }
         .empty { font-size:.74rem; color:var(--u-muted); line-height:1.7;
-                 border:1px dashed var(--u-border); border-radius:12px; padding:12px; }
+                 border:1px dashed var(--u-border); border-radius:var(--r-md); padding:12px; }
         .foot { font-size:.68rem; color:var(--u-dim); line-height:1.7; margin-top:12px; }
         .foot b { color:var(--u-muted); }
     </style>
@@ -325,13 +336,14 @@
         var ts = d.ts ? new Date(d.ts * 1000) : null;
         document.getElementById('foot').innerHTML = ZH()
             ? '這張圖畫的是 <b>S7 大幣波段</b>：日線收盤站上 200 日均（趨勢），且 RSI(2) &lt; ' +
-              (d.rsi_max || 5) + '（深度回檔）。實測 +4.910%／筆、中位數 +5.474%，' +
-              '對照隨機進場的 +1.003%，前後兩半都為正。<br>' +
+              (d.rsi_max || 5) + '（深度回檔）。實測 +3.097%／筆（已扣手續費與資金費率）、' +
+              '中位數 +4.769%，對照隨機進場的 +0.858%；後半段比前半段強很多。<br>' +
               '⚠️ 這是<b>觀察圖，不是進場訊號</b>：真正的進場由每日掃描在 UTC 收盤後決定，' +
               '這裡畫的是<b>收盤當下</b>的位置' + (ts ? '（' + ts.toLocaleString() + '）' : '') + '。'
             : 'This maps <b>S7 Large-cap Swing</b>: daily close above the 200-day SMA (trend) with ' +
-              'RSI(2) &lt; ' + (d.rsi_max || 5) + ' (a deep pullback). Measured +4.910% per trade, median ' +
-              '+5.474%, against +1.003% for random entries, with both walk-forward halves positive.<br>' +
+              'RSI(2) &lt; ' + (d.rsi_max || 5) + ' (a deep pullback). Measured +3.097% per trade ' +
+              'net of fees and funding, median +4.769%, against +0.858% for random entries; ' +
+              'the later half carries it.<br>' +
               '⚠️ This is a <b>map, not a signal</b>: entries are decided by the daily sweep after the ' +
               'UTC close, and these are positions as of that close' +
               (ts ? ' (' + ts.toLocaleString() + ')' : '') + '.';

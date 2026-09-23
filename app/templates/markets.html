@@ -14,105 +14,90 @@
     <meta property="og:description" content="一頁看完台股買點與美股收盤 — 兩邊互相影響，放一起才看得懂。">
     {% include '_public_style.html' %}
     <style>
-        /* _public_style caps .wrap at 620px, which is right for /tw and /us —
-           single-column pages dad reads on a phone. This one is a TWO-column
-           board, so at 620px each side was only ~288px and everything felt
-           cramped. Wider here only; the phone layout is untouched because the
-           cap is a max-width.
-           --page-max used to be defined ONLY in app.css, which the public
-           pages deliberately do not load — so this declaration was INVALID,
-           not merely unset, and the computed value was `max-width: none`. On a
-           2000px monitor the board ran edge to edge. /tw and /us escaped only
-           because their 620px came from the shared sheet rather than from an
-           override. The token is now defined in _public_style.html too. */
-        .wrap { max-width: var(--page-max); }   /* now defined in _public_style */
+        /* Page-local only. Everything shared — cards, chips, tiles, the
+           verdict banner, the grids — comes from _public_style.html, which the
+           other two tabs load too. A component invented here is a component
+           /tw and /us cannot have.
+           2026-09-12: this page uses ONLY the PUBLIC tokens. It does not load
+           app.css, so a var(--long)/var(--short)/var(--wolf-*) here would be
+           INVALID, and .up/.dn and the buy-zone frames were rendering as plain
+           text colour for exactly that reason. */
 
-        /* 兩市場並排；手機自動疊成一欄 */
-        /* minmax(0,1fr), not 1fr: plain 1fr is minmax(AUTO,1fr), so a card whose
-   min-content is wide (the US index tiles with long numbers) pushes its
-   column past its half and the two sides stop being equal. */
-        .mk-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr);
-                   gap: 14px; align-items: start; }
-        @media (max-width: 900px) { .mk-grid { grid-template-columns: 1fr; } }
-        .mk-grid > .card { margin: 0; }   /* the grid owns the gaps now */
-        .mk-h {
-            display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap;
-            margin: 0 2px 9px; padding-bottom: 7px;
-            border-bottom: 1px solid rgba(255,255,255,.08);
-        }
-        .mk-h h2 { font-size: 1.02rem; font-weight: 900; margin: 0; }
-        .mk-h .mk-when { font-size: .72rem; color: var(--muted, #8a99ad); }
-        .mk-empty a { display: inline-block; padding: 9px 12px; margin: -6px 0; }
-        .mk-h a { margin-left: auto; font-size: .72rem; font-weight: 700; color: #00d2ff;
-            text-decoration: none; white-space: nowrap;
-            display: inline-flex; align-items: center; min-height: 34px; padding: 0 10px;
-            margin-right: -10px; }
-
-        .mk-idx { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
-        .mk-idx .ix-v { overflow-wrap: anywhere; }
-        .mk-idx .ix { background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.08);
-                      border-radius: 10px; padding: 8px 10px; }
-        .mk-idx .ix-k { font-size: 0.68rem; color: var(--muted, #8a99ad); }
-        .mk-idx .ix-v { font-size: .98rem; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
-        .mk-idx .ix-c { font-size: .72rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-        .up { color: #ef4444; }      /* 台股習慣：紅漲綠跌 */
-        .dn { color: #22c55e; }
-        .fl { color: var(--muted, #8a99ad); }
-
-        .mk-row { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; font-size: .82rem; }
-        .mk-row + .mk-row { border-top: 1px solid rgba(255,255,255,.05); }
-        .mk-row .k { color: var(--muted, #8a99ad); }
-        .mk-row .v { font-weight: 700; font-variant-numeric: tabular-nums; }
-
-        .mk-list { display: grid; gap: 7px; }
-        .mk-item {
-            display: grid; grid-template-columns: auto 1fr auto; gap: 9px; align-items: center;
-            background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.07);
-            border-radius: 10px; padding: 8px 11px;
-        }
-        .mk-item.buy { border-color: rgba(239,68,68,.45); background: rgba(239,68,68,.07); }
-        .mk-code { font-weight: 900; font-size: .84rem; font-variant-numeric: tabular-nums; }
-        .mk-name { font-size: .78rem; color: #e6ecf5; }
-        .mk-tag { font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 999px;
-                  background: rgba(255,255,255,.07); color: var(--muted, #8a99ad); white-space: nowrap; }
-        .mk-tag.hot { background: rgba(239,68,68,.16); color: #fca5a5; }
-        .mk-px { font-size: .8rem; font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; }
-        .mk-px small { display: block; font-size: 0.68rem; color: var(--muted, #8a99ad); font-weight: 600; }
-
-        .mk-read { font-size: .82rem; line-height: 1.7; }
-        .mk-empty { font-size: .8rem; color: var(--muted, #8a99ad); padding: 6px 2px; }
-        .mk-link { font-size: .76rem; line-height: 1.65; }
-        .mk-link b { color: #e6ecf5; }
-
-        /* 開盤時鐘 */
+        /* ── 開盤時鐘 ─────────────────────────────────────────────────────
+           Context, not headline: which market is even trading right now. */
         .mk-sess { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
         @media (max-width: 620px) { .mk-sess { grid-template-columns: 1fr; } }
         .sess {
             display: flex; align-items: center; gap: 11px; position: relative; overflow: hidden;
-            background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.08);
-            border-radius: 12px; padding: 11px 14px;
+            background: var(--sheen), rgba(255,255,255,.035);
+            border: 1px solid var(--line);
+            border-radius: var(--r-md); padding: 11px 14px;
         }
-        .sess::before { content:''; position:absolute; inset:0 auto 0 0; width:3px; background:#8a99ad; opacity:.5; }
-        .sess.open::before { background:#22c55e; opacity:1; }
-        .sess.holiday::before { background:#f59e0b; opacity:1; }
+        .sess::before { content:''; position:absolute; inset:0 auto 0 0; width:3px;
+                        background:var(--muted); opacity:.5; }
+        .sess.open::before { background:var(--green); opacity:1; }
+        .sess.holiday::before { background:var(--amber); opacity:1; }
         .sess-flag { font-size: 1.5rem; line-height: 1; }
-        .sess-n { font-size: .82rem; font-weight: 800; }
-        .sess-h { font-size: 0.68rem; color: var(--muted,#8a99ad); margin-top: 1px; }
+        .sess-n { font-size: .86rem; font-weight: 800; }
+        .sess-h { font-size: .72rem; color: var(--muted); margin-top: 1px;
+                  font-variant-numeric: tabular-nums; }
         .sess-r { margin-left: auto; text-align: right; }
-        .sess-s { font-size: .78rem; font-weight: 900; }
-        .sess.open .sess-s { color:#22c55e; }
-        .sess.closed .sess-s { color: var(--muted,#8a99ad); }
-        .sess.holiday .sess-s { color:#f59e0b; }
-        .sess-c { font-size: 0.68rem; color: var(--muted,#8a99ad); margin-top: 2px; font-variant-numeric: tabular-nums; }
+        .sess-s { font-size: .82rem; font-weight: 900; }
+        .sess.open .sess-s { color: var(--green); }
+        .sess.closed .sess-s { color: var(--muted); }
+        .sess.holiday .sess-s { color: var(--amber); }
+        .sess-c { font-size: .72rem; color: var(--muted); margin-top: 2px;
+                  font-variant-numeric: tabular-nums; }
 
-        /* 漲跌排行 */
-        .mv { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        /* ── 觀察清單 rows ────────────────────────────────────────────────
+           A row, not a card: the full card lives on /tw. What has to be on it
+           is the code, the tag, and the ONE number that decides whether today
+           is the day — how far price is from the entry reference. */
+        .mk-list { display: grid; gap: 8px;
+                   grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); }
+        .mk-item {
+            display: grid; grid-template-columns: auto minmax(0,1fr) auto;
+            gap: 4px 10px; align-items: center;
+            background: rgba(255,255,255,.035); border: 1px solid var(--line);
+            border-radius: var(--r-md); padding: 9px 11px;
+            position: relative; overflow: hidden;
+        }
+        /* 買進區 = 今天可以下單 = 金色，跟 /tw 的「接近進場價」同一個顏色 */
+        .mk-item.buy { border-color: rgba(255,210,87,.42); padding-left: 13px;
+                       background: radial-gradient(120% 100% at 0% 0%, rgba(255,210,87,.12), transparent 62%),
+                                   rgba(255,255,255,.035); }
+        .mk-item.buy::before { content:''; position:absolute; inset:0 auto 0 0;
+                               width:3px; background:var(--gold); }
+        .mk-code { font-weight: 900; font-size: .86rem; font-variant-numeric: tabular-nums; }
+        .mk-name { font-size: .82rem; color: var(--text); opacity: .94; }
+        .mk-px { font-size: .84rem; font-weight: 800; font-variant-numeric: tabular-nums;
+                 text-align: right; white-space: nowrap; }
+        .mk-px small { display: block; font-size: 11.5px; color: var(--muted); font-weight: 600; }
+        /* The deciding number, on its own line across the row. */
+        .mk-dist { grid-column: 1 / -1; display: flex; align-items: baseline;
+                   gap: 8px; flex-wrap: wrap;
+                   font-size: 11.5px; color: var(--muted);
+                   font-variant-numeric: tabular-nums; }
+        .mk-dist b { font-weight: 800; }
+
+        .mk-read { font-size: .9rem; line-height: 1.8; color: var(--text); }
+        .mk-empty { font-size: .84rem; color: var(--muted); padding: 6px 2px; line-height: 1.7; }
+        .mk-more { margin-top: 10px; font-size: .8rem; color: var(--muted); }
+        .mk-more a { color: var(--blue); text-decoration: none; font-weight: 700;
+                     display: inline-flex; align-items: center;
+                     min-height: 34px; padding: 0 10px; }
+        .mk-fine { margin-top: 10px; font-size: 12px; line-height: 1.7; color: var(--muted); }
+        .mk-fine b { color: var(--text); }
+
+        /* ── 漲跌排行 ─────────────────────────────────────────────────── */
+        .mv { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
         @media (max-width: 480px) { .mv { grid-template-columns: 1fr; } }
-        .mv-h { font-size: 0.68rem; font-weight: 800; letter-spacing: .04em; color: var(--muted,#8a99ad); margin-bottom: 5px; }
-        .mv-r { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; font-size: .76rem; }
-        .mv-r + .mv-r { border-top: 1px solid rgba(255,255,255,.05); }
+        .mv-h { font-size: 11.5px; font-weight: 800; color: var(--muted); margin-bottom: 6px; }
+        .mv-r { display: flex; justify-content: space-between; gap: 8px;
+                padding: 5px 0; font-size: .8rem; }
+        .mv-r + .mv-r { border-top: 1px solid var(--line); }
         .mv-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .mv-nm b { font-weight: 800; }
+        .mv-nm b { font-weight: 800; font-variant-numeric: tabular-nums; }
         .mv-p { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
     </style>
 </head>
@@ -146,179 +131,235 @@
         </div>
     </div>
 
-    {# ── 關聯：美股→台股 的實際傳導，兩頁分開時看不到 ── #}
-    {# adr.premium_pct would be Undefined (not None) when the ADR feed is
-       missing, and `Undefined is not none` is TRUE in Jinja — the block then
-       rendered and 500'd the page on exactly the failure it was meant to
-       survive. .get() yields a real None. #}
-    {% set adr = us.adr or {} %}
-    {% set prem = adr.get('premium_pct') %}
-    {% if us.read or prem is not none %}
-    <div class="card">
-        <div class="mk-h"><h2>🔗 今天的連動</h2>
-            <span class="mk-when">{{ us.session_label or us.session or '' }}{% if us.live %} · 盤中{% else %} · 收盤{% endif %}</span>
-        </div>
-        {% if us.read %}<div class="mk-read">{{ us.read }}</div>{% endif %}
-        {% if prem is not none %}
-        <div class="mk-row" style="margin-top:8px;">
-            <span class="k">台積電 ADR 溢價</span>
-            <span class="v {{ 'up' if prem > 0 else ('dn' if prem < 0 else 'fl') }}">
-                {{ '%+.1f'|format(prem) }}%
-            </span>
-        </div>
-        <div class="mk-link" style="margin-top:6px; color:var(--muted,#8a99ad);">
-            {% if adr.get('adr') and adr.get('equiv') and adr.get('tw_close') %}
-            ADR 收 <b>{{ '%.2f'|format(adr.adr) }}</b> 美元（折合台股約 <b>{{ '%.1f'|format(adr.equiv) }}</b> 元），
-            台股上次收 <b>{{ '%.1f'|format(adr.tw_close) }}</b> 元。
-            {% endif %}
-            溢價為正代表美國投資人出價比台股高，隔天台積電開高的機率較大；反之偏弱。
-            <b>這是參考不是保證</b>，開盤後仍以實際盤勢為準。
+    {# ── 🎯 台股今日決策 — 全頁第一個要回答的問題：今天能不能進場 ──
+         .regime is the SAME component /tw uses for the same verdict. It was a
+         page-local `.hero` here and a centred banner there, which made one
+         answer look like two different claims depending on which tab you
+         opened. #}
+    {% set reg = tw.regime or {} %}
+    <div class="regime {{ 'ok' if tw.regime_ok else 'off' }}">
+        {% if tw.regime_ok %}
+            <div class="verdict">✅ 今天可以進場</div>
+            <div class="why"><b>大盤多頭</b> — 加權指數站上 100 日均線且趨勢向上，台股策略在此盤勢出手。</div>
+        {% else %}
+            <div class="verdict">⛔ 今天先觀望</div>
+            <div class="why">大盤未達多頭條件，策略暫不出手。<b>回測顯示：濾掉這種盤勢的訊號後，整體績效才轉正。</b></div>
+        {% endif %}
+        {% if reg.close and reg.sma100 %}
+        <div class="checks">
+            <div class="chk {{ 'pass' if reg.close >= reg.sma100 else 'fail' }}">
+                <span class="c-k">{{ '✅' if reg.close >= reg.sma100 else '❌' }} 站上 100 日均線
+                    <span style="opacity:.7">（{{ '{:,.0f}'.format(reg.sma100) }}）</span></span>
+                <span class="c-v">{{ '%+.1f' % ((reg.close - reg.sma100) / reg.sma100 * 100) }}%</span>
+            </div>
+            <div class="chk {{ 'pass' if (reg.mom20 or 0) > 0 else 'fail' }}">
+                <span class="c-k">{{ '✅' if (reg.mom20 or 0) > 0 else '❌' }} 近 20 日走勢向上</span>
+                <span class="c-v">{% if reg.mom20 is not none %}{{ '%+.1f' % (reg.mom20 * 100) }}%{% else %}—{% endif %}</span>
+            </div>
         </div>
         {% endif %}
+        {% if tw.as_of %}<div class="asof">台股掃描資料 {{ tw.as_of }} 收盤</div>{% endif %}
     </div>
-    {% endif %}
 
-    <div class="mk-grid">
-        <div class="card">
-                <div class="mk-h">
-                    <h2>🇹🇼 台股</h2>
-                    <span class="mk-when">{% if tw.as_of %}{{ tw.as_of }}{% endif %}</span>
-                    <a href="/tw">完整版 →</a>
-                </div>
+    <div class="board">
 
-                {% set reg = tw.regime or {} %}
-                <div class="regime {{ 'ok' if tw.regime_ok else 'off' }}" style="margin:0 0 10px;">
-                    {% if tw.regime_ok %}
-                        <div class="verdict">✅ 今天可以進場</div>
-                        <div class="why">大盤多頭 — 加權指數站上 100 日均線且趨勢向上。</div>
-                    {% else %}
-                        <div class="verdict">⛔ 今天先觀望</div>
-                        <div class="why">大盤未達多頭條件，策略暫不出手。</div>
+        {# ── 台股 — 大盤 + 策略產出的 KPI。判決本體在上方 banner ── #}
+        <div class="card acc" style="--accent: var(--green);">
+            <div class="ph">
+                <h2>🇹🇼 台股</h2>
+                {% if tw.as_of %}<span class="ph-m">{{ tw.as_of }} 收盤</span>{% endif %}
+                <a class="ph-a" href="/tw">完整版 →</a>
+            </div>
+            {% if reg.close %}
+            <div class="krow">
+                <span class="k">加權指數</span>
+                <span class="v">{{ '{:,.0f}'.format(reg.close) }}
+                    {# the colour belongs to the NUMBER; a green "近 20 日" is
+                       colouring the label, which says nothing. #}
+                    {% if reg.mom20 is not none %}
+                    <span style="font-size:.8rem;color:var(--muted);font-weight:600;">近 20 日</span>
+                    <span class="{{ 'up' if reg.mom20 > 0 else ('dn' if reg.mom20 < 0 else 'fl') }}"
+                          style="font-size:.8rem;">{{ '%+.1f' % (reg.mom20 * 100) }}%</span>
                     {% endif %}
-                    {% if reg.close and reg.sma100 %}
-                    <div class="checks" style="margin-top:8px;">
-                        <div class="chk {{ 'pass' if reg.close >= reg.sma100 else 'fail' }}">
-                            <span class="c-k">{{ '✅' if reg.close >= reg.sma100 else '❌' }} 站上 100 日均線</span>
-                        </div>
-                        <div class="chk {{ 'pass' if (reg.mom20 or 0) > 0 else 'fail' }}">
-                            <span class="c-k">{{ '✅' if (reg.mom20 or 0) > 0 else '❌' }} 20 日動能向上</span>
-                        </div>
-                    </div>
-                    {% endif %}
+                </span>
+            </div>
+            {% endif %}
+            <div class="g2x" style="margin-top:11px;">
+                <div class="kpi">
+                    <div class="k">追蹤中</div>
+                    <div class="v">{{ tw.open_count or 0 }}</div>
+                    <div class="s">檔在觀察清單</div>
                 </div>
-
-                <div class="mk-row">
-                    <span class="k">追蹤中</span>
-                    <span class="v">{{ tw.open_count or 0 }} 檔</span>
-                </div>
-                <div class="mk-row">
-                    <span class="k">已到買進區</span>
-                    <span class="v {{ 'up' if (tw.buy_zone_count or 0) > 0 }}">{{ tw.buy_zone_count or 0 }} 檔</span>
+                <div class="kpi">
+                    <div class="k">已到買進區</div>
+                    <div class="v hot">{{ tw.buy_zone_count or 0 }}</div>
+                    <div class="s">現價仍在進場價附近</div>
                 </div>
             </div>
+        </div>
 
-        <div class="card">
-                <div class="mk-h">
-                    <h2>🇺🇸 美股</h2>
-                    <span class="mk-when">{{ us.session_label or us.session or '' }}{% if us.live %} · 盤中{% else %} · 收盤{% endif %}</span>
-                    <a href="/us">完整版 →</a>
-                </div>
-                {% if us.indices %}
-                <div class="mk-idx">
-                    {% for ix in us.indices %}
-                    <div class="ix">
-                        <div class="ix-k">{{ ix.label }}</div>
-                        <div class="ix-v">{{ '{:,.2f}'.format(ix.price) if ix.price else '—' }}</div>
-                        <div class="ix-c {{ 'up' if (ix.chg_pct or 0) > 0 else ('dn' if (ix.chg_pct or 0) < 0 else 'fl') }}">
-                            {{ '%+.2f'|format(ix.chg_pct) }}%
-                        </div>
-                    </div>
-                    {% endfor %}
-                </div>
-                {% else %}
-                <div class="mk-empty">指數資料暫時無法取得。</div>
-                {% endif %}
+        {# ── 美股 — 昨晚收盤指數 #}
+        <div class="card acc" style="--accent: var(--blue);">
+            <div class="ph">
+                <h2>🇺🇸 美股</h2>
+                <span class="ph-m">{{ us.session_label or us.session or '' }}{% if us.live %} · 盤中{% else %} · 收盤{% endif %}</span>
+                <a class="ph-a" href="/us">完整版 →</a>
             </div>
-
-        <div class="card">
-                <div class="mk-h"><h2>👀 觀察清單</h2>
-                    <span class="mk-when">紅框 = 已進入買進區</span>
-                </div>
-                {% set setups = (tw.setups or [])[:6] %}
-                {% if setups %}
-                <div class="mk-list">
-                    {% for s in setups %}
-                    <div class="mk-item {{ 'buy' if s.buy_zone }}">
-                        <span class="mk-code">{{ s.code }}</span>
-                        <span>
-                            <span class="mk-name">{{ s.name }}</span>
-                            <span class="mk-tag {{ 'hot' if s.buy_zone }}">{{ s.strategy_tag or s.strategy }}</span>
-                        </span>
-                        <span class="mk-px">
-                            {{ '%.1f'|format(s.ref) if s.ref else '—' }}
-                            <small>停損 {{ '%.1f'|format(s.sl) if s.sl else '—' }}</small>
-                        </span>
+            {% if us.indices %}
+            <div class="g2x">
+                {% for ix in us.indices %}
+                <div class="ix">
+                    <div class="ix-k">{{ ix.label }}</div>
+                    {# Same rounding rule as /us: an index at 52,573 does not
+                       gain meaning from .29, and showing it one way here and
+                       another way one tab over reads as two different feeds. #}
+                    <div class="ix-v">{% if ix.price is not none %}{{ '{:,.0f}'.format(ix.price) if ix.price >= 1000 else '{:,.2f}'.format(ix.price) }}{% else %}—{% endif %}</div>
+                    <div class="ix-c {{ 'up' if (ix.chg_pct or 0) > 0 else ('dn' if (ix.chg_pct or 0) < 0 else 'fl') }}">
+                        {% if ix.chg_pct is not none %}{{ '▲' if ix.chg_pct > 0 else ('▼' if ix.chg_pct < 0 else '―') }} {{ '%+.2f'|format(ix.chg_pct) }}%{% else %}—{% endif %}
                     </div>
-                    {% endfor %}
                 </div>
-                {% if (tw.setups or [])|length > 6 %}
-                <div class="mk-empty" style="margin-top:8px;">還有 {{ (tw.setups|length) - 6 }} 檔 — <a href="/tw" style="color:#00d2ff;">看完整清單 →</a></div>
-                {% endif %}
-                {% else %}
-                <div class="mk-empty">目前沒有符合條件的標的。策略寧可不出手，也不勉強進場。</div>
-                {% endif %}
+                {% endfor %}
             </div>
+            {% else %}
+            <div class="mk-empty">指數資料暫時無法取得。</div>
+            {% endif %}
+        </div>
 
-        <div class="card">
-                <div class="mk-h"><h2>📊 市場氣氛</h2></div>
-                {% set vix = us.vix or {} %}
-                {% set tnx = us.tnx or {} %}
-                {% set br = us.breadth or {} %}
+        {# ── 🔗 今天的連動 — 昨晚美股 → 今晨台股 的實際傳導。
+             這是這一頁存在的理由：兩頁分開看時看不到。
+             VIX 與殖利率也放這裡，因為它們對台股的意義就是「昨晚的風險胃納」
+             —— 而不是一張只有三行的獨立卡片。 #}
+        {% set adr = us.adr or {} %}
+        {% set prem = adr.get('premium_pct') %}
+        {% set vix = us.vix or {} %}
+        {% set tnx = us.tnx or {} %}
+        {% set soxl = (us.indices or []) | selectattr('symbol', 'equalto', '^SOX') | list %}
+        {% set spxl = (us.indices or []) | selectattr('symbol', 'equalto', '^GSPC') | list %}
+        {% set sox = soxl[0] if soxl else none %}
+        {% set spx = spxl[0] if spxl else none %}
+        {% if us.read or prem is not none or sox or vix.price %}
+        <div class="card acc span2" style="--accent: var(--gold);">
+            <div class="ph"><h2>🔗 今天的連動</h2>
+                <span class="ph-m">{{ us.session_label or us.session or '' }}{% if us.live %} · 盤中{% else %} · 收盤{% endif %} → 今天台股</span>
+            </div>
+            {% if us.read %}<div class="mk-read">{{ us.read }}</div>{% endif %}
+            <div class="g4" style="margin-top:12px;">
+                {% if prem is not none %}
+                <div class="tile">
+                    <div class="k">台積電 ADR {{ '溢價' if prem >= 0 else '折價' }}</div>
+                    <div class="v {{ 'up' if prem > 0 else ('dn' if prem < 0 else 'fl') }}">{{ '%+.1f'|format(prem) }}%</div>
+                    <div class="s">正＝美國出價比台股高</div>
+                </div>
+                {% endif %}
+                {% if sox and sox.chg_pct is not none %}
+                <div class="tile">
+                    <div class="k">費城半導體</div>
+                    <div class="v {{ 'up' if sox.chg_pct > 0 else ('dn' if sox.chg_pct < 0 else 'fl') }}">{{ '%+.2f'|format(sox.chg_pct) }}%</div>
+                    <div class="s">{% if spx and spx.chg_pct is not none %}對標普 {{ '%+.2f'|format(sox.chg_pct - spx.chg_pct) }}pp{% else %}台股電子的領先指標{% endif %}</div>
+                </div>
+                {% endif %}
                 {% if vix.price %}
-                <div class="mk-row">
-                    <span class="k">VIX 恐慌指數</span>
-                    <span class="v">{{ '%.1f'|format(vix.price) }}
-                        <span class="{{ 'up' if (vix.chg_pct or 0) > 0 else 'dn' }}">({{ '%+.1f'|format(vix.chg_pct) }}%)</span>
-                    </span>
+                {# .inv — 這是「漲＝壞」的讀數。同一個 VIX 在 /us 是綠的、在這裡
+                   曾經是紅的，顏色本身就是一種主張，兩頁不能各講各的。 #}
+                <div class="tile">
+                    <div class="k">VIX 恐慌指數</div>
+                    <div class="v">{{ '%.1f'|format(vix.price) }}</div>
+                    <div class="s inv {{ 'up' if (vix.chg_pct or 0) > 0 else ('dn' if (vix.chg_pct or 0) < 0 else 'fl') }}">
+                        {{ '%+.1f'|format(vix.chg_pct) }}%{% if vix.price >= 20 %} · 偏高{% endif %}</div>
                 </div>
                 {% endif %}
                 {% if tnx.price %}
-                <div class="mk-row">
-                    <span class="k">10 年期公債殖利率</span>
-                    <span class="v">{{ '%.2f'|format(tnx.price) }}%
-                        <span class="{{ 'up' if (tnx.chg_pp or 0) > 0 else 'dn' }}">({{ '%+.2f'|format(tnx.chg_pp) }})</span>
+                <div class="tile">
+                    <div class="k">10 年期公債殖利率</div>
+                    <div class="v">{{ '%.2f'|format(tnx.price) }}%</div>
+                    <div class="s inv {{ 'up' if (tnx.chg_pp or 0) > 0 else ('dn' if (tnx.chg_pp or 0) < 0 else 'fl') }}">
+                        {{ '%+.2f'|format(tnx.chg_pp) }}pp · 升太快壓抑股市</div>
+                </div>
+                {% endif %}
+            </div>
+            {% if prem is not none %}
+            <div class="mk-fine">
+                {% if adr.get('adr') and adr.get('equiv') and adr.get('tw_close') %}
+                ADR 收 <b>{{ '%.2f'|format(adr.adr) }}</b> 美元（折合台股約 <b>{{ '{:,.0f}'.format(adr.equiv) }}</b> 元），
+                台股上次收 <b>{{ '{:,.0f}'.format(adr.tw_close) }}</b> 元。
+                {% endif %}
+                溢價為正代表美國投資人出價比台股高，隔天台積電開高的機率較大；反之偏弱。
+                <b>這是參考不是保證</b>，開盤後仍以實際盤勢為準。
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {# ── 觀察清單 — 哪些標的今天有訊號 #}
+        {% set setups = tw.setups or [] %}
+        {% set shown = setups[:8] %}
+        <div class="card acc span2" style="--accent: var(--gold);">
+            <div class="ph"><h2>👀 觀察清單</h2>
+                {% if setups %}
+                <span class="ph-m">金框 = 已到買進區 · 共 {{ tw.buy_zone_count or 0 }} / {{ setups|length }} 檔</span>
+                {% endif %}
+                <a class="ph-a" href="/tw">完整版 →</a>
+            </div>
+            {% if shown %}
+            <div class="mk-list">
+                {% for s in shown %}
+                <div class="mk-item {{ 'buy' if s.buy_zone }}">
+                    <span class="mk-code">{{ s.code }}</span>
+                    <span>
+                        <span class="mk-name">{{ s.name }}</span>
+                        <span class="mk-tag {{ 'hot' if s.buy_zone }}">{{ s.strategy_tag or s.strategy }}</span>
+                    </span>
+                    <span class="mk-px">
+                        {{ s.price_s or ('%.1f'|format(s.ref) if s.ref else '—') }}
+                        <small>進場 {{ s.ref_s or ('%.1f'|format(s.ref) if s.ref else '—') }}</small>
+                    </span>
+                    {# 距進場 is the number that decides whether today is the
+                       day, and it was the one number this panel left out —
+                       every row looked equally actionable. #}
+                    <span class="mk-dist">
+                        {% if s.dist_pct is defined and s.dist_pct is not none %}
+                        {# -0.04 formats as "−0.0%", which asserts a direction the
+                           number does not have. A rounded zero is zero. #}
+                        {% set dp = s.dist_pct if s.dist_pct != 0 else 0 %}
+                        <span>距進場 <b class="{{ 'up' if dp > 0 else ('dn' if dp < 0 else 'fl') }}">{{ '%+.1f'|format(dp) }}%</b></span>
+                        {% endif %}
+                        {% if s.sl_s %}<span>停損 {{ s.sl_s }}</span>{% endif %}
+                        {% if s.buy_zone %}<span class="chip warn">現在到價</span>{% endif %}
                     </span>
                 </div>
-                {% endif %}
-                {% if br.total %}
-                <div class="mk-row">
-                    <span class="k">漲跌家數（S&amp;P 100）</span>
-                    <span class="v"><span class="up">{{ br.up }}</span> / <span class="dn">{{ br.down }}</span></span>
-                </div>
-                {% endif %}
-                {% if not vix.price and not tnx.price and not br.total %}
-                <div class="mk-empty">市場氣氛資料暫時無法取得。</div>
-                {% endif %}
+                {% endfor %}
             </div>
+            {% if setups|length > shown|length %}
+            <div class="mk-more">還有 {{ setups|length - shown|length }} 檔 —
+                <a href="/tw">看完整清單 →</a></div>
+            {% endif %}
+            {% else %}
+            <div class="mk-empty">目前沒有符合條件的標的。策略寧可不出手，也不勉強進場。</div>
+            {% endif %}
+        </div>
 
+        {# ── 台股 50 漲跌 #}
         <div class="card">
-                <div class="mk-h"><h2>📊 台股 50 漲跌</h2>
-                    <span class="mk-when" id="tw-breadth">—</span>
-                </div>
-                <div class="mv" id="mv-tw"><div class="mk-empty">載入中…</div></div>
+            <div class="ph"><h2>📊 台股 50 漲跌</h2>
+                <span class="ph-m" id="tw-breadth">—</span>
             </div>
+            <div id="bar-tw"></div>
+            <div class="mv" id="mv-tw"><div class="mk-empty">載入中…</div></div>
+        </div>
 
+        {# ── 美股 100 漲跌 #}
         <div class="card">
-                <div class="mk-h"><h2>📊 美股 100 漲跌</h2>
-                    <span class="mk-when" id="us-breadth">—</span>
-                </div>
-                <div class="mv" id="mv-us"><div class="mk-empty">載入中…</div></div>
+            <div class="ph"><h2>📊 美股 100 漲跌</h2>
+                <span class="ph-m" id="us-breadth">—</span>
             </div>
+            <div id="bar-us"></div>
+            <div class="mv" id="mv-us"><div class="mk-empty">載入中…</div></div>
+        </div>
     </div>
 
     <div class="foot">
         資料僅供參考，不構成投資建議。台股掃描每個交易日更新一次，美股為前一交易日收盤。
-        {% if invite_url %}<br><a href="{{ invite_url }}" style="color:#00d2ff;">加入 Telegram 群組看即時訊號 →</a>{% endif %}
+        {% if invite_url %}<br><a href="{{ invite_url }}">加入 Telegram 群組看即時訊號 →</a>{% endif %}
     </div>
 </div>
 <script>
@@ -327,7 +368,9 @@
     function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){
         return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
     function pct(v){ return (v>=0?'+':'') + v.toFixed(2) + '%'; }
-    function cls(v){ return v>0?'up':(v<0?'dn':'fl'); }   /* 台股習慣：紅漲綠跌 */
+    /* Western convention, the same one every other board on this site uses:
+       up is green. Both halves of this page and both other tabs agree. */
+    function cls(v){ return v>0?'up':(v<0?'dn':'fl'); }
 
     var DATA = null;
 
@@ -339,9 +382,19 @@
         }).join('') + '</div>';
     }
 
+    /* The advancer/decliner split as a bar. The counts were already printed in
+       the header; a 71/29 reads instantly as a shape and slowly as two
+       numbers. Same component /us uses for the S&P 100. */
+    function breadthBar(d){
+        if(!d.total) return '';
+        var u = d.advancers/d.total*100, x = d.decliners/d.total*100;
+        return '<div class="bar"><div class="b-up" style="width:'+u.toFixed(1)+'%"></div>'+
+               '<div class="b-dn" style="width:'+x.toFixed(1)+'%"></div></div>';
+    }
+
     function paint(){
         if(!DATA) return;
-        [['tw','mv-tw','tw-breadth'],['us','mv-us','us-breadth']].forEach(function(x){
+        [['tw','mv-tw','tw-breadth','bar-tw'],['us','mv-us','us-breadth','bar-us']].forEach(function(x){
             var d = DATA[x[0]] || {}, el = document.getElementById(x[1]);
             if (d.error || !(d.up||[]).length) {
                 el.innerHTML = '<div class="mk-empty">'+(d.error ? '資料暫時無法取得' : '尚無報價')+'</div>';
@@ -350,6 +403,7 @@
             }
             var b = document.getElementById(x[2]);
             if (d.total) b.textContent = '上漲 ' + d.advancers + ' · 下跌 ' + d.decliners + ' / ' + d.total;
+            document.getElementById(x[3]).innerHTML = breadthBar(d);
         });
     }
 

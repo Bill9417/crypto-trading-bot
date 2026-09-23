@@ -2,12 +2,22 @@
 📓 S7 大幣波段 track record — percent per trade, the unit the claim is in.
 
 MEDIAN MATTERS MORE HERE THAN ANYWHERE ELSE in this project, and it is why
-this rule was picked: its median trade is +2.395%, not negative like almost
-everything else measured. A book that reported only the mean could not tell
-the two apart, and they are completely different things to hold.
+this rule was picked: its median trade is POSITIVE, unlike almost everything
+else measured here. A book that reported only the mean could not tell the two
+apart, and they are completely different things to hold.
 
-The card says +0.413% a trade over a ~3 day hold, so that is what is recorded.
-Borrowing the R machinery would mean inventing a stop this rule does not have,
+⚠️ NO FIGURES QUOTED IN THIS DOCSTRING, deliberately. It carried two wrong
+ones, both found 2026-09-09:
+
+  · "median +2.395%" was the pre-2026-09-06 study on the OLD exit (SMA5/10d).
+    The rule has run SMA20/20d since 09-03; the median is +4.769%.
+  · "+0.413% a trade over a ~3 day hold" is **S6's** card, pasted into S7's
+    book. S7's own figures are +3.097% over a 9.8 day hold — a 7x error on
+    the number this file exists to record against.
+
+The one copy is `_s7_params()["measured"]` in app.py, which /strategies and
+/desk both read. Percent per trade is the unit, and that much is structural:
+borrowing the R machinery would mean inventing a stop this rule does not have,
 and the live book would answer a question the card never asked.
 
 MEDIAN BESIDE THE MEAN, always. This rule wins 67% of the time with small

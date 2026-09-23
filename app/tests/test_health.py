@@ -27,8 +27,11 @@ def test_pipeline_no_data_yet(tmp_path, monkeypatch):
     monkeypatch.setattr(backup_state, "BACKUP_DIR", str(tmp_path / "backups"))
 
     p = A._build_pipeline(str(tmp_path), datetime.now())
-    assert p["line"] == {"enabled": False, "used": None, "limit": None,
-                         "checked_ago_sec": None}
+    assert {k: p["line"][k] for k in ("enabled", "used", "limit", "checked_ago_sec")} \
+        == {"enabled": False, "used": None, "limit": None, "checked_ago_sec": None}
+    # "192/200" reads as plenty when a push actually costs 4 — /health has to
+    # carry the number the owner can act on.
+    assert "pushes_left" in p["line"] and "members" in p["line"]
     assert p["site_link"] == {"url": ""}
     assert p["backup"]["exists"] is False
 

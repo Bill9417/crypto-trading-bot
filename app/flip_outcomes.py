@@ -154,6 +154,16 @@ def record(sig: dict, store: dict = None, now_ts: float = None,
         # disagreed" — the distinction this repo has now got wrong five times.
         "tf5": sig.get("tf5"),
         "with_trend": sig.get("with_trend"),
+        # WHICH zone trade this was. zones.consider() has always sent these,
+        # and this row dropped them — so the book could not say whether a
+        # result came from a level that HELD (bounce) or one that BROKE, which
+        # the indicator draws as different shapes and which measured 0.27R
+        # apart in the replay. The card could not say it either. None on a
+        # flip, where none of them apply.
+        "signal_kind": sig.get("signal_kind"),
+        "role": sig.get("role"),
+        "strength": sig.get("strength"),
+        "tunnel": sig.get("tunnel"),
         # settle() measures from the bar AFTER this one.
         "bar_ts": int(sig.get("ts") or 0), "fired_ts": now_ts,
     }
@@ -319,6 +329,31 @@ def web_view(store: dict = None, limit: int = 20) -> dict:
     # one position, not two.
     recent_rows = [r for r in _one_per_symbol(store.get("recent"))
                    if r.get("symbol") not in open_syms]
+    # `recent` is a copy of each row AS IT WAS RECORDED. It never learns how
+    # the trade ended, so every card built from it was drawn as a live setup:
+    # measured 2026-09-13, all 20 recent zone cards were trades the book had
+    # already closed — 19 stopped out, one at target, up to 26 hours old —
+    # and each carried a verdict computed from TODAY's price (「仍有空間」 on a
+    # trade that hit its stop at 4am). The outcome is joined here, from the
+    # same book, so a card can only call a trade live if the book does.
+    by_key = {c.get("key"): c for c in (store.get("closed") or [])}
+    open_keys = set((store.get("open") or {}).keys())
+    joined = []
+    for r in recent_rows:
+        c = by_key.get(r.get("key"))
+        if c is not None:
+            r = {**r, "state": "closed",
+                 **{k: c.get(k) for k in ("outcome", "r", "r_gross", "exit_ts",
+                                          "exit_price", "mfe", "mae", "bars")}}
+        elif r.get("key") in open_keys:
+            r = {**r, "state": "open"}
+        else:
+            # Neither open nor in the (pruned) closed window. NOT "open": a
+            # row we cannot place must not be drawn as a live trade.
+            r = {**r, "state": "unknown"}
+        joined.append(r)
+    recent_rows = joined
+    open_rows = [{**r, "state": "open"} for r in open_rows]
     return {
         "recent": recent_rows[:limit],
         "open": open_rows,

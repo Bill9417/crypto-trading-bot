@@ -53,7 +53,7 @@ def page():
                                      "domain": "127.0.0.1", "path": "/"}])
         for path in ("**/api/bybit", "**/api/account", "**/api/account/**"):
             pg.route(path, lambda route: route.abort())
-        pg.goto(f"http://127.0.0.1:{port}/trades",
+        pg.goto(f"http://127.0.0.1:{port}/desk",
                 wait_until="domcontentloaded")
         pg.wait_for_timeout(2500)
         yield pg

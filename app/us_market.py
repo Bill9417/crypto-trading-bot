@@ -698,8 +698,8 @@ def tick() -> bool:
     sent = telegram_utils.send_message(msg or plain, parse_mode="HTML" if msg else None,
                                        force=True, channel="twstocks")
     import line_push
-    if line_push.enabled():                # 爸爸的 LINE — plain text, pre-open
-        line_push.send(plain)
+    if line_push.enabled():                # 爸爸的 LINE — the ONE daily push:
+        line_push.send_morning_brief(plain, now)   # 美股收盤 ＋ 今日台股計畫
 
     state["last_run_date"] = today
     state["last_plain"] = plain            # served by the LINE 「美股」 command

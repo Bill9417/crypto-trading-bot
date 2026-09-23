@@ -273,9 +273,28 @@ def test_feed_ages_endpoint_reports_the_truth():
 def test_every_watched_file_belongs_to_a_real_producer():
     """A feed pointing at a file nothing writes would never push, and would
     look exactly like a quiet scanner."""
-    missing = [f"{feed}:{name}" for feed, name in L.FEEDS.items()
-               if not os.path.exists(os.path.join(APP_DIR, name))]
+    missing = [f"{feed}:{one}" for feed, name in L.FEEDS.items()
+               for one in L._paths(name)
+               if not os.path.exists(os.path.join(APP_DIR, one))]
     assert not missing, f"watched files that do not exist: {missing}"
+
+
+def test_a_multi_file_feed_ages_from_its_NEWEST_writer():
+    """📐 中樞 is fed by two writers on very different clocks — a daily sweep
+    that rewrites the readings and an engine that records a fire maybe once a
+    week. The card renders both, so it changes when EITHER writes, and its age
+    is however long ago that was. Taking the oldest instead would stamp a
+    freshly-scanned card with however long it had been since it last fired.
+    """
+    import time
+    name = L.FEEDS["czsc"]
+    assert not isinstance(name, str), "czsc must watch both of its state files"
+    stamps = [os.path.getmtime(os.path.join(APP_DIR, one))
+              for one in L._paths(name)
+              if os.path.exists(os.path.join(APP_DIR, one))]
+    if len(stamps) < 2:
+        return                      # one of them has never been written yet
+    assert abs(L.ages()["czsc"] - (time.time() - max(stamps))) < 2.0
 
 
 def test_the_nav_loads_live_js_after_poll_js():
@@ -321,29 +340,55 @@ def test_live_js_runs_and_exposes_its_api():
     with no trigger at all, and the page would look fine."""
     if shutil.which("node") is None:
         pytest.skip("node not installed")
+    # i18n.js is loaded FIRST because that is the real dependency: live.js's
+    # human() delegates to window.wolfAgoSec rather than carrying a second copy
+    # of the unit strings. Running live.js alone here reported an empty age and
+    # said nothing was wrong — a harness that is not the page tests a program
+    # that does not ship.
     shim = """
     global.window = global;
-    global.document = { querySelector: () => null, addEventListener: () => {},
-                        createElement: () => ({ style: {} }) };
+    global.__LANG = null;
+    global.localStorage = { getItem: () => global.__LANG, setItem: () => {} };
+    global.document = { querySelector: () => null, querySelectorAll: () => [],
+                        addEventListener: () => {}, documentElement: {},
+                        body: {}, createElement: () => ({ style: {} }),
+                        createTreeWalker: () => ({ nextNode: () => null }) };
+    global.MutationObserver = function () {
+        return { observe: () => {}, disconnect: () => {} }; };
     global.setInterval = () => {};
+    global.setTimeout = () => {};
     """
+    i18n = open(os.path.join(APP_DIR, "static", "i18n.js"), encoding="utf-8").read()
     src = open(os.path.join(APP_DIR, "static", "live.js"), encoding="utf-8").read()
-    prog = shim + src + """
+    prog = shim + i18n + src + """
     console.log(JSON.stringify({
       live: typeof window.wolfLive,
       age: window.wolfLiveInfo.age('nope'),
       near: window.wolfLiveInfo.human(5),
       far: window.wolfLiveInfo.human(7200),
       connected: window.wolfLiveInfo.connected()
+    }));
+    global.__LANG = 'zh';
+    console.log(JSON.stringify({
+      near: window.wolfLiveInfo.human(5),
+      far: window.wolfLiveInfo.human(7200)
     }));"""
     p = subprocess.run(["node", "-e", prog], capture_output=True, text=True,
                        timeout=30)
     assert p.returncode == 0, p.stderr
-    d = json.loads(p.stdout.strip().split("\n")[-1])
+    lines = [ln for ln in p.stdout.strip().split("\n") if ln.startswith("{")]
+    d, zh = json.loads(lines[-2]), json.loads(lines[-1])
     assert d["live"] == "function"
     assert d["age"] is None, "an unknown feed reported an age"
-    assert d["near"] == "剛更新" and "小時前" in d["far"]
     assert d["connected"] is False, "claimed connected with no EventSource"
+    # No stored preference means English — getLang() defaults to "en" — so this
+    # is what a first-time visitor's freshness chip actually says. The previous
+    # version asserted 剛更新 here, which was the behaviour of live.js with its
+    # language helper UNDEFINED, not of the page.
+    assert d["near"] == "just now" and "h ago" in d["far"], d
+    assert zh["near"] == "剛更新" and "小時前" in zh["far"], (
+        "live.js no longer reaches the shared formatter in i18n.js — every "
+        f"freshness chip on the site would render empty or English: {zh}")
 
 
 # ── what the age chips found ─────────────────────────────────────────────────

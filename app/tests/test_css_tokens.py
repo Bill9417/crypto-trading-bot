@@ -62,6 +62,56 @@ def test_no_template_uses_a_token_that_was_never_defined():
     assert not missing, f"undefined --wolf-* tokens: {missing}"
 
 
+# ── the same hole, one prefix over ──────────────────────────────────────────
+# The check above only ever looked at --wolf-*. Pages also declare PRIVATE
+# tokens (--u-gold, --r-card, --d-muted, --t-blue …) and use them bare, and
+# those fail in exactly the same silent way. It bit during the 2026-09-11
+# palette pass: rewriting a :root dropped the trailing declarations on two
+# multi-declaration lines, leaving --u-gold, --u-slate, --u-text, --u-short
+# and --u-radius undefined. /universe still rendered — with an invalid
+# background, invalid text colour and no radius — which is precisely the
+# "reads as a design choice rather than a typo" shape this file exists for.
+
+_ANY_DECL = re.compile(r"(--[a-z0-9-]+)\s*:")
+_ANY_BARE = re.compile(r"var\(\s*(--[a-z0-9-]+)\s*\)")
+# Set by JS at runtime or by an inline style="--x:…" on an element, so a
+# stylesheet declaration is not where they come from.
+_RUNTIME = {"--score", "--ring", "--tc", "--ec", "--pk-c", "--wv-c", "--w",
+            "--bar", "--pct", "--c", "--h", "--sz", "--deg", "--col", "--fill",
+            "--x", "--y", "--n", "--i", "--d", "--v", "--u", "--gap"}
+
+
+def _page_defines(src):
+    return set(_ANY_DECL.findall(src))
+
+
+def test_no_template_uses_a_private_token_it_never_defines():
+    css = open(CSS, encoding="utf-8").read()
+    shared = _page_defines(css)
+    bad = {}
+    for name in sorted(os.listdir(TPL)):
+        if not name.endswith(".html"):
+            continue
+        src = open(os.path.join(TPL, name), encoding="utf-8").read()
+        # Partials are included INTO a page, so they legitimately read tokens
+        # the including page defines.
+        if name.startswith("_"):
+            continue
+        used = set(_ANY_BARE.findall(src))
+        known = shared | _page_defines(src) | _RUNTIME
+        # a partial this page includes may define more
+        for inc in re.findall(r"include\s+'([^']+)'", src):
+            ip = os.path.join(TPL, os.path.basename(inc))
+            if os.path.exists(ip):
+                known |= _page_defines(open(ip, encoding="utf-8").read())
+        gap = sorted(t for t in used - known)
+        if gap:
+            bad[name] = gap
+    assert not bad, (
+        "tokens used bare but defined nowhere — every rule that reads one of "
+        f"these is INVALID, not merely unstyled: {bad}")
+
+
 # ── the nav reads in both languages ─────────────────────────────────────────
 def test_every_sidebar_label_has_a_chinese_translation():
     """The sidebar is authored in English and translated by i18n.js's DICT.

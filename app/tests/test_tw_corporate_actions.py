@@ -94,7 +94,11 @@ def test_ordinary_float_noise_does_not_rescale_anything():
            "sl": 22.67, "tp": 26.88}
     before = dict(rec)
     assert T.adjust_for_corporate_action(rec, _bars([24.250000381, 24.3])) == 1.0
-    assert rec == before and "adj_ratio" not in rec
+    assert "adj_ratio" not in rec, "float noise triggered a rescale"
+    # The anchor IS recorded — "did not rescale" is not the same claim as "did
+    # not check". Everything a reader trades off must be untouched.
+    assert {k: v for k, v in rec.items() if k != "adj_ref_close"} == before
+    assert rec["adj_ref_close"] == 24.250000381
 
 
 def test_a_missing_signal_bar_changes_nothing():
@@ -132,12 +136,26 @@ def test_no_live_setup_is_off_its_own_price_scale():
         pytest.skip("no state file")
     with open(path, encoding="utf-8") as f:
         setups = (json.load(f) or {}).get("active_setups") or []
-    bad = [s for s in setups if isinstance(s.get("adj_ratio"), (int, float))
-           and abs(s["adj_ratio"] - 1.0) > T.ADJ_TOL and not s.get("hit")]
-    # A row carrying adj_ratio has ALREADY been repaired; this only fails if
-    # one is still marked as needing it, which would mean the rescale ran and
-    # did not take.
-    assert not bad, f"setups still off-scale after a rescale: {[s['code'] for s in bad]}"
+    # `adj_ratio` is PROVENANCE — the ratio that WAS applied — and it stays on
+    # the row forever. This guard used to read it as "still needs adjusting",
+    # so the first genuinely repaired row (2890 永豐金, 2026-09-07) failed it
+    # even though its ref matched its signal-bar close to 1.000000. A guard
+    # that fires on success blocks every deploy and teaches you to ignore it.
+    #
+    # The checkable invariant is the ANCHOR: adjust_for_corporate_action stores
+    # the close `ref` was taken from, and after a repair the two agree by
+    # construction. They disagree only if a repair did not take, or if
+    # something moved `ref` without going back through the rescaler.
+    bad = []
+    for s in setups:
+        anchor, ref = s.get("adj_ref_close"), s.get("ref")
+        if not isinstance(anchor, (int, float)) or not anchor:
+            continue          # written before the anchor existed; next scan fills it
+        if not isinstance(ref, (int, float)) or not ref:
+            continue
+        if abs(ref / anchor - 1.0) > T.ADJ_TOL and not s.get("hit"):
+            bad.append((s["code"], ref, anchor))
+    assert not bad, f"ref no longer matches the close it was taken from: {bad}"
 
 
 # ── the digest must carry its baseline ─────────────────────────────────────
@@ -309,3 +327,85 @@ def test_unresolved_is_counted_but_never_scored():
     assert st["scored"] == 1, "an unresolved row was scored"
     assert st["timeouts"] == 0, "unresolved was folded into timeouts"
     assert st["avg_r"] == pytest.approx(1.6), "the average was diluted by an unscored row"
+
+
+# ── the record must be measured the way the backtest beside it is ──────────
+
+def test_the_record_is_net_of_costs():
+    """The record block sits DIRECTLY under a backtest headed "5 年真實回測，
+    扣掉台股手續費與證交稅". The record was gross, so the two numbers a reader
+    compares side by side were measured differently — and the record was the
+    flattering one.
+
+    Measured on the nine settled rows: +9.20R gross, +8.66R net, so 0.060R per
+    trade. Small here only because TW stops are wide (5.9% to 17.3%); on a
+    tight stop the same 0.585% is a much bigger slice of R.
+    """
+    rows = [{"kind": "tp", "r": 2.0, "entry": 100.0, "sl": 90.0,
+             "date": "2026-08-01", "exit_date": "2026-08-10"}]
+    st = T.record_stats(rows)
+    # The stop is 10% of price, so 0.585% of price is 0.0585R. The stats
+    # ROUND their aggregates to 2dp, so the exact value is asserted on
+    # cost_r_of() and the aggregate only has to be consistent with it.
+    assert T.cost_r_of(rows[0]) == pytest.approx(0.0585, abs=1e-6)
+    assert st["gross_r"] == pytest.approx(2.0)
+    assert st["cost_r"] > 0, "no cost was charged at all"
+    assert st["total_r"] == pytest.approx(st["gross_r"] - st["cost_r"], abs=0.01)
+    assert st["avg_r"] < st["avg_gross_r"]
+
+
+def test_a_tight_stop_pays_more_of_its_own_R():
+    """R is (entry - stop), so a fixed percentage cost is a bigger fraction of
+    R on a tight stop. Charging a flat R everywhere would understate exactly
+    the trades where cost matters most."""
+    wide = T.cost_r_of({"entry": 100.0, "sl": 80.0})     # 20% stop
+    tight = T.cost_r_of({"entry": 100.0, "sl": 97.0})    # 3% stop
+    assert tight > wide * 5, f"tight {tight:.3f} vs wide {wide:.3f}"
+
+
+def test_the_cost_rate_is_the_one_the_page_quotes():
+    """Three places state this number — the page, the digest and the ledger.
+    They read one source so they cannot drift."""
+    import inspect
+    assert "NULL_STUDY" in inspect.getsource(T.cost_r_of)
+    assert T.cost_r_of({"entry": 100.0, "sl": 90.0}) == pytest.approx(
+        T.NULL_STUDY["cost_pct"] / 10.0, abs=1e-6)
+
+
+def test_an_unmeasurable_stop_costs_nothing_rather_than_a_guess():
+    """No entry or an inverted stop means the cost is unknown. Inventing one
+    would be a fabricated reading in the other direction."""
+    for bad in ({}, {"entry": None, "sl": 90.0}, {"entry": 100.0, "sl": None},
+                {"entry": 90.0, "sl": 100.0}, {"entry": 0.0, "sl": 0.0}):
+        assert T.cost_r_of(bad) == 0.0
+
+
+def test_the_cost_is_derived_at_read_time_not_frozen_into_rows():
+    """Every row already carries the entry and the stop, so old rows are costed
+    correctly without rewriting the ledger, and a rate change re-costs the
+    whole history rather than only what came after it."""
+    import json
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    path = os.path.join(root, "tw_outcomes.json")
+    if not os.path.exists(path):
+        pytest.skip("no ledger")
+    with open(path, encoding="utf-8") as f:
+        rows = json.load(f)
+    assert not any("net_r" in r for r in rows), \
+        "a net figure was frozen into the rows; a rate change would then " \
+        "leave the history costed at the old rate"
+    st = T.record_stats(rows)
+    assert st["cost_r"] > 0, "the shipped ledger is not being costed at all"
+
+
+def test_the_page_says_the_record_is_net():
+    import re
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, "templates", "tw.html"), encoding="utf-8") as f:
+        tpl = f.read()
+    seg = tpl[tpl.index('class="rtitle"'):]
+    seg = seg[:seg.index("{% endif %}", seg.index("avg_r"))]
+    code = re.sub(r"\{#.*?#\}", "", seg, flags=re.S)
+    assert "record.gross_r" in code and "record.cost_r" in code, \
+        "the page shows a net total with no sign that a cost was taken"
+    assert "已扣" in code, "the average is not labelled as net"

@@ -239,3 +239,146 @@ def test_no_key_carries_html_markup():
     支撐翻壓力 verdict line."""
     bad = [k for k in T.table() if "<" in k and ">" in k]
     assert not bad, f"keys with markup can never match a text node: {bad}"
+
+
+# ── one "time ago", for the whole site ──────────────────────────────────────
+# Measured 2026-09-11: EIGHT implementations across four templates plus
+# static/live.js, giving FIVE different answers for the same elapsed time —
+# 90分前, 90 分鐘前, 90m ago, 1.5h ago — so the same ninety minutes read
+# differently depending on which card you were looking at. Four of them were
+# hardcoded ENGLISH and printed it on a 中文 page (/health's every freshness
+# stamp, /strategy2's scan age, /market's news and events, /stocks' quote age);
+# one had no days branch and reported a three-day-old signal as "72h ago";
+# two disagreed about when "days" starts (24h vs 48h), so a 30-hour-old call
+# read "1 天前" on /receipts and "30小時前" on the dashboard.
+#
+# It lives in static/i18n.js because the string is language-dependent and that
+# is the file that knows the language. Everything else delegates.
+
+_UNITS = ("秒前", "分前", "分鐘前", "小時前", "天前",
+          "s ago", "m ago", "min ago", "h ago", "d ago")
+
+
+def _no_comments(src, js=True):
+    """Prose naming the bug is not the bug. This repo has shipped four tests
+    that matched their own commentary."""
+    import re
+    src = re.sub(r"/\*.*?\*/", " ", src, flags=re.S)
+    src = re.sub(r"\{#.*?#\}", " ", src, flags=re.S)
+    src = re.sub(r"^\s*(//|#).*$", " ", src, flags=re.M)
+    src = re.sub(r"(?<![:'\"])//[^\n'\"]*$", " ", src, flags=re.M)
+    return src
+
+
+def test_the_shared_formatter_is_the_only_one_that_names_a_unit():
+    import os
+    import re
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    canon = open(os.path.join(here, "static", "i18n.js"), encoding="utf-8").read()
+    assert "window.wolfAgo" in canon and "window.wolfAgoSec" in canon, \
+        "the shared formatter is gone — every page will grow its own again"
+
+    # Listed by name, with the reason, because an exemption nobody can see is
+    # a hole. None of these is a formatter.
+    ALLOWED = {
+        # 「近 10 天」 followed by 「前 2%」 — two phrases that happen to touch.
+        # Not a duration at all.
+        ("index.html", "天前"),
+        # A fixed-window LABEL for the Fear & Greed delta ("vs 7d ago"), not a
+        # computed age, and already bilingual through wolfT.
+        ("index.html", "d ago"),
+        # live.js's tooltip carries the EXACT seconds on purpose — the chip
+        # beside it is the rounded one. Routing this through the shared
+        # formatter would round away the thing the tooltip exists to show.
+        ("live.js", "秒前"), ("live.js", "s ago"),
+    }
+    offenders = {}
+    for root, names in ((os.path.join(here, "templates"), os.listdir(os.path.join(here, "templates"))),
+                        (os.path.join(here, "static"), os.listdir(os.path.join(here, "static")))):
+        for name in sorted(names):
+            if name == "i18n.js" or name == "i18n_zh_en.js":
+                continue          # the canonical, and the generated phrase table
+            if not (name.endswith(".html") or name.endswith(".js")):
+                continue
+            src = _no_comments(open(os.path.join(root, name), encoding="utf-8").read())
+            hits = sorted({u for u in _UNITS
+                           if (name, u) not in ALLOWED
+                           and re.search(r"['\"`][^'\"`]*" + re.escape(u), src)})
+            if hits:
+                offenders[name] = hits
+    assert not offenders, (
+        "these files spell out a relative-time unit themselves instead of "
+        f"calling wolfAgo / wolfAgoSec: {offenders}")
+
+
+def test_the_formatter_answers_in_the_page_language():
+    """Four of the eight copies were hardcoded English, which is invisible to
+    anyone reading the site in English and wrong for everyone else."""
+    import os
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    src = open(os.path.join(here, "static", "i18n.js"), encoding="utf-8").read()
+    body = src[src.index("function _elapsed"):src.index("window.wolfAgoSec")]
+    for zh, en in (("秒前", "s ago"), ("分前", "m ago"),
+                   ("小時前", "h ago"), ("天前", "d ago"),
+                   ("剛更新", "just now")):
+        assert zh in body and en in body, f"{zh}/{en} missing from the formatter"
+    assert "getLang()" in body, "the formatter does not read the page language"
+
+
+# ── one price format ────────────────────────────────────────────────────────
+# Measured 2026-09-13: SEVEN implementations that disagreed. 0.0012345 rendered
+# as $0.0012345 (wolfPx, 7dp), 0.001235 (/coin, 4 significant figures, no $),
+# $0.001235 (/desk, 6dp trailing zeros stripped), 0.0012345 (/reality, 7dp, no
+# $) and 0.00123450 (a fourth copy inside index.html, 8dp). The same number,
+# five ways, on pages a reader moves between.
+#
+# /performance is how it surfaced: it called wolfPx, which only index.html
+# defined, so its trade log rendered EMPTY with a console error — a helper one
+# page can see is a helper every other page re-writes or crashes on.
+
+def test_only_the_shared_price_formatter_defines_the_scale():
+    import os
+    import re
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    canon = open(os.path.join(here, "static", "i18n.js"), encoding="utf-8").read()
+    assert "window.wolfPx" in canon, "the shared price formatter is gone"
+
+    # The decimal ladder, spelled out, is the thing that must exist once.
+    ladder = re.compile(r">=\s*1000\s*\?|>= 0\.01 \?|toPrecision\(4\)")
+    # /stocks is a different asset class and a deliberate exception: TW and US
+    # share prices are quoted to 2dp WITH thousands separators (2,410.00), and
+    # its formatter takes the precision from its caller. Applying the crypto
+    # ladder there would print 2410.000 for 台積電, which is not how anyone
+    # quotes a stock. Named here so the exception is visible rather than an
+    # omission.
+    ALLOWED = {("stocks.html", "fmtPx")}
+    offenders = {}
+    for sub in ("templates", "static"):
+        d = os.path.join(here, sub)
+        for name in sorted(os.listdir(d)):
+            if name in ("i18n.js", "i18n_zh_en.js"):
+                continue
+            if not (name.endswith(".html") or name.endswith(".js")):
+                continue
+            src = _no_comments(open(os.path.join(d, name), encoding="utf-8").read())
+            # a price formatter is a function that BUILDS the ladder itself
+            for m in re.finditer(r"function\s+(px|wolfPx|fmtPx)\s*\([^)]*\)\s*\{"
+                                 r"(?:[^{}]|\{[^{}]*\})*\}", src, re.S):
+                if (ladder.search(m.group(0)) and "wolfPx" not in m.group(0)
+                        and (name, m.group(1)) not in ALLOWED):
+                    offenders.setdefault(name, []).append(m.group(1))
+    assert not offenders, (
+        "these files build their own price scale instead of calling wolfPx: "
+        f"{offenders}")
+
+
+def test_the_shared_formatter_can_drop_the_dollar_sign():
+    """Half the call sites print a price inside a sentence or under a column
+    that already carries the unit. Without this they each kept their own copy
+    just to omit one character."""
+    import os
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    src = open(os.path.join(here, "static", "i18n.js"), encoding="utf-8").read()
+    body = src[src.index("window.wolfPx"):src.index("window.wolfT")]
+    assert "bare" in body, "there is no way to get a price without the $"
+    assert 'return "—"' in body, "a missing price would render as a number"

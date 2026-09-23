@@ -14,6 +14,10 @@
         <span class="picks-dim">追蹤中 {{ picks.open_count }} 檔，開盤後才知道有沒有到價</span></div>
 
     {% elif picks.ready %}
+    {# A grid, not a stack: five one-line rows down the middle of a 1180px page
+       is four fifths empty screen. minmax(min(100%,300px),1fr) collapses to the
+       single column the phone had, with no breakpoint of its own. #}
+    <div class="picks-rows">
     {% for r in picks.ready %}
     <div class="pick-row in">
         <div class="pick-name"><b>{{ r.name }}</b> <span class="picks-dim">{{ r.code }}</span>
@@ -27,6 +31,7 @@
         {% if r.why %}<div class="picks-dim">{{ r.why }}</div>{% endif %}
     </div>
     {% endfor %}
+    </div>
 
     {% else %}
     {# The honest default. A pullback strategy waits; most days nothing is at

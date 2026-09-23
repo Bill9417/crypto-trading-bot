@@ -144,8 +144,44 @@ def test_the_records_move_to_one_legend_but_do_not_disappear():
     out = T.rank(v, now=10)
     srcs = [x["src"] for x in out["legend"]]
     assert "s2" in srcs
-    assert any(x["record"] == T.RECORD["s2"] for x in out["legend"])
+    # record(), not RECORD: the legend reads the live book. See the test below
+    # for why that distinction is the point rather than an implementation
+    # detail this test happens to know about.
+    assert any(x["record"] == T.record()["s2"] for x in out["legend"])
     assert out["legend"][0]["label"] == "S2"
+
+
+def test_the_legend_quotes_the_book_and_not_the_frozen_string():
+    """A number copied out of a moving ledger is stale the moment it moves.
+
+    Measured 2026-09-20 the two literals had drifted this far from their own
+    books: s2 said −0.081R over 22,631 while the book said −0.024R over 27,652,
+    and flip said −0.18R over 397 while the book said −0.156R over 732. Both
+    understated the sample by thousands of settled trades, and the s2 line was
+    out by more than threefold — on the legend under 綜合前三名 and in every
+    /picks reply on Telegram.
+
+    daily_watch already learned this for the same two engines; this pins it for
+    the other page that quotes them.
+    """
+    live = T.record()
+    for key in ("s2", "flip"):
+        assert live[key] != T.RECORD[key], (
+            f"{key} is still quoting the frozen literal — record() did not "
+            f"reach the book")
+    # …and the ⭐ line must lead with the same settled figure rather than
+    # keeping its own copy of it.
+    assert live["flip"].split("（")[0][:14] in live["flip_full"]
+
+
+def test_an_unreadable_book_keeps_a_number_rather_than_going_blank(monkeypatch):
+    """Fail-soft, but never silent-empty: a legend with no record next to an
+    engine is exactly the shape this whole panel exists to prevent."""
+    monkeypatch.setattr(T, "_flip_live", lambda: (_ for _ in ()).throw(OSError("no book")))
+    monkeypatch.setattr(T, "_s2_live", lambda: None)
+    live = T.record()
+    assert live["s2"] == T.RECORD["s2"] and live["flip"] == T.RECORD["flip"]
+    assert all(live[k] for k in T.RECORD)
 
 
 def test_the_legend_only_lists_engines_actually_on_the_board():

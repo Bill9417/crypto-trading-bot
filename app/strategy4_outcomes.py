@@ -477,6 +477,11 @@ def stats(store: dict = None, segment: str = "all") -> dict:
     # resolved, which way did it resolve".
     row["hit_rate"] = 100.0 * tp / (tp + sl) if (tp + sl) else None
     row["verdict_zh"] = VERDICT_ZH.get(row.get("tag"), row.get("verdict") or "")
+    # The same verdict in two words, both languages, attached HERE so every
+    # consumer of a row gets the sentence and its short form together and
+    # cannot end up showing one without the other. See reality.short_words —
+    # the compact header chip on the engine panels reads these.
+    row["short_zh"], row["short_en"] = reality.short_words(row.get("tag"))
     return row
 
 

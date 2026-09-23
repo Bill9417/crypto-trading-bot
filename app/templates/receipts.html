@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="format-detection" content="telephone=no">
+    <title>Wolf Scanner — 警報追蹤</title>
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#0a0b0f">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Wolf">
+    <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/app.css?v={{ asset_ver }}">
+    <script src="/static/theme.js?v={{ asset_ver }}"></script>
+    <style>
+        /* ── 警報追蹤 (2026-09-10) ─────────────────────────────────────────
+           The rival product puts "方向確認後 ▲3.85%" on individual alert
+           cards and has no aggregate anywhere. That is the numerator without
+           the denominator. This page shows the same per-card number AND the
+           distribution behind it, so the layout puts the aggregate FIRST and
+           the cards second — the opposite emphasis, on purpose. */
+        :root {
+        /* Aliases, 2026-09-11. These names stay because the rules below
+           use them everywhere; the VALUES now come from app.css, so this
+           page cannot drift from the rest of the site again. See the
+           palette note in app.css for what was measured. */
+            --r-card: var(--wolf-card);
+            --r-border: var(--wolf-border);
+            --r-muted: var(--wolf-muted);
+            --r-dim: var(--wolf-dim);
+            --r-text: var(--wolf-text);
+            --r-good: var(--long);
+            --r-bad: var(--short);
+            --r-warn: var(--wolf-gold);
+        }
+        body {
+            margin: 0; background: var(--wolf-slate);
+            background-image: var(--page-bg-glow); min-height: 100vh;
+            color: var(--wolf-text);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+        .r-wrap { max-width: var(--page-max); margin: 0 auto; padding: 0 16px 64px; }
+        .r-in { max-width: 900px; }
+        .nav-standalone { position: sticky; top: 0; z-index: 40; margin: 0 -16px 20px; }
+
+        .r-head { padding: 6px 0 4px; }
+        .r-title { font-size: 1.5rem; font-weight: 800; letter-spacing: -.02em;
+                   margin: 0 0 6px; color: var(--r-text); }
+        .r-lede { font-size: .86rem; color: var(--r-muted); line-height: 1.65; margin: 0 0 4px; }
+        .r-sub { font-size: .78rem; color: var(--r-dim); font-variant-numeric: tabular-nums; }
+
+        .r-tabs { display: flex; gap: 6px; margin: 18px 0 14px; flex-wrap: wrap; }
+        /* 32px is the touch floor; 7px of padding put these at 30 and the
+           tabs are the only control on the page. */
+        .r-tab { padding: 9px 14px; border-radius: var(--r-sm); border: 1px solid var(--r-border);
+                 background: rgba(255,255,255,.03); color: var(--r-muted);
+                 font-size: .79rem; font-weight: 600; cursor: pointer; }
+        .r-tab.on { border-color: color-mix(in srgb, var(--wolf-gold) 40%, transparent); background: color-mix(in srgb, var(--wolf-gold) 10%, transparent);
+                    color: var(--r-warn); }
+
+        .r-kind { border: 1px solid var(--r-border); border-radius: var(--r-lg);
+                  background: var(--r-card); padding: 15px 16px; margin-bottom: 12px; }
+        .r-kind-h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+        .r-kind-t { font-size: 1.0rem; font-weight: 700; color: var(--r-text); margin: 0; }
+        .r-chip { font-size: .7rem; font-weight: 800; padding: 3px 9px; border-radius: var(--r-sm);
+                  letter-spacing: .03em; }
+        .v-probably-positive, .v-positive { background: color-mix(in srgb, var(--long) 14%, transparent); color: var(--r-good); }
+        .v-probably-negative, .v-negative { background: color-mix(in srgb, var(--short) 14%, transparent); color: var(--r-bad); }
+        .v-no-edge, .v-too-few { background: color-mix(in srgb, var(--wolf-gold) 13%, transparent); color: var(--r-warn); }
+
+        /* The comparison IS the content, so real and null sit on one row at
+           the same weight. A layout that made the real number big and the
+           null a footnote would be the rival's page with extra steps. */
+        .r-vs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+        .r-cell { padding: 11px 12px; border-radius: var(--r-md); background: rgba(255,255,255,.03);
+                  border: 1px solid var(--r-border); }
+        .r-cell b { display: block; font-size: 1.18rem; font-weight: 800;
+                    font-variant-numeric: tabular-nums; color: var(--r-text); margin-bottom: 3px; }
+        .r-cell span { font-size: .71rem; color: var(--r-dim); line-height: 1.4; display: block; }
+        .r-cell.edge b.pos { color: var(--r-good); } .r-cell.edge b.neg { color: var(--r-bad); }
+        .r-note { font-size: .76rem; color: var(--r-dim); line-height: 1.65; }
+        .r-note b { color: var(--r-muted); font-weight: 600; }
+
+        .r-cards { display: grid; gap: 8px; }
+        .r-c { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px;
+               padding: 11px 13px; border: 1px solid var(--r-border);
+               border-radius: var(--r-md); background: var(--r-card); }
+        .r-c-id { font-size: .95rem; font-weight: 700; color: var(--r-text); }
+        .r-c-id i { font-style: normal; font-size: .7rem; font-weight: 700; padding: 2px 7px;
+                    border-radius: var(--r-sm); margin-left: 7px; background: rgba(255,255,255,.07);
+                    color: var(--r-muted); }
+        .r-c-when { text-align: right; font-size: .72rem; color: var(--r-dim);
+                    font-variant-numeric: tabular-nums; }
+        .r-c-meta { grid-column: 1 / span 2; font-size: .75rem; color: var(--r-muted);
+                    font-variant-numeric: tabular-nums; }
+        .r-c-out { grid-column: 1 / span 2; margin-top: 5px; padding-top: 5px;
+                   border-top: 1px dashed rgba(255,255,255,.08); font-size: .77rem;
+                   color: var(--r-dim); font-variant-numeric: tabular-nums;
+                   display: flex; gap: 14px; flex-wrap: wrap; }
+        .r-c-out b { font-weight: 700; }
+        .r-c-out b.pos { color: var(--r-good); } .r-c-out b.neg { color: var(--r-bad); }
+
+        .r-empty { padding: 16px 14px; border: 1px dashed var(--r-border);
+                   border-radius: var(--r-md); font-size: .82rem; color: var(--r-muted); line-height: 1.6; }
+        .r-foot { margin-top: 22px; font-size: .74rem; color: var(--r-dim); line-height: 1.75; }
+        .r-sec-t { font-size: 1.02rem; font-weight: 700; color: var(--r-text); margin: 26px 0 10px; }
+
+        @media (max-width: 640px) {
+            .r-vs { grid-template-columns: 1fr; }
+            .r-title { font-size: 1.25rem; }
+        }
+    </style>
+</head>
+<body class="has-sidebar">
+    <div class="nav-standalone">{% include '_nav.html' %}</div>
+    <div class="r-wrap"><div class="r-in">
+        <div class="r-head">
+            <h1 class="r-title" id="r-title">📮 警報追蹤</h1>
+            <p class="r-lede" id="r-lede"></p>
+            <div class="r-sub" id="r-sub">載入中…</div>
+        </div>
+        <div class="r-tabs" id="r-tabs"></div>
+        <div id="r-kinds"></div>
+        <h2 class="r-sec-t" id="r-cards-t"></h2>
+        <div class="r-cards" id="r-cards"></div>
+        <div class="r-foot" id="r-foot"></div>
+    </div></div>
+
+<script>
+(function () {
+    "use strict";
+    // Own copy in both languages: every line here is a sentence built around a
+    // live number, which the shared ZH→EN phrase table cannot reach.
+    var ZH = (window.wolfLang ? window.wolfLang() : 'en') === 'zh';
+    function t(zh, en) { return ZH ? zh : en; }
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g,
+            function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; });
+    }
+    // Absent renders 「—」, never 0. A missing reading is not a reading of zero.
+    function num(v) { return (v === null || v === undefined || v === '') ? null : Number(v); }
+    function pct(v, dp) {
+        var n = num(v);
+        return (n === null || !isFinite(n)) ? '—'
+            : (n >= 0 ? '+' : '') + n.toFixed(dp === undefined ? 2 : dp) + '%';
+    }
+    function cls(v) {
+        var n = num(v);
+        return (n === null || !isFinite(n)) ? '' : (n > 0 ? 'pos' : n < 0 ? 'neg' : '');
+    }
+    /* Delegates — see static/i18n.js. This copy was already bilingual but
+       had its own thresholds (no seconds branch, and days from 24h rather
+       than 48h), so a 30-hour-old call read "1 天前" here and "30小時前" on
+       the dashboard. */
+    function ago(ts) {
+        return window.wolfAgo ? window.wolfAgo(ts, '—') : '—';
+    }
+
+    var DATA = null, HOURS = null, KIND = null;
+
+    function kindCard(s) {
+        var vcls = 'v-' + String(s.tag || 'too-few').replace(/ /g, '-');
+        var word = t(s.verdict_zh, s.verdict_en) || t('樣本不足', 'too few');
+        var rows = [
+            '<div class="r-kind-h">',
+            '<h3 class="r-kind-t">' + esc(t(s.zh, s.en)) + '</h3>',
+            '<span class="r-chip ' + vcls + '">' + esc(word) + '</span>',
+            '<span class="r-sub">' + esc(t(
+                '已結算 ' + s.n + ' 筆 / 共 ' + s.n_alerts + ' 則警報',
+                s.n + ' scored of ' + s.n_alerts + ' alerts')) + '</span>',
+            '</div>',
+            '<div class="r-vs">',
+            '<div class="r-cell"><b>' + pct(s.mean) + '</b><span>' +
+                esc(t('警報之後 · 平均', 'after the alert · mean')) + '</span></div>',
+            '<div class="r-cell"><b>' + pct(s.null_mean) + '</b><span>' +
+                esc(t('同幣種、同方向、往前挪 · 平均',
+                      'same coins, same side, shifted back · mean')) + '</span></div>',
+            '<div class="r-cell edge"><b class="' + cls(s.edge) + '">' + pct(s.edge) +
+                '</b><span>' + esc(t('差額 —— 唯一值得看的數字',
+                                     'the difference — the only number worth reading')) +
+                '</span></div>',
+            '</div>'];
+        var bits = [];
+        if (num(s.win) !== null) {
+            bits.push(t('勝率 ' + s.win + '%', s.win + '% went the right way'));
+        }
+        if (num(s.median) !== null) bits.push(t('中位數 ', 'median ') + pct(s.median));
+        // The rank IS the verdict, so it is printed rather than summarised.
+        if (s.rotations) {
+            bits.push(t(
+                '贏過 ' + s.beat + '/' + s.rotations + ' 個「往前挪」的排程',
+                'beat ' + s.beat + ' of ' + s.rotations + ' shifted schedules'));
+        }
+        if (num(s.null_lo) !== null && num(s.null_hi) !== null) {
+            bits.push(t('對照組落在 ', 'null spread ') +
+                      pct(s.null_lo) + ' … ' + pct(s.null_hi));
+        }
+        if (s.n_waiting) bits.push(t(s.n_waiting + ' 筆還沒到時間', s.n_waiting + ' still too new'));
+        if (s.n_no_direction) {
+            bits.push(t(s.n_no_direction + ' 筆沒有方向主張，不計分',
+                        s.n_no_direction + ' made no directional claim, unscored'));
+        }
+        if (s.n_unmeasurable) {
+            bits.push(t(s.n_unmeasurable + ' 筆無法取價', s.n_unmeasurable + ' had no usable price'));
+        }
+        rows.push('<div class="r-note">' + esc(bits.join(' · ')) + '</div>');
+        return '<div class="r-kind">' + rows.join('') + '</div>';
+    }
+
+    function card(r) {
+        var outs = [];
+        (DATA.horizons || []).forEach(function (h) {
+            var k = 'r_' + (+h) + 'h', v = r[k];
+            if (num(v) === null) return;
+            outs.push('<span>' + (+h) + t('小時後 ', 'h ') +
+                      '<b class="' + cls(v) + '">' + pct(v) + '</b></span>');
+        });
+        if (!outs.length) {
+            outs.push('<span>' + esc(r.dir
+                ? t('還在等結果', 'still waiting')
+                : t('沒有方向主張 —— 不計分', 'no directional claim — unscored')) + '</span>');
+        }
+        var side = !r.dir ? t('無方向', 'no call')
+                 : r.dir > 0 ? t('看漲', 'called up') : t('看跌', 'called down');
+        var m = r.meta || {}, bits = [];
+        if (m.state) bits.push(esc(m.state));
+        if (num(m.oi_pct) !== null) bits.push('OI ' + pct(m.oi_pct, 1));
+        if (num(m.pctile) !== null) bits.push('p' + Number(m.pctile).toFixed(0));
+        if (num(m.chg_1h) !== null) bits.push(t('一小時 ', '1h ') + pct(m.chg_1h, 1));
+        if (num(m.vol_mult) !== null) bits.push(t('量 ', 'vol ') + Number(m.vol_mult).toFixed(1) + '×');
+        if (m.kind) bits.push(esc(m.kind));
+        if (m.side) bits.push(esc(m.side));
+        return '<div class="r-c">' +
+            '<div class="r-c-id">' + esc(r.base || r.symbol || '—') +
+                '<i>' + esc(side) + '</i></div>' +
+            '<div class="r-c-when">' + esc(ago(r.ts)) + '</div>' +
+            '<div class="r-c-meta">' + esc(t(r.zh, r.en)) +
+                (bits.length ? ' · ' + bits.join(' · ') : '') + '</div>' +
+            '<div class="r-c-out">' + outs.join('') + '</div>' +
+            '</div>';
+    }
+
+    function render(d) {
+        DATA = d;
+        document.getElementById('r-title').textContent = t('📮 警報追蹤', '📮 Alert Follow-Through');
+        document.getElementById('r-lede').textContent = t(
+            '每一則警報發出時的價格都被記下來，然後對照後來真的發生什麼。' +
+            '對照組是「同一批幣、同一個方向、整個排程往前挪幾小時」 —— ' +
+            '因為警報是成群出現的，隨機抽時間會低估波動、讓雜訊看起來像優勢。',
+            'Every alert’s price is recorded when it fires, then checked against what actually ' +
+            'happened. The control is the same coins and the same side with the whole schedule ' +
+            'shifted back a few hours — alerts arrive in clusters, and drawing independent ' +
+            'random hours understates the variance until noise looks like an edge.');
+        var kinds = d.kinds || [];
+        document.getElementById('r-sub').textContent = t(
+            '共 ' + (d.total || 0) + ' 則已記錄 · 對照組 ' + (d.rotations || 0) +
+                ' 組，每組往前 ' + (d.lag_h || 0) + ' 小時',
+            (d.total || 0) + ' alerts recorded · ' + (d.rotations || 0) +
+                ' control schedules, ' + (d.lag_h || 0) + 'h apart');
+
+        // Horizon tabs. The answer CHANGES with the question, so the reader
+        // picks it rather than being handed whichever one flatters.
+        var tabs = (d.horizons || []).map(function (h) {
+            var on = (HOURS === null ? d.hours : HOURS) == h;
+            return '<button class="r-tab' + (on ? ' on' : '') + '" data-h="' + h + '">' +
+                   (+h) + t(' 小時後', 'h later') + '</button>';
+        }).join('');
+        var box = document.getElementById('r-tabs');
+        box.innerHTML = tabs;
+        Array.prototype.forEach.call(box.querySelectorAll('.r-tab'), function (b) {
+            b.onclick = function () { HOURS = Number(b.dataset.h); load(); };
+        });
+
+        document.getElementById('r-kinds').innerHTML = kinds.length
+            ? kinds.map(kindCard).join('')
+            : '<div class="r-empty">' + esc(t(
+                '還沒有記錄。警報一發出就會開始累積，最短的結果一小時後出現。',
+                'Nothing recorded yet. It starts accumulating the moment an alert fires; the ' +
+                'shortest reading appears an hour later.')) + '</div>';
+
+        // The cap is stated. A silently truncated list reads as "that is all
+        // of them", which is the claim this page exists to stop making.
+        var shown = (d.recent || []).length, total = d.recent_of || shown;
+        document.getElementById('r-cards-t').textContent = total > shown
+            ? t('最近 ' + shown + ' 則（共 ' + total + ' 則）',
+                'Latest ' + shown + ' of ' + total + ' calls')
+            : t('每一則說過的話', 'Every call, one by one');
+        var rec = d.recent || [];
+        document.getElementById('r-cards').innerHTML = rec.length ? rec.map(card).join('')
+            : '<div class="r-empty">' + esc(t('還沒有警報。', 'No alerts yet.')) + '</div>';
+
+        document.getElementById('r-foot').innerHTML = esc(t(
+            '判讀是一個「名次」，不是 p 值：對照組只有 ' + (d.rotations || 0) +
+            ' 組，能講的最細就是「贏過其中幾組」，解析度大約 1/' + ((d.rotations || 0) + 1) +
+            '。所以贏過全部只寫「偏正」，永遠不會寫成「正期望值」。' +
+            '每一則的「一小時後」是逐筆事實；上面的平均才是分佈。兩者都在，是因為只給前者' +
+            '等於只挑對的那幾張出來看。',
+            'The verdict is a RANK, not a p-value: with only ' + (d.rotations || 0) +
+            ' control schedules the finest statement available is "beat k of them", a resolution ' +
+            'of about 1/' + ((d.rotations || 0) + 1) + '. Beating all of them earns "probably ' +
+            'positive" and never "positive". Each card’s number is one fact; the averages above ' +
+            'are the distribution. Both are here because showing only the first is how you show ' +
+            'people the calls that worked.'));
+    }
+
+    function load() {
+        var q = HOURS ? ('?hours=' + HOURS) : '';
+        fetch('/api/followthrough' + q, { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(render)
+            .catch(function (e) {
+                document.getElementById('r-sub').textContent =
+                    t('載入失敗：', 'failed to load: ') + e;
+            });
+    }
+    load();
+    setInterval(function () { if (!document.hidden) load(); }, 180000);
+})();
+</script>
+</body>
+</html>

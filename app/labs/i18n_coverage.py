@@ -36,7 +36,7 @@ sys.path.insert(0, _APP)
 
 # Pages that must read as ONE language in whichever mode is active.
 BILINGUAL = ["/", "/market", "/flow", "/coin", "/universe", "/strategies",
-             "/funnel", "/performance", "/reality", "/trades", "/stocks",
+             "/funnel", "/performance", "/reality", "/desk", "/receipts", "/stocks",
              "/copy", "/account", "/bybit", "/health"]
 # Chinese by design — see the module docstring.
 CHINESE_ONLY = ["/tw", "/us", "/markets"]

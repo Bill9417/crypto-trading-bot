@@ -127,14 +127,6 @@ def test_an_interval_containing_zero_is_never_coloured_as_an_edge():
     assert _run("window.wolfTone(-0.001, 0.001)") == "flat"
 
 
-def test_an_absent_figure_does_not_borrow_the_stance_colour():
-    """Otherwise 'not measured' looks exactly like 'measured, and this is the
-    verdict' — the stance colour would be asserting a result."""
-    html = _run("window.wolfVerdict({tone:'neg', figs:[{k:'x', v:null}],"
-                " says:['s']})")
-    assert "wv-x" in html, "the absent figure is styled as a measured one"
-
-
 # ── 3. no verdict vocabulary in the browser ─────────────────────────────────
 
 def test_the_band_only_restates_arithmetic():
@@ -150,37 +142,89 @@ def test_the_tag_map_maps_to_colours_only():
     assert set(_run("window.WOLF_TAG_TONE").values()) <= {"neg", "pos", "flat", "na"}
 
 
-def test_the_server_sentence_is_printed_verbatim():
-    html = _run("window.wolfVerdict({tone:'neg', figs:[],"
-                " says:['SERVER SAYS THIS']})")
-    assert "SERVER SAYS THIS" in html
-
-
-def test_a_strip_with_no_sentence_renders_nothing():
-    """A coloured band with no claim on it reads as 'nothing to report', which
-    is the opposite of what these four engines have to say."""
-    assert _run("window.wolfVerdict({tone:'neg', figs:[{k:'a',v:'1'}], says:[]})") == ""
-    assert _run("window.wolfVerdict(null)") == ""
-
-
-def test_html_in_a_payload_string_cannot_reach_the_page():
-    html = _run("window.wolfVerdict({tone:'na', figs:[], says:['<img src=x>']})")
-    assert "<img" not in html and "&lt;img" in html
-
+# ── 3. the verdict renderers were DELETED on 2026-09-14 ─────────────────────
+#
+# wolfVerdict (the banner) and wolfVerdictChip (the compact chip that replaced
+# it) had zero call sites after the owner asked for the graded expectancy to
+# come off every engine panel. Six tests here exercised them.
+#
+# They are gone rather than kept, and the tests with them, because a green test
+# on unreachable code is worse than no test: it reports that the evidence
+# language is verified when nothing on the page renders through it. What the
+# rule became is tested below instead — every panel must still say where its
+# cards go, must still carry its measured table, and must NOT grow a graded
+# verdict back on its surface.
+#
+# `git log -S wolfVerdictChip -- app/templates/index.html` has the originals.
 
 # ── 4. a judgement is never inside a drawer ─────────────────────────────────
 
-def test_every_engine_panel_states_its_verdict_outside_the_fold():
+def test_every_engine_panel_says_where_its_cards_go_outside_the_fold():
+    """Updated 2026-09-13, at the owner's request: 「I don't need to have an
+    expectancy, I just want to offer the information and why the cards
+    disappear」. The graded verdict chip came off all four surfaces.
+
+    WHAT REPLACED IT IS NOT NOTHING. An empty board with no explanation reads
+    as "nothing is happening", when the truth is one of three facts — it
+    settled, it never got a slot, or the same coin fired again. That strip is
+    now what must be above the fold, for the same reason the verdict was: a
+    reader who does not open the drawer still has to be able to tell why the
+    board looks the way it does.
+
+    The measured numbers did not move — see the test below."""
     src = _source()
     for card in PANELS:
         seg = src[src.index(f'data-card="{card}"'):]
         seg = seg[:seg.index("})();")]
-        assert "wolfVerdict(" in seg, f"{card} has no verdict strip"
-        # the strip must not be built inside the fold's html argument
+        assert "wolfWhere(" in seg, f"{card} never says where its cards went"
+        # it must not be built inside the fold's html argument
         for m in re.finditer(r"wolfFold\(", seg):
             tail = seg[m.start():m.start() + 1200]
-            assert "wolfVerdict(" not in tail, \
-                f"{card} builds its verdict inside a collapsible drawer"
+            assert "wolfWhere(" not in tail, \
+                f"{card} hides the mechanics inside a collapsible drawer"
+
+
+def test_no_panel_puts_a_graded_verdict_back_on_the_surface():
+    """The owner asked for information, not a grade. This is the guard that
+    makes that a decision rather than a moment — re-adding the chip to a panel
+    fails here, and whoever does it has to change this test on purpose."""
+    src = _source()
+    for card in PANELS:
+        seg = src[src.index(f'data-card="{card}"'):]
+        seg = seg[:seg.index("})();")]
+        assert "wolfVerdictChip(" not in seg, \
+            f"{card} carries a graded verdict on its surface again"
+
+
+def test_the_measured_evidence_survived_the_verdicts_removal():
+    """Taking the grade off the surface must not take the NUMBERS off the
+    page. Every panel still builds its measured table, and the two books still
+    headline their own settled record inside it — otherwise this stopped being
+    a redesign and became a deletion."""
+    src = _source()
+    for card in PANELS:
+        seg = src[src.index(f'data-card="{card}"'):]
+        seg = seg[:seg.index("})();")]
+        assert "wolfGrid(" in seg, f"{card} lost its measured table"
+        assert "wolfFold(" in seg, f"{card} lost the drawer holding it"
+    for card, live in (("zones", "st.exp"), ("flips", "fst")):
+        seg = src[src.index(f'data-card="{card}"'):]
+        seg = seg[:seg.index("})();")]
+        assert live in seg, f"{card} no longer reads its own settled book"
+
+
+def test_the_reasoning_prose_is_inside_the_fold():
+    """The other half of the same decision: the sentences under each panel used
+    to sit between the cards and the drawer, repeating what the chip says."""
+    src = _source()
+    for card in PANELS:
+        seg = src[src.index(f'data-card="{card}"'):]
+        seg = seg[:seg.index("})();")]
+        assert "notes + chips" not in seg, \
+            f"{card} still prints its prose above the fold"
+        m = re.search(r"wolfFold\('[a-z]+', '[^']+', ?\n?\s*notes", seg)
+        assert m or re.search(r"wolfFold\([^)]*notes", seg, re.S), \
+            f"{card} dropped its prose instead of folding it"
 
 
 def test_every_engine_panel_uses_the_shared_renderers():
@@ -189,7 +233,7 @@ def test_every_engine_panel_uses_the_shared_renderers():
     for card in PANELS:
         seg = src[src.index(f'data-card="{card}"'):]
         seg = seg[:seg.index("})();")]
-        for fn in ("wolfVerdict(", "wolfChips(", "wolfFold("):
+        for fn in ("wolfWhere(", "wolfChips(", "wolfFold("):
             assert fn in seg, f"{card} does not use {fn}"
 
 
@@ -199,7 +243,10 @@ def test_the_fold_key_is_stable_and_not_a_rotating_token():
     src = _source()
     keys = re.findall(r"wolfFold\('([a-z]+)'", src)
     assert sorted(keys) == sorted(set(keys)), f"duplicate fold keys: {keys}"
-    assert set(keys) == {"thrust", "vegas", "zone", "flip"}, keys
+    # 📐 中樞 joined on 2026-09-13. Pinned as an exact set on purpose: a new
+    # panel has to be added here deliberately, so a drawer keyed on something
+    # rotating (the mistake the layout editor already made) cannot slip in.
+    assert set(keys) == {"thrust", "vegas", "zone", "flip", "czsc"}, keys
 
 
 def test_a_fold_with_no_body_is_not_rendered():

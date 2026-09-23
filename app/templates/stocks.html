@@ -16,20 +16,21 @@
     <meta name="theme-color" content="#0a0b0f">
     <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
     <link rel="stylesheet" href="/static/app.css?v={{ asset_ver }}">
+    <script src="/static/theme.js?v={{ asset_ver }}"></script>
     <style>
         :root {
-            --blue: #00d2ff;
-            --gold: #ffcf4b;
+        /* Aliases, 2026-09-11. These names stay because the rules below
+           use them everywhere; the VALUES now come from app.css, so this
+           page cannot drift from the rest of the site again. See the
+           palette note in app.css for what was measured. */
+            --blue: var(--wolf-blue);
+            --gold: var(--wolf-gold);
             --slate: var(--wolf-slate);
-            --card: rgba(33,40,62,.80);
-            --border: rgba(255,255,255,.10);
-            --muted: #93a3b8;
-            --text: #f2f6fb;
-            --ok: #16a34a;
-            --bad: #dc2626;
-            --amber: #f59e0b;
-            --radius: 14px;
-            --shadow: 0 14px 40px rgba(0,0,0,.4);
+            --card: var(--wolf-card);
+            --border: var(--wolf-border);
+            --muted: var(--wolf-muted);
+            --text: var(--wolf-text);
+            --amber: var(--wolf-amber);
         }
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         html { -webkit-text-size-adjust: 100%; }
@@ -61,10 +62,10 @@
         .btn {
             background: rgba(255,255,255,.04); border: 1px solid var(--border);
             color: var(--muted); font: inherit; font-weight: 700; font-size: .78rem;
-            padding: 9px 13px; border-radius: 11px; text-decoration: none; cursor: pointer;
+            padding: 9px 13px; border-radius: var(--r-md); text-decoration: none; cursor: pointer;
             display: inline-flex; align-items: center; gap: 6px; transition: color .15s, border-color .15s; white-space: nowrap;
         }
-        .btn:hover, .btn:active { border-color: rgba(0,210,255,.4); color: var(--text); }
+        .btn:hover, .btn:active { border-color: color-mix(in srgb, var(--wolf-blue) 40%, transparent); color: var(--text); }
 
         /* ── Session tiles ── */
         .sessions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
@@ -91,8 +92,8 @@
         @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
 
         /* ── Error strip ── */
-        .errs { display: none; background: rgba(220,38,38,.12); border: 1px solid rgba(220,38,38,.35);
-                border-radius: var(--radius); padding: 9px 14px; font-size: .74rem; color: #fda4a4; margin-bottom: 12px; }
+        .errs { display: none; background: color-mix(in srgb, var(--short) 12%, transparent); border: 1px solid color-mix(in srgb, var(--short) 35%, transparent);
+                border-radius: var(--radius); padding: 9px 14px; font-size: .74rem; color: var(--down-soft); margin-bottom: 12px; }
 
         /* ── Cards / tables ── */
         .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
@@ -118,17 +119,17 @@
         .rk { color: var(--muted); font-size: .68rem; width: 26px; }
         .tick { font-weight: 800; }
         .nm { color: var(--muted); font-size: .72rem; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
-        .up { color: #4ade80; } .dn { color: #f87171; } .fl { color: var(--muted); }
-        .gap { display: inline-block; min-width: 62px; text-align: center; padding: 2px 7px; border-radius: 7px;
+        .up { color: var(--long); } .dn { color: var(--short); } .fl { color: var(--muted); }
+        .gap { display: inline-block; min-width: 62px; text-align: center; padding: 2px 7px; border-radius: var(--r-sm);
                font-weight: 800; font-size: .74rem; }
-        .gap.up { background: rgba(22,163,74,.14); }
-        .gap.dn { background: rgba(220,38,38,.14); }
+        .gap.up { background: color-mix(in srgb, var(--long) 14%, transparent); }
+        .gap.dn { background: color-mix(in srgb, var(--short) 14%, transparent); }
         .gap.hot { box-shadow: inset 0 0 0 1px currentColor; }
         .gap.fl { background: rgba(255,255,255,.04); font-weight: 600; }
 
         /* ── Top-gaps strip ── */
         .gaps { display: flex; gap: 8px; flex-wrap: wrap; margin: 2px 0 10px; }
-        .gapchip { background: rgba(255,255,255,.04); border: 1px solid var(--border); border-radius: 10px;
+        .gapchip { background: rgba(255,255,255,.04); border: 1px solid var(--border); border-radius: var(--r-md);
                    padding: 6px 10px; font-size: .72rem; font-weight: 700; }
         /* <small> inherits the UA 0.8em, which landed this at 9.6px. */
         .gapchip small { color: var(--muted); font-weight: 600; margin-left: 4px;
@@ -321,9 +322,12 @@ function render() {
     // "as of" chips
     const twm = d.tw && d.tw.market, usm = d.us && d.us.market;
     document.getElementById('tw-asof').textContent =
-        twm && twm.quote_age_sec != null ? 'quotes as of ' + fmtDur(twm.quote_age_sec) + ' ago' : '';
+        twm && twm.quote_age_sec != null
+            ? wolfT('報價為 ', 'quotes as of ') + wolfAgoSec(twm.quote_age_sec) : '';
     document.getElementById('us-asof').textContent =
-        usm && usm.quote_age_sec != null ? 'stock quotes as of ' + fmtDur(usm.quote_age_sec) + ' ago · perps live' : '';
+        usm && usm.quote_age_sec != null
+            ? wolfT('股價為 ', 'stock quotes as of ') + wolfAgoSec(usm.quote_age_sec)
+              + wolfT(' · 永續為即時', ' · perps live') : '';
 
     // US table + top-gap chips
     const usRows = (d.us && d.us.rows) || [];

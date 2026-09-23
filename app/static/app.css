@@ -13,7 +13,7 @@
        Brighter, more saturated hues, plus four extra accent channels so
        panels can differ by HUE rather than by yet another shade of blue. */
     --wolf-blue: #29ddff;
-    --wolf-blue-dim: rgba(41, 221, 255, 0.18);
+    --wolf-blue-dim: color-mix(in srgb, var(--wolf-blue) 18%, transparent);
     --wolf-gold: #ffd257;
     --wolf-champagne: #f0d49a;     /* nav accent — quieter than the data gold */
     --wolf-violet: #a78bfa;
@@ -47,24 +47,81 @@
        the meter, so nothing else can be mistaken for them. */
     --wolf-slate: #0a0b0f;
     --wolf-bg: #0a0b0f;            /* alias some pages use */
+    /* ── ONE PALETTE, 2026-09-11 ──────────────────────────────────────────
+       Measured before this pass: 119 distinct hex colours in the CSS across
+       28 files, and 238 distinct colours actually PAINTED across 17 pages.
+       Six greens and five reds for two semantic roles (#4ade80 #34d399
+       #16a34a #86efac #2ee88a #22c55e / #f87171 #fca5a5 #dc2626 #ff4d6d
+       #ef4444), three greys for "muted", two whites for body text, two blues,
+       two golds, two card fills and twelve border-radius values.
+
+       The cause was structural, not careless: fourteen pages declared a
+       private :root re-inventing this palette under a private prefix
+       (--d-good, --r-good, --t-good, --u-long, --f-long, --ok …), so a value
+       chosen once could never reach the next page anyone built. Those
+       prefixes still exist and are now ALIASES of the tokens below, which is
+       why every rule that already says var(--d-good) keeps working.
+
+       ⚠️ ADD A COLOUR HERE OR NOWHERE. tests/test_theme_tokens.py fails on a
+       raw hex in a template that duplicates a token's value. */
     /* Surfaces are LIGHTER than the ground rather than tinted, so depth comes
        from luminance — which survives a phone at half brightness in a way a
-       hue shift does not. */
-    --wolf-card: rgba(23, 25, 32, 0.92);
-    --wolf-card-hi: rgba(32, 35, 44, 0.95);   /* hover / raised */
-    --wolf-border: rgba(255, 255, 255, 0.09);
-    --wolf-border-hi: rgba(255, 210, 87, 0.38);
-    --wolf-muted: #8b93a7;
+       hue shift does not.
+
+       ⚠️ Six pages had drifted to a blue-TINTED card, rgba(33,40,62,.88),
+       against that rule. Keeping the rule and fixing the amount instead: the
+       old neutral fill landed at #16181f over a #0a0b0f ground — a step of
+       about twelve points, which is why a panel needed its border to be seen
+       at all and why the tint kept getting reinvented. This one lands near
+       #1b1e26, a step you can actually see, and it is still neutral. */
+    --wolf-card: rgba(28, 31, 40, 0.94);
+    --wolf-card-hi: rgba(38, 42, 54, 0.96);   /* hover / raised */
+    --wolf-border: rgba(255, 255, 255, 0.10);
+    --wolf-border-hi: color-mix(in srgb, var(--wolf-gold) 38%, transparent);
+    /* #8b93a7 → #93a3b8: the value nine pages had already chosen for
+       themselves, and the lighter of the two (6.6:1 → 7.6:1 on the ground).
+       This is the single most-read colour on the site — 311 uses. */
+    --wolf-muted: #93a3b8;
     --wolf-text: #f3f5f8;
+    --wolf-dim: #64748b;           /* tertiary: timestamps, counts, units */
+    --wolf-amber: #f59e0b;         /* caution that is not yet a failure */
     /* Long/short: the two colours read most often and from furthest away.
        Lifted well clear of the background while keeping green/red apart for
        the ~8% of men with red-green deficiency — these differ in LIGHTNESS
-       too (green reads lighter), so the pair survives being seen as one hue. */
-    --long: #2ee88a;
-    --long-bg: rgba(46, 232, 138, 0.16);
-    --short: #ff4d6d;
-    --short-bg: rgba(255, 77, 109, 0.16);
-    --radius: 16px;
+       too (green reads lighter), so the pair survives being seen as one hue.
+
+       Owner's call, 2026-09-11: the pair already used by eleven and fifteen
+       files and by every page built recently. The deep pair it replaces
+       (#16a34a / #dc2626) measured ~3.5:1 on this ground, under the 4.5:1
+       bar for small text — and small text is exactly what it was used for. */
+    --long: #4ade80;
+    --long-bg: color-mix(in srgb, var(--long) 15%, transparent);
+    --short: #f87171;
+    --short-bg: color-mix(in srgb, var(--short) 15%, transparent);
+    /* The pair again, lighter — for text sitting ON a long/short tinted chip,
+       where the full-strength colour vibrates against its own background.
+       This is a real second role, not drift: ten files had reached for
+       #fca5a5 and five for #86efac, independently, for exactly this. */
+    --up-soft: #86efac;
+    --down-soft: #fca5a5;
+    /* Role names, so a page can say what it MEANS rather than which way a
+       price went. Same two colours: a healthy process and a rising price are
+       not different greens. */
+    --up: var(--long);
+    --down: var(--short);
+    --ok: var(--long);
+    --bad: var(--short);
+    --warn: var(--wolf-gold);
+    /* ── One radius scale ─────────────────────────────────────────────────
+       Twelve values were in use (999 12 10 8 11 9 7 3 6 14 16 2), five of
+       them doing the same job within 2px of each other. Four steps:
+       a pill, a panel, a block inside a panel, and a chip. Micro-radii on
+       bars and rules (≤4px) are left alone — they are a shape, not chrome. */
+    --r-pill: 999px;
+    --r-lg: 14px;                  /* panels and cards */
+    --r-md: 11px;                  /* a block inside a panel */
+    --r-sm: 8px;                   /* chips, small controls, inputs */
+    --radius: var(--r-lg);         /* the old name, kept: 29 uses, 13 files */
     /* Two shadows plus an inner top highlight: the highlight is what makes a
        dark glass card read as "lit from above" instead of a flat rectangle. */
     --shadow: 0 2px 6px rgba(0, 0, 0, 0.30), 0 18px 48px rgba(8, 4, 20, 0.55),
@@ -75,8 +132,8 @@
     --page-bg-glow:
         repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.010) 0 1px, transparent 1px 64px),
         repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.010) 0 1px, transparent 1px 64px),
-        radial-gradient(ellipse 90% 55% at 12% -10%, rgba(255, 210, 87, 0.055), transparent 62%),
-        radial-gradient(ellipse 85% 55% at 92% -6%, rgba(41, 221, 255, 0.045), transparent 60%),
+        radial-gradient(ellipse 90% 55% at 12% -10%, color-mix(in srgb, var(--wolf-gold) 6%, transparent), transparent 62%),
+        radial-gradient(ellipse 85% 55% at 92% -6%, color-mix(in srgb, var(--wolf-blue) 4%, transparent), transparent 60%),
         linear-gradient(180deg, #0d0f14 0%, #0a0b0f 55%, #08090c 100%);
 }
 
@@ -95,13 +152,13 @@ body::before {
         var(--wolf-champagne) 42%, var(--wolf-blue) 68%, var(--wolf-gold) 88%, transparent 99%);
     opacity: .5; z-index: 2147483000; pointer-events: none;
 }
-::selection { background: rgba(255, 210, 87, 0.30); color: #fff; }
+::selection { background: color-mix(in srgb, var(--wolf-gold) 30%, transparent); color: #fff; }
 :focus-visible { outline: 2px solid var(--wolf-gold); outline-offset: 2px; }
 html { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.18) transparent; }
 ::-webkit-scrollbar { width: 9px; height: 9px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 999px; }
-::-webkit-scrollbar-thumb:hover { background: rgba(255, 210, 87, 0.35); }
+::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: var(--r-pill); }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--wolf-gold) 35%, transparent); }
 
 /* ── Motion ───────────────────────────────────────────────────────────────
    Arrival and change only; nothing loops and nothing moves while idle. The
@@ -159,20 +216,38 @@ html { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.18) transpa
 }
 body.has-sidebar { padding-left: var(--wsb-w); }
 
+/* ── No UA colour, anywhere ──────────────────────────────────────────────
+   Measured 2026-09-11: rgb(0, 0, 238) — the browser's default link blue —
+   was painted on TWELVE of seventeen pages. `.wsb-brand` sets
+   text-decoration but never a colour, so the anchor inherited the UA blue
+   and only its CHILDREN looked right; the same held for the chart library's
+   attribution link and the /coin pager chip.
+
+   `inherit`, not an accent: a link takes the colour of the text around it
+   unless a page deliberately says otherwise, and because app.css loads first
+   every page that already colours its links still wins. This removes a
+   colour nobody chose without recolouring a single link anyone did. */
+a { color: inherit; }
+/* The charting library injects its own attribution anchor with no class of
+   its own. It stays a visible link — it is a credit, and removing it would
+   be the wrong kind of tidy — but in the page's own grey. */
+a[href*="tradingview.com"] { color: var(--wolf-dim); }
+
 /* brand */
 .wsb-brand {
     display: flex; align-items: center; gap: 11px; text-decoration: none;
+    color: var(--wolf-text);
     padding: 18px 18px 16px; border-bottom: 1px solid var(--wolf-border);
     flex: 0 0 auto;
 }
 /* The mark itself, on a dark tile — a gold plate with a gold wolf on it has
    no silhouette left. The glow comes off the mark, not the plate. */
 .wsb-mark {
-    width: 34px; height: 34px; border-radius: 10px; flex: 0 0 auto;
+    width: 34px; height: 34px; border-radius: var(--r-md); flex: 0 0 auto;
     padding: 5px; object-fit: contain;
-    background: linear-gradient(150deg, rgba(255,210,87,.10), rgba(255,255,255,.02));
-    border: 1px solid rgba(255, 210, 87, .22);
-    filter: drop-shadow(0 2px 8px rgba(255, 210, 87, .18));
+    background: linear-gradient(150deg, color-mix(in srgb, var(--wolf-gold) 10%, transparent), rgba(255,255,255,.02));
+    border: 1px solid color-mix(in srgb, var(--wolf-gold) 22%, transparent);
+    filter: drop-shadow(0 2px 8px color-mix(in srgb, var(--wolf-gold) 18%, transparent));
 }
 .wsb-brand-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .wsb-brand-txt b { font-size: .8rem; font-weight: 800; letter-spacing: .04em; color: var(--wolf-text); }
@@ -190,7 +265,7 @@ body.has-sidebar { padding-left: var(--wsb-w); }
 .wsb-group:first-child { padding-top: 4px; }
 .wsb-item {
     position: relative; display: flex; align-items: center; gap: 11px;
-    padding: 9px 11px; border-radius: 9px; text-decoration: none;
+    padding: 9px 11px; border-radius: var(--r-sm); text-decoration: none;
     font-size: .82rem; font-weight: 600; color: var(--wolf-muted);
     transition: color .16s, background .16s;
 }
@@ -202,14 +277,14 @@ body.has-sidebar { padding-left: var(--wsb-w); }
 .wsb-item:hover { color: var(--wolf-text); background: rgba(255, 255, 255, .045); }
 .wsb-item.on {
     color: var(--wolf-text);
-    background: linear-gradient(90deg, rgba(0, 210, 255, .16), rgba(0, 210, 255, .04));
+    background: linear-gradient(90deg, color-mix(in srgb, var(--wolf-blue) 16%, transparent), color-mix(in srgb, var(--wolf-blue) 4%, transparent));
 }
 .wsb-item.on .wsb-ico { color: var(--wolf-gold); opacity: 1; }
 /* the lit left edge is what makes "you are here" readable at a glance */
 .wsb-item.on::before {
     content: ""; position: absolute; left: -10px; top: 6px; bottom: 6px; width: 3px;
     border-radius: 0 3px 3px 0; background: var(--wolf-gold);
-    box-shadow: 0 0 10px rgba(255, 210, 87, .55);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--wolf-gold) 55%, transparent);
 }
 
 /* footer: live regime chips + session controls.
@@ -266,12 +341,12 @@ body.has-sidebar { padding-left: var(--wsb-w); }
     font-size: 0.68rem; font-weight: 700; letter-spacing: .1em;
     /* 36px minimum: these sat at 30px, under every touch guideline. */
     padding: 9px 8px; min-height: 36px; display: inline-flex;
-    align-items: center; justify-content: center; border-radius: 8px;
+    align-items: center; justify-content: center; border-radius: var(--r-sm);
     border: 1px solid var(--wolf-border); background: rgba(255, 255, 255, .03);
     color: var(--wolf-muted); transition: color .16s, background .16s, border-color .16s;
 }
 .wsb-act:hover { color: var(--wolf-text); background: rgba(255, 255, 255, .07); }
-.wsb-out:hover { color: #f87171; border-color: rgba(239, 68, 68, .4); background: rgba(239, 68, 68, .09); }
+.wsb-out:hover { color: #f87171; border-color: color-mix(in srgb, var(--short) 40%, transparent); background: color-mix(in srgb, var(--short) 9%, transparent); }
 
 /* the wrapper divs pages put around the include are no longer a visible box */
 .nav-standalone { display: contents; }
@@ -311,8 +386,8 @@ body.has-sidebar { padding-left: var(--wsb-w); }
     .wsb-top::after {
         content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
         background: linear-gradient(90deg, transparent,
-                    rgba(240, 212, 154, .38) 22%, rgba(240, 212, 154, .5) 50%,
-                    rgba(240, 212, 154, .38) 78%, transparent);
+                    color-mix(in srgb, var(--wolf-champagne) 38%, transparent) 22%, color-mix(in srgb, var(--wolf-champagne) 50%, transparent) 50%,
+                    color-mix(in srgb, var(--wolf-champagne) 38%, transparent) 78%, transparent);
     }
     /* Icon + name. The icon is the page's OWN sidebar glyph, so the bar and
        the drawer identify the page the same way. */
@@ -322,7 +397,7 @@ body.has-sidebar { padding-left: var(--wsb-w); }
     }
     .wsb-top-id .wsb-ico {
         width: 17px; height: 17px; flex: 0 0 auto; color: var(--wolf-champagne);
-        filter: drop-shadow(0 0 6px rgba(240, 212, 154, .3));
+        filter: drop-shadow(0 0 6px color-mix(in srgb, var(--wolf-champagne) 30%, transparent));
     }
     .wsb-top-title {
         font-size: .9rem; font-weight: 800; letter-spacing: .012em;
@@ -331,11 +406,11 @@ body.has-sidebar { padding-left: var(--wsb-w); }
     }
     .wsb-top-home {
         display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto;
-        height: 36px; padding: 0 13px; border-radius: 11px; text-decoration: none;
+        height: 36px; padding: 0 13px; border-radius: var(--r-md); text-decoration: none;
         font-size: .76rem; font-weight: 700; color: var(--wolf-text);
-        border: 1px solid rgba(240, 212, 154, .22);
-        background: linear-gradient(180deg, rgba(240, 212, 154, .14),
-                                            rgba(240, 212, 154, .05));
+        border: 1px solid color-mix(in srgb, var(--wolf-champagne) 22%, transparent);
+        background: linear-gradient(180deg, color-mix(in srgb, var(--wolf-champagne) 14%, transparent),
+                                            color-mix(in srgb, var(--wolf-champagne) 5%, transparent));
         box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07);
         -webkit-tap-highlight-color: transparent;
     }
@@ -344,7 +419,7 @@ body.has-sidebar { padding-left: var(--wsb-w); }
     .wsb-burger {
         display: flex; position: static; flex: 0 0 auto; z-index: 1;
         width: 40px; height: 36px; flex-direction: column; justify-content: center;
-        align-items: center; gap: 4.5px; cursor: pointer; border-radius: 11px;
+        align-items: center; gap: 4.5px; cursor: pointer; border-radius: var(--r-md);
         border: 1px solid var(--wolf-border);
         background: linear-gradient(180deg, rgba(255, 255, 255, .09),
                                             rgba(255, 255, 255, .035));
@@ -377,7 +452,7 @@ body.has-sidebar { padding-left: var(--wsb-w); }
 .nav-regime {
     margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
     font-size: 0.68rem; font-weight: 700; letter-spacing: .1em;
-    padding: 5px 12px 5px 10px; border-radius: 999px; white-space: nowrap;
+    padding: 5px 12px 5px 10px; border-radius: var(--r-pill); white-space: nowrap;
     border: 1px solid var(--wolf-border); color: var(--wolf-muted);
     background: rgba(255, 255, 255, 0.03);
     transition: border-color .2s, box-shadow .2s, background .2s, color .2s;
@@ -390,22 +465,22 @@ body.has-sidebar { padding-left: var(--wsb-w); }
 }
 /* BULL — green, lit + pulsing (glow softened for the quieter 2026-07 nav) */
 .nav-regime.bull {
-    color: #4ade80; border-color: rgba(34,197,94,.4);
-    background: linear-gradient(180deg, rgba(34,197,94,.14), rgba(34,197,94,.04));
-    box-shadow: 0 0 10px rgba(34,197,94,.18), inset 0 1px 0 rgba(255,255,255,.06);
+    color: #4ade80; border-color: color-mix(in srgb, var(--long) 40%, transparent);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--long) 14%, transparent), color-mix(in srgb, var(--long) 4%, transparent));
+    box-shadow: 0 0 10px color-mix(in srgb, var(--long) 18%, transparent), inset 0 1px 0 rgba(255,255,255,.06);
 }
 .nav-regime.bull .nr-dot { animation: nr-pulse-green 1.9s ease-out infinite; }
 /* BEAR — red, lit + pulsing */
 .nav-regime.bear {
-    color: #f87171; border-color: rgba(239,68,68,.4);
-    background: linear-gradient(180deg, rgba(239,68,68,.14), rgba(239,68,68,.04));
-    box-shadow: 0 0 10px rgba(239,68,68,.18), inset 0 1px 0 rgba(255,255,255,.06);
+    color: #f87171; border-color: color-mix(in srgb, var(--short) 40%, transparent);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--short) 14%, transparent), color-mix(in srgb, var(--short) 4%, transparent));
+    box-shadow: 0 0 10px color-mix(in srgb, var(--short) 18%, transparent), inset 0 1px 0 rgba(255,255,255,.06);
 }
 .nav-regime.bear .nr-dot { animation: nr-pulse-red 1.9s ease-out infinite; }
 /* NEUTRAL — gold, calm (no pulse: nothing is gating right now) */
 .nav-regime.neutral {
-    color: var(--wolf-gold); border-color: rgba(255,207,75,.45);
-    background: linear-gradient(180deg, rgba(255,207,75,.15), rgba(255,207,75,.04));
+    color: var(--wolf-gold); border-color: color-mix(in srgb, var(--wolf-gold) 45%, transparent);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--wolf-gold) 15%, transparent), color-mix(in srgb, var(--wolf-gold) 4%, transparent));
     box-shadow: inset 0 1px 0 rgba(255,255,255,.05);
 }
 /* OFF — filter disabled, muted */
@@ -414,26 +489,26 @@ body.has-sidebar { padding-left: var(--wsb-w); }
 /* Volatility regime variants (same chip component, VOL semantics):
    HIGH = lit cyan (big moves), NORMAL = calm, DEAD = greyed red (chop warning). */
 .nav-regime.vol-high {
-    color: var(--wolf-blue); border-color: rgba(0,210,255,.5);
-    background: linear-gradient(180deg, rgba(0,210,255,.20), rgba(0,210,255,.06));
-    box-shadow: 0 0 14px rgba(0,210,255,.25), inset 0 1px 0 rgba(255,255,255,.06);
+    color: var(--wolf-blue); border-color: color-mix(in srgb, var(--wolf-blue) 50%, transparent);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--wolf-blue) 20%, transparent), color-mix(in srgb, var(--wolf-blue) 6%, transparent));
+    box-shadow: 0 0 14px color-mix(in srgb, var(--wolf-blue) 25%, transparent), inset 0 1px 0 rgba(255,255,255,.06);
 }
 .nav-regime.vol-normal {
     color: #b9c6d8; border-color: rgba(255,255,255,.16);
     background: rgba(255,255,255,.04);
 }
 .nav-regime.vol-dead {
-    color: #fca5a5; border-color: rgba(239,68,68,.4);
-    background: rgba(239,68,68,.08);
+    color: #fca5a5; border-color: color-mix(in srgb, var(--short) 40%, transparent);
+    background: color-mix(in srgb, var(--short) 8%, transparent);
 }
 .nav-regime.vol-dead .nr-dot { box-shadow: none; opacity: .6; }
 @keyframes nr-pulse-green {
-    0% { box-shadow: 0 0 0 0 rgba(34,197,94,.6), 0 0 6px #4ade80; }
+    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--long) 60%, transparent), 0 0 6px #4ade80; }
     70% { box-shadow: 0 0 0 7px rgba(34,197,94,0), 0 0 6px #4ade80; }
     100% { box-shadow: 0 0 0 0 rgba(34,197,94,0), 0 0 6px #4ade80; }
 }
 @keyframes nr-pulse-red {
-    0% { box-shadow: 0 0 0 0 rgba(239,68,68,.6), 0 0 6px #f87171; }
+    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--short) 60%, transparent), 0 0 6px #f87171; }
     70% { box-shadow: 0 0 0 7px rgba(239,68,68,0), 0 0 6px #f87171; }
     100% { box-shadow: 0 0 0 0 rgba(239,68,68,0), 0 0 6px #f87171; }
 }
@@ -442,10 +517,10 @@ body.has-sidebar { padding-left: var(--wsb-w); }
 
 /* ── Protection status badges (SL/TP) — used on Account + Dashboard ─────── */
 .prot-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 0.68rem; font-weight: 800;
-    letter-spacing: .03em; padding: 2px 8px; border-radius: 999px; border: 1px solid; white-space: nowrap; }
-.prot-yes { color: #34d399; background: rgba(16,185,129,0.14); border-color: rgba(16,185,129,0.45); }
-.prot-no  { color: #f87171; background: rgba(239,68,68,0.16); border-color: rgba(239,68,68,0.55); }
-.prot-partial { color: var(--wolf-gold); background: rgba(255,207,75,0.12); border-color: rgba(255,207,75,0.4); }
+    letter-spacing: .03em; padding: 2px 8px; border-radius: var(--r-pill); border: 1px solid; white-space: nowrap; }
+.prot-yes { color: #34d399; background: color-mix(in srgb, var(--long) 14%, transparent); border-color: color-mix(in srgb, var(--long) 45%, transparent); }
+.prot-no  { color: #f87171; background: color-mix(in srgb, var(--short) 16%, transparent); border-color: color-mix(in srgb, var(--short) 55%, transparent); }
+.prot-partial { color: var(--wolf-gold); background: color-mix(in srgb, var(--wolf-gold) 12%, transparent); border-color: color-mix(in srgb, var(--wolf-gold) 40%, transparent); }
 
 /* ════════════════════════════════════════════════════════════════════════════
    Strategy-2 page + BB-Terminal-inspired signal scorecard (added 2026-06-28)
@@ -460,7 +535,7 @@ body.has-sidebar { padding-left: var(--wsb-w); }
     backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
     transition: border-color .2s, box-shadow .2s;
 }
-.scorecard:hover { border-color: rgba(0, 210, 255, 0.22); }
+.scorecard:hover { border-color: color-mix(in srgb, var(--wolf-blue) 22%, transparent); }
 .scorecard-head { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
 .gauge {
     --score: 50; --ring: var(--wolf-gold);
@@ -480,22 +555,22 @@ body.has-sidebar { padding-left: var(--wsb-w); }
 .bias-chip {
     display: inline-flex; align-items: center; gap: 6px; width: fit-content;
     font-size: .72rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
-    padding: 6px 12px; border-radius: 999px; border: 1px solid var(--wolf-border);
+    padding: 6px 12px; border-radius: var(--r-pill); border: 1px solid var(--wolf-border);
 }
-.bias-chip.long    { color: var(--long);  background: var(--long-bg);  border-color: rgba(22,163,74,.4); }
-.bias-chip.short   { color: var(--short); background: var(--short-bg); border-color: rgba(220,38,38,.4); }
-.bias-chip.neutral { color: var(--wolf-gold); background: rgba(255,207,75,.10); border-color: rgba(255,207,75,.35); }
+.bias-chip.long    { color: var(--long);  background: var(--long-bg);  border-color: color-mix(in srgb, var(--long) 40%, transparent); }
+.bias-chip.short   { color: var(--short); background: var(--short-bg); border-color: color-mix(in srgb, var(--short) 40%, transparent); }
+.bias-chip.neutral { color: var(--wolf-gold); background: color-mix(in srgb, var(--wolf-gold) 10%, transparent); border-color: color-mix(in srgb, var(--wolf-gold) 35%, transparent); }
 
 .factor-list { display: flex; flex-direction: column; gap: 3px; }
 .factor-row {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    padding: 8px 11px; border-radius: 10px; background: rgba(255,255,255,.02);
+    padding: 8px 11px; border-radius: var(--r-md); background: rgba(255,255,255,.02);
 }
 .factor-row .fac-label { font-size: .78rem; color: var(--wolf-text); }
 .factor-row .fac-weight { font-size: 0.68rem; color: var(--wolf-muted); margin-left: 6px; }
 .fac-state {
     font-size: 0.68rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase;
-    padding: 3px 9px; border-radius: 999px; min-width: 56px; text-align: center;
+    padding: 3px 9px; border-radius: var(--r-pill); min-width: 56px; text-align: center;
 }
 .fac-state.bull    { color: var(--long);  background: var(--long-bg); }
 .fac-state.bear    { color: var(--short); background: var(--short-bg); }
@@ -516,14 +591,14 @@ body.has-sidebar { padding-left: var(--wsb-w); }
     font-size: 0.8rem;
     letter-spacing: .02em;
     padding: 8px 16px;
-    border-radius: 10px;
+    border-radius: var(--r-md);
     cursor: pointer;
-    box-shadow: 0 2px 10px rgba(0, 210, 255, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    box-shadow: 0 2px 10px color-mix(in srgb, var(--wolf-blue) 22%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
     transition: transform .15s, box-shadow .15s, filter .15s;
 }
 /* 32px touch floor for the shared primary button. */
 .btn-wolf { min-height: 32px; }
-.btn-wolf:hover { filter: brightness(1.06); color: #1a1405; transform: translateY(-1px); box-shadow: 0 5px 18px rgba(255,210,87,.32), inset 0 1px 0 rgba(255,255,255,.35); }
+.btn-wolf:hover { filter: brightness(1.06); color: #1a1405; transform: translateY(-1px); box-shadow: 0 5px 18px color-mix(in srgb, var(--wolf-gold) 32%, transparent), inset 0 1px 0 rgba(255,255,255,.35); }
 .btn-wolf:active { transform: translateY(1px) scale(.99); }
 .btn-wolf:disabled { opacity: .65; transform: none; cursor: default; filter: none; }
 
@@ -536,6 +611,32 @@ body.has-sidebar { padding-left: var(--wsb-w); }
      · blur behind the translucent surface, so the mesh gradient shows through
        softened instead of as a hard colour patch
      · a lift on hover, which also tells you a card is interactive           */
+/* ── The panel component, made SHARED 2026-09-16 ─────────────────────────────
+   These four rules lived only inside templates/index.html, so .analytics-panel
+   was styled on exactly one page and every other page that wanted a section
+   had to invent its own. 今日作戰室 did — three bare headings over a flat list
+   — and the result read as a different product, which is what prompted this.
+
+   app.css is linked BEFORE each page's own <style>, so index.html's local copy
+   still wins there and that page is untouched; what changes is that every
+   other page can now say .analytics-panel and get the real thing. */
+.analytics-panel {
+    background: var(--wolf-card);
+    border: 1px solid var(--wolf-border);
+    border-radius: var(--r-lg);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, .14);
+    padding: 14px;
+}
+.analytics-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 10px; margin-bottom: 12px;
+}
+.analytics-title {
+    font-size: .78rem; font-weight: 800; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--wolf-gold);
+}
+.analytics-subtitle { font-size: .7rem; color: var(--wolf-muted); margin-top: 2px; }
+
 .analytics-panel, .stat-card, .bcard, .panel, .entries-panel, .card {
     position: relative;
     backdrop-filter: blur(14px) saturate(115%);
@@ -545,9 +646,9 @@ body.has-sidebar { padding-left: var(--wsb-w); }
 .analytics-panel::before, .panel::before, .entries-panel::before {
     content: ""; position: absolute; inset: 0 0 auto 0; height: 1px;
     border-radius: inherit;
-    background: linear-gradient(90deg, transparent 4%, rgba(41,221,255,.55) 20%,
-                rgba(167,139,250,.60) 44%, rgba(244,114,182,.42) 64%,
-                rgba(255,210,87,.62) 84%, transparent 97%);
+    background: linear-gradient(90deg, transparent 4%, color-mix(in srgb, var(--wolf-blue) 55%, transparent) 20%,
+                color-mix(in srgb, var(--wolf-violet) 60%, transparent) 44%, rgba(244,114,182,.42) 64%,
+                color-mix(in srgb, var(--wolf-gold) 62%, transparent) 84%, transparent 97%);
     opacity: .78; pointer-events: none;
 }
 .analytics-panel:hover, .bcard:hover, .panel:hover {
@@ -574,8 +675,8 @@ body.has-sidebar { padding-left: var(--wsb-w); }
 /* An earned badge — ⭐ tiers, READY setups — gets the real gold. */
 .badge-gold, .pill-gold, .chip.gold {
     color: var(--wolf-gold);
-    background: rgba(255,210,87,.12);
-    border: 1px solid rgba(255,210,87,.38);
+    background: color-mix(in srgb, var(--wolf-gold) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--wolf-gold) 38%, transparent);
 }
 /* Panel headings sit on a short gold rule, so a long page reads as sections
    rather than one continuous scroll. */
@@ -587,7 +688,7 @@ body.has-sidebar { padding-left: var(--wsb-w); }
 
 /* Nav: the active item gets a real accent wash, not just a brighter grey. */
 .wsb-item.on {
-    background: linear-gradient(90deg, rgba(255,210,87,.16), rgba(255,210,87,.03));
+    background: linear-gradient(90deg, color-mix(in srgb, var(--wolf-gold) 16%, transparent), color-mix(in srgb, var(--wolf-gold) 3%, transparent));
 }
 .wsb-item.on::before { background: linear-gradient(180deg, var(--wolf-gold), var(--wolf-champagne)); }
 .wsb-item.on { color: var(--wolf-champagne); }
@@ -595,14 +696,14 @@ body.has-sidebar { padding-left: var(--wsb-w); }
                -webkit-backdrop-filter: blur(18px) saturate(120%); }
 
 /* Scrollbars — the last bit of default-browser grey on the page. */
-* { scrollbar-color: rgba(167,139,250,.45) transparent; scrollbar-width: thin; }
+* { scrollbar-color: color-mix(in srgb, var(--wolf-violet) 45%, transparent) transparent; scrollbar-width: thin; }
 *::-webkit-scrollbar { height: 8px; width: 8px; }
 *::-webkit-scrollbar-track { background: transparent; }
 *::-webkit-scrollbar-thumb {
-    background: linear-gradient(180deg, rgba(41,221,255,.45), rgba(167,139,250,.45));
-    border-radius: 999px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--wolf-blue) 45%, transparent), color-mix(in srgb, var(--wolf-violet) 45%, transparent));
+    border-radius: var(--r-pill);
 }
-*::-webkit-scrollbar-thumb:hover { background: rgba(167,139,250,.75); }
+*::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--wolf-violet) 75%, transparent); }
 
 /* Respect the OS setting — the hover lift and transitions are decoration. */
 @media (prefers-reduced-motion: reduce) {
@@ -611,66 +712,18 @@ body.has-sidebar { padding-left: var(--wsb-w); }
     }
 }
 
-
 /* Phone floor for the two workbench labels that fell under 10px. The rest of
    the floor lives with the rules it lifts, in index.html. */
 @media (max-width: 768px) {
   .wsb-act span, .wsb-brand-txt i { font-size: max(10px, 1em); }
 }
 
-/* ── 🔎 Engine-panel evidence: verdict strip, stat grid, notes, chips ──────
-   Prefixed wv-/wg-/wn-/wc-/wf-. Deliberately NOT .verdict: that class is
-   already the regime banner's headline, and a collision in a single-file page
-   this size is invisible until it quietly restyles the other thing.
-
-   Stance colours come from --long / --short (defined above, and re-defined
-   for the light theme in index.html) so the strip is theme-aware. --wolf-dim
-   and --wolf-amber are USED across this codebase but never defined, so every
-   reference to them must carry a hex fallback — an undefined var() makes the
-   whole declaration invalid, not merely unset. tests/test_css_tokens.py
-   enforces exactly that, which is why the fallbacks below are not optional. */
-.wv {
-    --wv-c: var(--wolf-muted, #8b93a7);
-    display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px;
-    /* Tightened 2026-09-05. With three sentences and generous padding this
-       strip was taller than the cards it framed, and on a phone it filled the
-       screen on its own — you scrolled past the verdict to reach the coins it
-       was about. The judgement still never collapses; there is just one line
-       of it now. */
-    padding: 7px 11px; margin-bottom: 8px;
-    border: 1px solid color-mix(in srgb, var(--wv-c) 30%, transparent);
-    border-left: 3px solid var(--wv-c);
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--wv-c) 8%, var(--wolf-card));
-    font-size: .74rem; line-height: 1.55;
-}
-.wv-neg  { --wv-c: var(--short, #ff4d6d); }
-.wv-pos  { --wv-c: var(--long,  #2ee88a); }
-.wv-flat { --wv-c: var(--wolf-gold); }
-.wv-na   { --wv-c: var(--wolf-muted, #8b93a7); }
-
-.wv-band {
-    flex: 0 0 auto; font-size: .72rem; font-weight: 900; letter-spacing: .03em;
-    color: var(--wv-c); white-space: nowrap;
-    background: color-mix(in srgb, var(--wv-c) 15%, transparent);
-    border: 1px solid color-mix(in srgb, var(--wv-c) 40%, transparent);
-    border-radius: 999px; padding: 3px 10px;
-}
-.wv-f { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
-.wv-f i { font-style: normal; font-size: .7rem; color: var(--wolf-muted, #8b93a7); }
-.wv-f b {
-    font-size: 1.02rem; font-weight: 900; letter-spacing: -.01em;
-    font-variant-numeric: tabular-nums; color: var(--wv-c);
-}
-/* An absent reading must NOT borrow the stance colour, or "not measured"
-   looks exactly like "measured, and this is the verdict". */
-.wv-f b.wv-x { color: var(--wolf-muted, #8b93a7); font-weight: 700; font-size: .9rem; }
-.wv-f u { text-decoration: none; font-size: .7rem;
-          font-variant-numeric: tabular-nums; color: var(--wolf-muted, #8b93a7); }
-.wv-say { flex: 1 1 220px; min-width: 160px; font-size: .72rem;
-          color: var(--wolf-text); opacity: .85; line-height: 1.45; }
-.wv-say > span { display: block; }
-
+/* The 判決 strip (.wv*) was deleted on 2026-09-14 along with the only thing
+   that produced it, window.wolfVerdict. The owner asked for the graded
+   expectancy to come off every engine panel; the banner had already been
+   replaced by a chip in 2026-09-08 and the chip went with the rest, leaving
+   thirteen rules here that no element on any page could match.
+   `git log -S "wv-band" -- app/static/app.css` has them. */
 /* ── the stat grid ────────────────────────────────────────────────────────
    ONE template for every engine panel AND for every table inside one, so the
    期望值 column lands on the same x on all four. A row is its own grid rather
@@ -687,33 +740,33 @@ body.has-sidebar { padding-left: var(--wsb-w); }
 .wg-r:hover { background: var(--wolf-card-hi); }
 .wg-h {
     font-size: .68rem; font-weight: 800; letter-spacing: .05em;
-    color: var(--wolf-muted, #8b93a7); padding-bottom: 5px;
+    color: var(--wolf-muted, #93a3b8); padding-bottom: 5px;
 }
 .wg-h:hover { background: none; }
 .wg-k { min-width: 0; }
 .wg-k > b { display: block; font-size: .74rem; font-weight: 800; color: var(--wolf-text); }
 .wg-k > i {
     display: block; font-style: normal; font-size: .68rem;
-    color: var(--wolf-muted, #8b93a7);
+    color: var(--wolf-muted, #93a3b8);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .wg-n {
     font-size: .74rem; font-weight: 800; text-align: right; white-space: nowrap;
     font-variant-numeric: tabular-nums; color: var(--wolf-text);
 }
-.wg-h .wg-n { font-weight: 800; color: var(--wolf-muted, #8b93a7); }
-.wg-n.t-pos { color: var(--long, #2ee88a); }
-.wg-n.t-neg { color: var(--short, #ff4d6d); }
-.wg-n.wg-x  { color: var(--wolf-muted, #8b93a7); font-weight: 700; }
+.wg-h .wg-n { font-weight: 800; color: var(--wolf-muted, #93a3b8); }
+.wg-n.t-pos { color: var(--long, #4ade80); }
+.wg-n.t-neg { color: var(--short, #f87171); }
+.wg-n.wg-x  { color: var(--wolf-muted, #93a3b8); font-weight: 700; }
 .wg-t {
     justify-self: start; font-size: .68rem; font-weight: 800; white-space: nowrap;
-    border-radius: 6px; padding: 2px 7px; color: var(--wolf-muted, #8b93a7);
+    border-radius: var(--r-sm); padding: 2px 7px; color: var(--wolf-muted, #93a3b8);
     overflow: hidden; text-overflow: ellipsis; max-width: 100%;
 }
-.wg-t.t-pos  { color: var(--long,  #2ee88a);
-               background: color-mix(in srgb, var(--long,  #2ee88a) 14%, transparent); }
-.wg-t.t-neg  { color: var(--short, #ff4d6d);
-               background: color-mix(in srgb, var(--short, #ff4d6d) 14%, transparent); }
+.wg-t.t-pos  { color: var(--long, #4ade80);
+               background: color-mix(in srgb, var(--long, #4ade80) 14%, transparent); }
+.wg-t.t-neg  { color: var(--short, #f87171);
+               background: color-mix(in srgb, var(--short, #f87171) 14%, transparent); }
 .wg-t.t-flat { color: var(--wolf-gold);
                background: color-mix(in srgb, var(--wolf-gold) 14%, transparent); }
 .wg-h .wg-t  { background: none; padding: 2px 0; }
@@ -725,8 +778,8 @@ body.has-sidebar { padding-left: var(--wsb-w); }
 
 .wc { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
 .wc-c { display: inline-flex; align-items: baseline; gap: 5px;
-        border: 1px solid var(--wolf-border); border-radius: 7px; padding: 3px 8px; }
-.wc-c > i { font-style: normal; font-size: .7rem; color: var(--wolf-muted, #8b93a7); }
+        border: 1px solid var(--wolf-border); border-radius: var(--r-sm); padding: 3px 8px; }
+.wc-c > i { font-style: normal; font-size: .7rem; color: var(--wolf-muted, #93a3b8); }
 .wc-c > b { font-size: .72rem; font-weight: 800; color: var(--wolf-text);
             font-variant-numeric: tabular-nums; }
 
@@ -736,7 +789,7 @@ body.has-sidebar { padding-left: var(--wsb-w); }
     min-height: 32px;            /* the floor tests/test_touch_and_type.py
                                     measures — <summary> is in its selector */
     padding: 6px 2px; cursor: pointer; list-style: none;
-    font-size: .72rem; font-weight: 700; color: var(--wolf-muted, #8b93a7);
+    font-size: .72rem; font-weight: 700; color: var(--wolf-muted, #93a3b8);
 }
 .wf-s::-webkit-details-marker { display: none; }
 /* CSS content, not a text node — the translator walks text nodes only, and a
@@ -748,7 +801,7 @@ body.has-sidebar { padding-left: var(--wsb-w); }
 .wf-s:hover { color: var(--wolf-text); }
 .wf-b { padding: 2px 0 6px; }
 .wf-b .wg-wrap { margin-top: 4px; }
-.wf-p { font-size: .72rem; line-height: 1.7; color: var(--wolf-muted, #8b93a7);
+.wf-p { font-size: .72rem; line-height: 1.7; color: var(--wolf-muted, #93a3b8);
         padding: 6px 0; border-top: 1px dashed var(--wolf-border); }
 .wf-b > .wf-p:first-child { border-top: 0; }
 
@@ -761,12 +814,6 @@ body.has-sidebar { padding-left: var(--wsb-w); }
    hide the basis of the verdict on the device this page is actually read on,
    which is the mistake .analytics-subtitle already made once. */
 @media (max-width: 768px) {
-    .wv { padding: 10px; gap: 5px 10px; font-size: .78rem; }
-    .wv-band { font-size: .76rem; }
-    .wv-say { flex-basis: 100%; font-size: .76rem; }
-    .wv-f i, .wv-f u { font-size: .74rem; }
-    .wv-f b { font-size: 1.05rem; }
-    .wv-f b.wv-x { font-size: .95rem; }
     .wg-k > b, .wg-n { font-size: .78rem; }
     .wg-k > i, .wg-t, .wf-s, .wc-c > i, .wc-c > b, .wn, .wf-p { font-size: .76rem; }
 }
@@ -789,6 +836,6 @@ body.has-sidebar { padding-left: var(--wsb-w); }
    something to reveal — it used to be a link with no destination sitting next
    to cards that had been sliced away and never built. */
 .sig-hid { display: none !important; }
-.sig-more { border: 1px solid var(--wolf-border); border-radius: 14px;
+.sig-more { border: 1px solid var(--wolf-border); border-radius: var(--r-lg);
             background: transparent; }
 .sig-more:hover { border-color: var(--wolf-border-hi); }

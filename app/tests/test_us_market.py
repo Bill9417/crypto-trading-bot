@@ -316,7 +316,8 @@ def sent(monkeypatch):
     monkeypatch.setattr(telegram_utils, "send_message",
                         lambda msg, **k: box["tg"].append(msg) or True)
     monkeypatch.setattr(line_push, "enabled", lambda: True)
-    monkeypatch.setattr(line_push, "send", lambda text: box["line"].append(text) or True)
+    monkeypatch.setattr(line_push, "send",
+                        lambda text, tier="ops": box["line"].append(text) or True)
     monkeypatch.setattr(um, "_us_rows", lambda: rows(("NVDA", 9.2), ("TSLA", -2.4)))
     return box
 

@@ -38,7 +38,12 @@
 
   // feed name -> data-card id, where they differ. Everything else matches by
   // construction, which is why the feed names were chosen to.
-  var CARD_OF = { liq: "liqmap" };
+  //   signals -> radar: FEEDS.signals is strategy2_signals.json, and the card
+  //     that reads it is 🚀 Pump Radar. [data-card="signals"] is the
+  //     dashboard-summary grid, fed by an hourly scan and a SQLite table — so
+  //     the chip there could say "資料 10 秒前" over numbers an hour old,
+  //     which is the exact failure this age stamp exists to prevent.
+  var CARD_OF = { liq: "liqmap", signals: "radar" };
   var es = null;
   var connected = false;
   var retryMs = 2000;
@@ -143,21 +148,24 @@
   function zh() {
     return !(window.wolfLang && window.wolfLang() === "en");
   }
+  /* Delegates to i18n.js — see the note on wolfAgo there. This copy and that
+     one already agreed, which is exactly why it survived: two identical
+     implementations look harmless right up until one of them is corrected. */
   function human(s) {
     if (s == null) return "";
-    var z = zh();
-    if (s < 20) return z ? "剛更新" : "just now";
-    if (s < 90) return Math.round(s) + (z ? "秒前" : "s ago");
-    if (s < 5400) return Math.round(s / 60) + (z ? "分前" : "m ago");
-    if (s < 172800) return Math.round(s / 3600) + (z ? "小時前" : "h ago");
-    return Math.round(s / 86400) + (z ? "天前" : "d ago");
+    return window.wolfAgoSec ? window.wolfAgoSec(s) : "";
   }
 
   function stamp(feed) {
     var id = CARD_OF[feed] || feed;
     var card = document.querySelector('[data-card="' + id + '"]');
     if (!card) return;
-    var head = card.querySelector(".analytics-head");
+    // Most panels use .analytics-head; several older ones have their own
+    // (.entries-head, .bc-head, .cp-head, .panel-head). Bailing on the exact
+    // class meant a missing hook silently decided which cards could report
+    // their age — a layout detail quietly overriding an honesty feature.
+    var head = card.querySelector(".analytics-head") ||
+               card.querySelector('[class$="-head"], [class*="-head "]');
     if (!head) return;
     var el = head.querySelector(".wolf-age");
     if (!el) {

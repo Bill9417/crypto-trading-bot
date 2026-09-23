@@ -49,6 +49,19 @@ TOP_N = int(os.getenv("PICKS_TOP_N", "3"))
 # The measured record of each voter, shown next to whatever it claims.
 # The engine's NAME is not in here — SRC_ZH supplies it, and the legend prints
 # the two together. Carrying it in both produced "動能 動能實測 −0.054R…".
+#
+# ⚠️ TWO OF THESE WERE FROZEN COPIES OF A MOVING LEDGER, and this is the exact
+# failure daily_watch.py:91-99 documents for the same two engines: "a number
+# copied out of a book is stale the moment the book moves". Measured
+# 2026-09-20, the literals below had drifted this far from the live books:
+#
+#   s2    string said  −0.081R over 22,631      book said  −0.024R over 27,652
+#   flip  string said  −0.18R  over    397      book said  −0.156R over    732
+#
+# Both understated the sample by thousands of trades and misstated the figure —
+# the s2 line by more than threefold. They are now READ, not remembered, by
+# record(); what stays literal below is only what comes from a ONE-OFF STUDY
+# rather than a live ledger, which cannot go stale because nothing updates it.
 RECORD = {
     "s2": "實測 −0.081R/筆 (22,631 筆，信賴區間不含 0 → 確定為負)",
     "flip": "實盤 −0.18R/筆 (397 筆已結算，目前是虧的)",
@@ -63,6 +76,65 @@ RECORD = {
     "oi": "當篩選條件實測沒有效果 (+0.28R ±0.40)",
     "mover": "實測 −0.054R/筆；做空 −0.211R (確定為負)",
 }
+def _flip_live() -> str:
+    """壓力翻支撐's settled record, off the book, or None if it cannot be read."""
+    import flip_outcomes
+    st = (flip_outcomes.web_view().get("stats") or {})
+    st = st.get("all") or st
+    exp, ci, n = st.get("exp"), st.get("ci") or [], st.get("n")
+    if exp is None or len(ci) != 2 or not n:
+        return None
+    lo, hi = ci
+    zero = "區間不含 0 → 確定為負" if hi < 0 else "區間含 0 → 還不能說"
+    # U+2212, matching the literals above. f-string "+" gives ASCII "-", and a
+    # legend where two lines print a different minus sign looks like a typo in
+    # whichever one the reader notices second.
+    return f"實盤 {exp:+.3f}R/筆 ({n:,} 筆已結算，{zero})".replace("-", "−")
+
+
+def _s2_live() -> str:
+    """S2's lifetime record at the module's OWN base exit rule.
+
+    BASE_RULE, not a rule picked here: signal_outcomes marks it (▸) in every
+    table it prints, so the legend quotes the same rule the rest of the project
+    reports and a reader comparing two pages sees one number.
+    """
+    import json as _j
+    import signal_outcomes as _SO
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           "signal_outcomes.json"), encoding="utf-8") as f:
+        totals = (_j.load(f).get("totals") or {}).get("all") or {}
+    st = _SO.totals_stats(totals).get(_SO.BASE_RULE)
+    if not st or not st.get("n"):
+        return None
+    txt = (f"實測 {st['exp']:+.3f}R/筆 ({st['n']:,} 筆，勝率 {st['wr']:.0f}%"
+           f"，獲利因子 {st['pf']:.2f})" if st.get("pf") is not None else
+           f"實測 {st['exp']:+.3f}R/筆 ({st['n']:,} 筆)")
+    return txt.replace("-", "−")
+
+
+def record() -> dict:
+    """RECORD with the live-ledger entries refreshed. Recomputed per call —
+    both are file reads the page already makes, and a stale legend is exactly
+    what this replaces. A book that cannot be read keeps its literal, which is
+    wrong but never blank; the literals carry their own sample size so the
+    staleness is at least visible."""
+    out = dict(RECORD)
+    for key, fn in (("flip", _flip_live), ("s2", _s2_live)):
+        try:
+            live = fn()
+        except Exception:  # noqa: BLE001 — a dead book never breaks the board
+            live = None
+        if live:
+            out[key] = live
+    # The ⭐ line leads with the same live settled record, then keeps its own
+    # backtest caveat — that half comes from a study and does not move.
+    if out["flip"] != RECORD["flip"]:
+        out["flip_full"] = (out["flip"] +
+                            "；⭐ 這一段回測 +0.287R 但 108 筆、拿掉最賺的一檔就失效")
+    return out
+
+
 MOVER_SHORT_NOTE = ("動能做空是本專案唯一「確定會賠」的訊號 "
                     "(−0.211R，信賴區間不含 0)，所以只列出、不計票。")
 
@@ -94,6 +166,7 @@ def collect(now: float = None) -> dict:
     anything shown but deliberately not scored.
     """
     now = now if now is not None else time.time()
+    REC = record()          # one read of the books per collect
     votes: dict = {}
 
     def add(base, side, src, why, record, ts, counts=True, plan=None):
@@ -116,7 +189,7 @@ def collect(now: float = None) -> dict:
         if s.get("sl") and s.get("tp2"):
             plan = {"entry": s.get("entry") or s.get("price"),
                     "sl": s["sl"], "tp": s["tp2"]}
-        add(s.get("base"), s.get("direction"), "s2", why, RECORD["s2"],
+        add(s.get("base"), s.get("direction"), "s2", why, REC["s2"],
             s.get("ts"), plan=plan)
 
     # ── 壓力翻支撐 (long only by construction) ──────────────────────────────
@@ -134,7 +207,7 @@ def collect(now: float = None) -> dict:
         plan = ({"entry": r.get("entry"), "sl": r.get("sl"), "tp": r.get("tp")}
                 if r.get("sl") else None)
         add(b, "long", "flip", why,
-            RECORD["flip_full"] if full else RECORD["flip"],
+            REC["flip_full"] if full else REC["flip"],
             r.get("fired_ts"), plan=plan)
 
     # ── OI 異常 ─────────────────────────────────────────────────────────────
@@ -155,7 +228,7 @@ def collect(now: float = None) -> dict:
                + (f" · 持倉 {oi:+.1f}%" if isinstance(oi, (int, float)) else "")
                + (f" · 前 {max(0.1, 100 - pct):.1f}%" if pct is not None else ""))
         add((r.get("symbol") or "").replace("USDT", ""), side, "oi", why,
-            RECORD["oi"], r.get("ts"))
+            REC["oi"], r.get("ts"))
 
     # ── S4 setups ──────────────────────────────────────────────────────────
     for s in (_load("strategy4_signals.json").get("signals") or []):
@@ -166,7 +239,7 @@ def collect(now: float = None) -> dict:
         pl = s.get("plan") or {}
         plan = ({"entry": pl.get("entry"), "sl": pl.get("sl"), "tp": pl.get("tp")}
                 if pl.get("sl") else None)
-        add(s.get("base"), s.get("side") or "long", "s4", why, RECORD["s4"],
+        add(s.get("base"), s.get("side") or "long", "s4", why, REC["s4"],
             (s.get("bar_ts") or 0) / 1000, plan=plan)
 
     # ── movers ─────────────────────────────────────────────────────────────
@@ -185,7 +258,7 @@ def collect(now: float = None) -> dict:
                + (f" · 成交量 {vm:.1f}× 平常"
                   if isinstance(vm, (int, float)) and vm > 0 else ""))
         # Counted long, listed-not-counted short — see MOVER_SHORT_NOTE.
-        add(m.get("base"), side, "mover", why, RECORD["mover"], m.get("ts"),
+        add(m.get("base"), side, "mover", why, REC["mover"], m.get("ts"),
             counts=up)
     return votes
 
@@ -195,6 +268,10 @@ def rank(votes: dict = None, now: float = None, top_n: int = None) -> dict:
     votes = collect(now) if votes is None else votes
     now = now if now is not None else time.time()
     top_n = TOP_N if top_n is None else top_n
+    # The legend quotes the books, not the literals — and it is read HERE
+    # rather than reused from collect() because rank() is also called with
+    # pre-built votes, which never ran collect() at all.
+    _rec = record()
 
     def build(side):
         rows = []
@@ -260,8 +337,8 @@ def rank(votes: dict = None, now: float = None, top_n: int = None) -> dict:
             used.append("flip_full")
     return {"buy": buy, "sell": sell,
             "ts": now, "mover_short_note": MOVER_SHORT_NOTE,
-            "legend": [{"src": s, "label": SRC_ZH.get(s, s), "record": RECORD[s]}
-                       for s in used if s in RECORD],
+            "legend": [{"src": s, "label": SRC_ZH.get(s, s), "record": _rec[s]}
+                       for s in used if s in _rec],
             "basis": "依「幾個獨立訊號同時指向同一邊」排序，不是預測機率"}
 
 

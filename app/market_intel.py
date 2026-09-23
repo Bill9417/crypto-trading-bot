@@ -507,6 +507,11 @@ def news(per_feed: int = 6, ttl: float = 300.0) -> dict:
 #   • "taker"  = aggressive market buy vs sell volume   (who's hitting the book)
 DATA_API = "https://fapi.binance.com/futures/data"
 
+# How far apart the whale and crowd long shares must sit before the gap is
+# called a divergence. A difference, not a threshold on either level — see the
+# note in _ls_one on why 0.5 is not the centre of either series.
+DIVERGE_PCT = float(os.getenv("INTEL_DIVERGE_PCT", "0.10"))
+
 
 def _ls_latest(endpoint: str, symbol: str, period: str):
     """Newest single data point for a Binance futures-data endpoint (or None)."""
@@ -551,10 +556,25 @@ def _ls_one(symbol: str, period: str = "1h") -> dict:
     except Exception as e:  # noqa: BLE001
         row["errors"].append(f"taker {symbol}: {e}")
 
-    # Smart-money divergence: whales and the crowd on opposite sides of neutral.
+    # Smart-money divergence: whales and the crowd leaning opposite ways.
+    #
+    # ⚠️ 0.5 IS NOT NEUTRAL, and this used to assume it was:
+    #     row["divergence"] = (wl >= 0.5) != (rl >= 0.5)
+    # Measured 2026-09-07 on the public 5m metrics archive, 40 coins × 238
+    # days, 228,393 coin-hours: 92.7% of all whale coin-hours sit ABOVE 0.50
+    # (crowd 86.4%), pooled whale median 0.619, per-coin medians 0.497→0.753.
+    # Against a half, the flag fired whenever one series dipped to a level
+    # that is entirely ordinary for it — so the ⚠ Diverge chip was not
+    # measuring what its name claims.
+    #
+    # Compared to each other instead: a divergence is the two sides leaning
+    # opposite ways by more than DIVERGE_PCT, which needs no assumption about
+    # where neutral is. Nothing here votes; see coin_analysis.read_whale_ratio
+    # for what 36 divergence rules measured against a matched null (nothing).
     wl, rl = row.get("whale_long"), row.get("retail_long")
     if wl is not None and rl is not None:
-        row["divergence"] = (wl >= 0.5) != (rl >= 0.5)
+        row["divergence"] = abs(wl - rl) >= DIVERGE_PCT
+        row["diverge_gap"] = round((wl - rl) * 100, 1)
     return row
 
 
