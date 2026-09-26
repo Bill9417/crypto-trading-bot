@@ -90,6 +90,7 @@ WHAT IS ASSUMED, and where it could fail:
 The measurement lives in labs/s7_full.py and can be re-run against the cached
 daily bars and funding prints.
 """
+import math
 import os
 
 RSI_LEN = int(os.getenv("S7_RSI_LEN", "2"))
@@ -144,10 +145,8 @@ def sma(vals: list, n: int):
     return sum(float(v) for v in vals[-n:]) / n
 
 
-def rsi(closes: list, n: int) -> float:
-    """Wilder's RSI on the last bar. At n=2 it is an extension meter."""
-    if len(closes) < n + 1:
-        return 50.0
+def _wilder(closes: list, n: int):
+    """(avg_up, avg_down) after the last bar — the state RSI is read from."""
     au = ad = 0.0
     for i in range(1, len(closes)):
         d = float(closes[i]) - float(closes[i - 1])
@@ -157,7 +156,120 @@ def rsi(closes: list, n: int) -> float:
         else:
             au = (up + (n - 1) * au) / n
             ad = (dn + (n - 1) * ad) / n
+    return au, ad
+
+
+def rsi(closes: list, n: int) -> float:
+    """Wilder's RSI on the last bar. At n=2 it is an extension meter."""
+    if len(closes) < n + 1:
+        return 50.0
+    au, ad = _wilder(closes, n)
     return 100.0 - 100.0 / (1.0 + au / (ad if ad else 1e-12))
+
+
+def trigger(closes: list, n: int = None, rsi_max: float = None,
+            trend_len: int = None) -> dict:
+    """The band the NEXT daily close must land in for signal() to fire.
+
+    Solved, not searched. Wilder's averages after one more close c are
+    linear in c, so "RSI(n) < rsi_max" is one inequality on c, and "close
+    above the SMA that now INCLUDES c" is another:
+
+        fire  ⇔  floor < c < fire_below
+
+    `fire_below` — RSI crosses under rsi_max. With k = rsi_max/(100-rsi_max),
+        a down close (c < prev):  c < prev - (n-1)(au/k - ad)
+        an up close  (c > prev):  c < prev + (n-1)(k·ad - au)
+      exactly one of the two applies, by the sign of au/k - ad.
+    `floor` — c > (S + c)/L  ⇔  c > S/(L-1), S the last L-1 closes.
+
+    When fire_below <= floor the drop that would trip the RSI also breaks the
+    trend, so the coin CANNOT fire on the next close — stated as `reachable`
+    rather than shown as a distance nobody can cover.
+    """
+    n = n or RSI_LEN
+    rsi_max = RSI_MAX if rsi_max is None else rsi_max
+    trend_len = trend_len or SMA_TREND
+    cl = [float(c) for c in closes or []]
+    if len(cl) < max(trend_len, n + 1):
+        return {}
+    prev = cl[-1]
+    au, ad = _wilder(cl, n)
+    k = rsi_max / (100.0 - rsi_max)
+    gap = au / k - ad
+    fire_below = prev - (n - 1) * gap if gap > 0 else prev + (n - 1) * (k * ad - au)
+    floor = sum(cl[-(trend_len - 1):]) / (trend_len - 1)
+    return {"fire_below": fire_below, "floor": floor,
+            "reachable": fire_below > floor,
+            # the state itself, so a caller holding a LIVE price can read the
+            # provisional RSI without re-fetching the bars (live_rsi below)
+            "au": au, "ad": ad}
+
+
+def path(closes: list, max_days: int = 4, max_daily_pct: float = 30.0) -> list:
+    """For k = 1..max_days: the smallest EVEN daily drop that fires on day k.
+
+    trigger() answers for the next close only. RSI(2) is path-dependent, so
+    two or three ordinary red days can fire a coin that no single day can
+    without breaking its trend. Each entry is a SCENARIO — "k closes in a row
+    of −x% each" — and is labelled as one on the page; prices do not fall
+    evenly. RSI falls monotonically as x grows, so x is found by bisection;
+    the trend check is then applied at that x, and a k whose slide breaks the
+    200-day average is left out rather than shown as a distance.
+    """
+    cl = [float(c) for c in closes or []]
+    if len(cl) < SMA_TREND + 1:
+        return []
+
+    def slide(k, x):
+        sim = list(cl)
+        for _ in range(k):
+            sim.append(sim[-1] * (1 - x / 100.0))
+        return sim
+
+    out = []
+    for k in range(1, max_days + 1):
+        if rsi(slide(k, max_daily_pct), RSI_LEN) >= RSI_MAX:
+            continue
+        lo, hi = 0.0, max_daily_pct
+        if rsi(slide(k, lo), RSI_LEN) < RSI_MAX:
+            hi = 0.0
+        for _ in range(40):
+            if hi - lo < 1e-4:
+                break
+            mid = (lo + hi) / 2
+            if rsi(slide(k, mid), RSI_LEN) < RSI_MAX:
+                hi = mid
+            else:
+                lo = mid
+        sim = slide(k, hi)
+        if sim[-1] <= sma(sim, SMA_TREND):
+            continue
+        # Rounded UP: the printed drop must itself fire. round() could print
+        # −3.11% for a slide that needs −3.1134%, and that slide does not fire.
+        out.append({"days": k, "daily_pct": -math.ceil(hi * 100 - 1e-9) / 100,
+                    "total_pct": round((sim[-1] / cl[-1] - 1) * 100.0, 2)})
+    return out
+
+
+def live_rsi(prev: float, au: float, ad: float, px: float, n: int = None) -> float:
+    """RSI(n) if the day closed at `px` right now — one more Wilder step."""
+    n = n or RSI_LEN
+    d = float(px) - float(prev)
+    au2 = (max(d, 0.0) + (n - 1) * au) / n
+    ad2 = (max(-d, 0.0) + (n - 1) * ad) / n
+    return 100.0 - 100.0 / (1.0 + au2 / (ad2 if ad2 else 1e-12))
+
+
+def vol(closes: list, days: int = 20):
+    """Standard deviation of daily % returns over `days` — the coin's OWN
+    yardstick, so "needs −4%" on BTC and on a meme coin read differently."""
+    cl = [float(c) for c in closes or []][-(days + 1):]
+    if len(cl) < days + 1:
+        return None
+    rets = [(cl[i] / cl[i - 1] - 1) * 100.0 for i in range(1, len(cl))]
+    m = sum(rets) / len(rets)
+    return (sum((x - m) ** 2 for x in rets) / (len(rets) - 1)) ** 0.5
 
 
 def signal(daily: list) -> dict:
@@ -212,6 +324,15 @@ def reading(daily: list) -> dict:
         "above_pct": round((px - trend) / trend * 100.0, 2),
         "rsi": round(r, 1),
         "qualifies": bool(px > trend and r < RSI_MAX),
+        # A HELD coin exits on the first close above SMA_EXIT — and that SMA
+        # includes the close, so the level is S/(L-1), same algebra as floor.
+        "exit_above": (round(sum(closes[-(SMA_EXIT - 1):]) / (SMA_EXIT - 1), 8)
+                       if len(closes) >= SMA_EXIT else None),
+        "path": path(closes),
+        "vol20": (round(vol(closes), 3) if vol(closes) is not None else None),
+        # where the NEXT close must land to fire — see trigger()
+        **{k: (round(v, 8) if isinstance(v, float) else v)
+           for k, v in trigger(closes).items()},
     }
 
 

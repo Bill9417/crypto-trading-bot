@@ -239,35 +239,32 @@ def test_stats_can_be_split_by_breadth_without_recomputing_anything():
     assert two["tag"] == whole["tag"] == "too few", "a slice invented a verdict"
 
 
+def _watch_block():
+    tpl = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                       "templates", "index.html")
+    src = open(tpl, encoding="utf-8").read()
+    return src[src.index('data-card="watch"'):src.index('data-card="flow"')]
+
+
 def test_the_verdict_word_comes_from_the_server_never_the_browser():
     """A verdict written in JavaScript is a claim with no measurement behind
-    it, and it drifts the moment the vocabulary changes."""
-    tpl = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                       "templates", "index.html")
-    src = open(tpl, encoding="utf-8").read()
-    block = src[src.index('data-card="watch"'):src.index('data-card="sectors"')]
-    for word in ("偏正", "偏負", "無優勢", "樣本太少", "正期望值", "負期望值"):
+    it, and it drifts the moment the vocabulary changes. The 2026-09-26 board
+    prints S7's forward verdict — taken from forward_record, never typed."""
+    block = _watch_block()
+    for word in ("偏正", "偏負", "無優勢", "正期望值", "負期望值"):
         assert word not in block, \
             f"the watch panel writes the verdict {word!r} itself"
-    assert "st.zh" in block and "st.en" in block, \
+    assert "fw.verdict.zh" in block and "fw.verdict.en" in block, \
         "the panel no longer reads the verdict the server measured"
-    # The English tags DO appear — as the keys of the colour map. That is the
-    # allowed use: colour keyed on the tag the server assigned, words taken
-    # from the words the server chose for it.
-    assert "VC[st.tag]" in block
 
 
-def test_the_move_column_says_what_it_is_measured_from():
-    """A bare percentage next to a price reads as a 24h change — it is the
-    universal convention — and this one is 'since we flagged it, signed by the
-    side that was flagged'. An unlabelled column is the misread."""
-    tpl = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                       "templates", "index.html")
-    src = open(tpl, encoding="utf-8").read()
-    block = src[src.index('data-card="watch"'):src.index('data-card="sectors"')]
-    assert "watch-head" in block, "the list has no column header"
-    assert "點名後" in block and "Since flagged" in block
-    assert "依方向" in block and "signed by side" in block
+def test_every_number_on_the_row_says_what_it_is():
+    """A bare percentage beside a price reads as a 24h change. On this board
+    there are two — the drop still needed, and the MEASURED rate of firing —
+    and each carries its own label."""
+    block = _watch_block()
+    assert "4 天內觸發" in block and "fires ≤4 days" in block
+    assert "以下觸發" in block and "明天 " in block
 
 
 def test_the_record_uses_this_kind_s_own_best_horizon():

@@ -86,12 +86,13 @@ def test_rows_report_how_many_engines_actually_have_edge(monkeypatch):
             assert w.get("edge"), f"{w['src']} chip carries no verdict"
 
 
-def test_the_card_shows_the_caveat_next_to_the_count():
+def test_the_card_says_what_its_odds_are_not():
+    """The engine-count card is gone (2026-09-26 — its own record lost 1.48%
+    to a random coin at +24h). Its successor prints a rate, and a rate beside
+    a coin reads as a promise unless the card says which question it answers."""
     src = open(TPL, encoding="utf-8").read()
-    assert "engines_with_edge" in src, \
-        "the card renders the engine count without reading the edge count"
-    assert "不等於幾個證據" in src, \
-        "the card states the count without saying what it is not"
+    assert "不是「會不會賺」" in src and "not profit" in src
+    assert "rt.edge" in src, "the card no longer states why the old list went"
 
 
 # ── a deleted engine must stop voting ──────────────────────────────────────

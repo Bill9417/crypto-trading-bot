@@ -184,7 +184,7 @@ def test_the_browser_chrome_colour_agrees_with_the_page_behind_it():
 BUDGET = {
     "account.html": 1, "bybit.html": 1, "coin.html": 10, "copy.html": 1,
     "desk.html": 1, "flow.html": 4, "funnel.html": 1, "health.html": 3,
-    "index.html": 22, "login.html": 1, "market.html": 1, "performance.html": 7,
+    "index.html": 21, "login.html": 1, "market.html": 1, "performance.html": 7,
     "reality.html": 2, "register.html": 1, "strategies.html": 1,
     "strategy2.html": 1,
 }

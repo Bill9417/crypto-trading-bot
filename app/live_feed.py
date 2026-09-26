@@ -67,7 +67,13 @@ FEEDS = {
     "flips_short": "flip_short_state.json",
     "thrust": "thrust_state.json",
     "vegas": "vegas_state.json",
-    "watch": "daily_watch.json",
+    # 🎯 每日觀察清單 — since 2026-09-26 the S7 trigger board. Its bands come
+    # from the S7 sweep's readings, so THAT file's age is this card's age.
+    # It pointed at daily_watch.json, the retired engine-count list, which is
+    # still written every five minutes — so the card carried a "4 分前" chip
+    # for data it no longer shows. (The live prices on the card refresh on
+    # their own poll; the chip is about the bands, which are daily.)
+    "watch": "s7_scan_state.json",
     # "s4" WAS HERE. Removed 2026-09-20: the engine was deleted on 2026-08-26
     # and strategy4_signals.json has not been written since 14:33 that day, so
     # the feed could never fire again. Nothing subscribed to it, but every SSE

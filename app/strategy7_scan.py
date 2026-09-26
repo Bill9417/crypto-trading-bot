@@ -40,3 +40,4 @@ _SWEEP = _S7Sweep(
 CANDLES = _SWEEP.candles
 universe, closed_daily = _SWEEP.universe, _SWEEP.closed_daily
 is_due, sweep, tick = _SWEEP.is_due, _SWEEP.sweep, _SWEEP.tick
+readings_only = _SWEEP.readings_only

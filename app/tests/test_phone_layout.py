@@ -30,82 +30,53 @@ pytestmark = pytest.mark.skipif(
     shutil.which("node") is None, reason="browser tests need a JS runtime")
 
 
-def _seed_watchlist(APP):
-    """A deterministic 👀 每日觀察清單 for the layout checks.
+def _setups_payload():
+    """A deterministic 🎯 每日觀察清單 payload, built by the REAL board.
 
-    ⚠️ Without this the panel is EMPTY here and every assertion about it passes
-    by having nothing to measure. It used to read the production tally, which
-    made the checks depend on what the market did this morning — they were
-    non-vacuous only on a busy day, and silently vacuous on a quiet one. The
-    conftest redirect that stopped the suite writing that file turned "usually
-    non-vacuous" into "never", which is how this got noticed.
-
-    `updated` is NOW, so refresh() is inside its own cadence window and returns
-    without folding anything in: the fixture is read and never rewritten, and
-    no crossing reaches the follow-through ledger from a layout test.
-
-    The rows are chosen for WIDTH, not for realism — the widest English pill
-    (⚠ disagree), a four-engine row, a ten-character price and a row with no
-    anchor at all, because those are the cells that overflow.
+    ⚠️ Without a seed the card depends on this morning's market and on a live
+    Bybit call, so every assertion about it is either vacuous or flaky. The
+    readings come from strategy7.reading() on synthetic closes and the payload
+    from watch_setups.board() — the shapes are the server's, never hand-typed.
+    Rows are chosen for WIDTH: a long base (1000PEPE), a sub-cent price, a row
+    in every tier including one inside the fire band.
     """
     import json
+    import math
     import tempfile
 
-    import daily_watch
-    import followthrough
-    now = int(time.time())
-    day = daily_watch.today_str()
+    import strategy7 as S7
+    import watch_setups as WS
 
-    def coin(srcs, px=None, tier=None):
-        rec = {"srcs": {k: {"n": 3, "note": n, "side": sd}
-                        for k, (n, sd) in srcs.items()},
-               "hits": 3 * len(srcs), "first": now - 7200, "last": now,
-               "first_px": px, "first_px_ts": now - 7200}
-        if px and tier:
-            rec["marks"] = {str(tier): {"at": now - 3600, "ts": now - 3600,
-                                        "px": px, "side": None}}
-        return rec
+    def closes(seed, drift, amp):
+        return [100 * (1 + drift) ** i * (1 + amp * math.sin(i * 0.7 + seed))
+                for i in range(260)]
 
-    L, S = ("做多", "long"), ("做空", "short")
-    coins = {
-        "1000PEPE": coin({"s2": ("做多·信心 74", "long"), "zone": L, "flip": L,
-                          "oi": ("持倉 +19.1%", None)}, 0.0000123456, 4),
-        "ETHFI": coin({"s2": ("做空·信心 26", "short"), "zone": S, "flip": S},
-                      0.70031234, 3),
-        "SPLIT": coin({"s2": ("做多·信心 74", "long"), "zone": S}, 225.59, 2),
-        "NOANCHOR": coin({"flip": L, "oi": ("持倉 -9.0%", None)}),
-    }
-    for i in range(6):
-        coins[f"C{i}"] = coin({"flip": L, "oi": ("持倉 +13.8%", None)},
-                              0.0011318 + i * 1e-5, 2)
-
+    reads, prices = [], {}
+    specs = [("BTC", 1, .003, .01, "fire"), ("1000PEPE", 2, .004, .02, 0.985),
+             ("ETH", 3, .003, .015, 0.97), ("HYPE", 4, .005, .03, 0.9),
+             ("DOGE", 5, .006, .08, None), ("ADA", 6, -.002, .02, None)]
+    for base, seed, drift, amp, where in specs:
+        cl = closes(seed, drift, amp)
+        scale = 0.0000123456 if base == "1000PEPE" else 1.0
+        cl = [c * scale for c in cl]
+        r = S7.reading([[i, c, c, c, c, 1] for i, c in enumerate(cl)])
+        r["base"], r["sym"] = base, f"{base}/USDT:USDT"
+        reads.append(r)
+        if where == "fire" and r.get("reachable"):
+            prices[r["sym"]] = (r["fire_below"] + r["floor"]) / 2
+        elif isinstance(where, float) and r.get("fire_below"):
+            prices[r["sym"]] = r["fire_below"] / where
+        else:
+            prices[r["sym"]] = cl[-1]
     d = tempfile.mkdtemp()
-    with open(d + "/dw.json", "w", encoding="utf-8") as f:
-        json.dump({day: {"coins": coins, "refreshes": 12, "updated": now}},
-                  f, ensure_ascii=False)
-    daily_watch.STATE_FILE = d + "/dw.json"
-    # ⚠️ THE FIXTURE MUST RENDER EVERY WIDTH VARIANT, which is more rows than
-    # the product shows. 每日觀察 displays TOP_N = 5; this file measures the
-    # GEOMETRY of the widest cells — the ⚠ disagree pill, a four-engine badge,
-    # a ten-character price, a row with no anchor — and a conflicted row ranks
-    # LAST by design, so at five it would never be drawn and the assertions
-    # about it would pass by having nothing to measure. Raised here so every
-    # variant is on screen and every check is real. The product length is
-    # pinned in test_daily_watch, which is where it belongs.
-    daily_watch.TOP_N = 10
-    # The route can append crossings; a layout test must never reach the record.
-    followthrough.STORE_FILE = d + "/ft.json"
-
-    # Live prices, so 點名後 renders a real percentage rather than an em dash —
-    # the width of that cell is one of the things being measured.
-    APP.live_prices_for = lambda syms: (
-        {s: 1.0812345 for s in syms if s}, 1.0)
+    old = WS.STATE
     try:
-        APP.rest_client.exchange.markets = {
-            f"{b}/USDT:USDT": {"base": b, "quote": "USDT", "swap": True}
-            for b in coins}
-    except Exception:                     # noqa: BLE001 — the panel still renders
-        pass
+        WS.STATE = d + "/s7.json"
+        with open(WS.STATE, "w") as f:
+            json.dump({"readings": reads, "readings_ts": time.time()}, f)
+        return json.dumps(WS.board(prices=prices), ensure_ascii=False)
+    finally:
+        WS.STATE = old
 
 
 @pytest.fixture(scope="module")
@@ -114,7 +85,7 @@ def page(live_port):
     import app as APP
 
     APP.app.config["TESTING"] = True
-    _seed_watchlist(APP)
+    setups = _setups_payload()
     port = live_port
 
     client = APP.app.test_client()
@@ -143,7 +114,7 @@ def page(live_port):
                      "**/api/performance*"):
             pg.route(path, lambda route: route.abort())
 
-        # 🧩 板塊 IS PINNED, for the same reason _seed_watchlist pins the
+        # 🧩 板塊 IS PINNED, for the same reason _setups_payload pins the
         # watchlist: /api/sectors fetches 300 tickers from a live exchange, so
         # on a rate limit the card renders its empty state and every sector
         # assertion below passes by having nothing to measure — or fails for a
@@ -183,6 +154,8 @@ def page(live_port):
                           "volume_usdt": 1800000}]}],
                 "universe": 120, "unmapped": 39, "coverage_pct": 68,
                 "excluded_tradfi": 39}, ensure_ascii=False)))
+        pg.route("**/api/setups*", lambda route: route.fulfill(
+            status=200, content_type="application/json", body=setups))
         errors = []
         pg.on("pageerror", lambda e: errors.append(str(e)))
         pg.goto(f"http://127.0.0.1:{port}/", wait_until="domcontentloaded")
@@ -208,7 +181,7 @@ def test_nothing_is_clipped_inside_its_cell(page):
     clipped = page.evaluate("""() => {
         const out = [];
         document.querySelectorAll(
-          '#sector-body .sect-val, #sector-body .sect-name, .watch-eng, .watch-base'
+          '#sector-body .sect-val, #sector-body .sect-name, .ws-nm b, .ws-od b'
         ).forEach(e => {
           if (e.scrollWidth > e.clientWidth + 1)
             out.push((e.className||'') + ': ' + e.textContent.trim().slice(0, 24));
@@ -217,22 +190,23 @@ def test_nothing_is_clipped_inside_its_cell(page):
     assert not clipped, f"text wider than its cell: {clipped}"
 
 
-def test_nothing_in_a_watchlist_row_overlaps_anything_else(page):
-    """The badge and the description were columns 3 and 4 of a four-column
-    grid. Enlarging the badge pushed it over its neighbour — the overlap in
-    the 2026-08-21 screenshot.
+def test_the_watchlist_actually_has_rows_to_measure(page):
+    """Every other watchlist assertion here is vacuous without this one."""
+    n = page.eval_on_selector_all(".ws-row", "e => e.length")
+    assert n >= 4, f"the S7 board rendered {n} rows — the checks below measure nothing"
+    bases = page.eval_on_selector_all(".ws-nm b", "e => e.map(x => x.textContent)")
+    assert "1000PEPE" in bases, f"the panel is not reading the fixture: {bases[:6]}"
+    assert page.eval_on_selector_all(".ws-row.fire", "e => e.length") >= 1, \
+        "no row inside the fire band — the loudest state on the card is unmeasured"
+    assert page.eval_on_selector_all(".ws-map circle", "e => e.length") >= 5
 
-    Checked against EVERY pair in the row, not just badge-vs-description. The
-    first version of this test only compared those two and missed a mutation
-    that put the four-column grid back: with `justify-self:end` the oversized
-    badge overflows LEFTWARD into the coin name instead, which is the same
-    defect pointing the other way. The invariant is that no two cells in a row
-    occupy the same pixels — nothing narrower survives contact with a layout
-    that can break in either direction.
-    """
+
+def test_nothing_in_a_watchlist_row_overlaps_anything_else(page):
+    """No two cells of a row may occupy the same pixels — checked against every
+    pair, because an oversized cell can overflow in either direction."""
     bad = page.evaluate("""() => {
         const out = [];
-        [...document.querySelectorAll('.watch-row')].slice(0, 8).forEach((row, ri) => {
+        [...document.querySelectorAll('.ws-row')].slice(0, 8).forEach((row, ri) => {
           const cells = [...row.children]
             .filter(c => c.getBoundingClientRect().width > 0)
             .map(c => ({n: c.className, r: c.getBoundingClientRect()}));
@@ -248,37 +222,13 @@ def test_nothing_in_a_watchlist_row_overlaps_anything_else(page):
     assert not bad, f"cells overlap: {bad[:5]}"
 
 
-def test_the_watchlist_actually_has_rows_to_measure(page):
-    """Every other watchlist assertion here is vacuous without this one."""
-    n = page.eval_on_selector_all(".watch-row", "e => e.length")
-    assert n >= 8, (f"the watchlist rendered {n} rows — the checks below measure "
-                    f"nothing. The fixture raises daily_watch.TOP_N for exactly "
-                    f"this reason; see _seed_watchlist.")
-    # A base that cannot exist in real data, so this can only pass by reading
-    # the fixture — never by happening to catch a busy morning.
-    bases = page.eval_on_selector_all(".watch-base b", "e => e.map(x => x.textContent)")
-    assert "NOANCHOR" in bases, f"the panel is not reading the fixture: {bases[:6]}"
-    assert page.eval_on_selector_all(".watch-mv > b", "e => e.length") >= 8
-    assert page.eval_on_selector_all(".watch-tier", "e => e.length") >= 2, \
-        "no tier headings — the grouping is what makes a tie readable"
-
-
 def test_no_watchlist_cell_hangs_off_the_edge_of_its_row(page):
-    """Overlap cannot see this one: a cell that lands in the 22px rank column
-    and overflows LEFT is over empty space, and its own scrollWidth equals its
-    clientWidth because the overflow belongs to its children.
-
-    It happened the moment the row grew a header strip. 為什麼 spans
-    `1 / -1`, grid auto-placement walks forward and never goes back, so the
-    NEXT item — 點名後 — was placed on a third line in column 1, where a
-    nowrap percentage hung off the left edge of the panel. Both cells now name
-    their own row and column; this is what fails if either naming is removed.
-    """
+    """Overlap cannot see a cell that overflows into empty space; this can."""
     out = page.evaluate("""() => {
         const bad = [];
-        document.querySelectorAll('.watch-row, .watch-head').forEach(row => {
+        document.querySelectorAll('.ws-row, .ws-hero, .ws-ev').forEach(row => {
           const rr = row.getBoundingClientRect();
-          [...row.children].forEach(c => {
+          [...row.querySelectorAll('*')].forEach(c => {
             const r = c.getBoundingClientRect();
             if (r.width && (r.left < rr.left - 1 || r.right > rr.right + 1))
               bad.push((c.className || c.tagName) + ' :: ' +
@@ -289,17 +239,16 @@ def test_no_watchlist_cell_hangs_off_the_edge_of_its_row(page):
     assert not out, f"watchlist cells outside their row: {out[:5]}"
 
 
-def test_the_watchlist_move_column_stays_on_the_first_line(page):
-    """It is the reason to look at the row at all, and a two-line row that
-    hides it behind the description is a different card."""
+def test_the_watchlist_odds_stay_on_the_first_line(page):
+    """The odds are the reason to look at the row, and a row that pushes them
+    under the track is a different card."""
     off = page.evaluate("""() => {
         const bad = [];
-        [...document.querySelectorAll('.watch-row')].slice(0, 6).forEach((row, i) => {
-          const base = row.querySelector('.watch-base');
-          const mv = row.querySelector('.watch-mv');
-          if (!base || !mv) return;
-          const b = base.getBoundingClientRect(), m = mv.getBoundingClientRect();
-          if (m.top >= b.bottom - 1) bad.push('row ' + i + ' dropped the move');
+        [...document.querySelectorAll('.ws-row')].slice(0, 6).forEach((row, i) => {
+          const nm = row.querySelector('.ws-nm b'), od = row.querySelector('.ws-od');
+          if (!nm || !od) return;
+          const b = nm.getBoundingClientRect(), m = od.getBoundingClientRect();
+          if (m.top >= b.bottom + 4) bad.push('row ' + i + ' dropped the odds');
         });
         return bad; }""")
     assert not off, off

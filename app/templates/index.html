@@ -172,32 +172,6 @@
                         line-height:1.6; }
         .picks-legend b { color:var(--wolf-champagne,#f0d49a); font-weight:700; }
         .picks-legend .hd { display:block; margin-bottom:3px; opacity:.85; }
-        /* 👀 每日觀察清單 ─────────────────────────────────────────────
-           FIVE FIXED COLUMNS: rank · coin+anchor clock · engines · why · move.
-           Only 為什麼 flexes, so the header strip above the list lands on the
-           same offsets as every row beneath it. Each row is its own grid, so
-           an `auto` column could never align across rows and the header would
-           sit somewhere different on every line.
-
-           COLOUR CARRIES MEANING HERE, it is not decoration: one hue per
-           engine so agreement is scannable down the column, green/red on the
-           move by whether it went the way it was FLAGGED, and a tier accent so
-           a reader sees the group rather than reading rank 6 as meaningfully
-           worse than rank 5 when the two are tied. */
-        .watch-row, .watch-head {
-            display:grid; grid-template-columns:26px 96px 112px 1fr 132px;
-            align-items:center; gap:10px; }
-        .watch-head { padding:0 2px 6px; font-size:.64rem; font-weight:900;
-                      letter-spacing:.09em; text-transform:uppercase;
-                      color:var(--wolf-muted);
-                      border-bottom:1px solid color-mix(in srgb, var(--wolf-champagne) 18%, transparent); }
-        .watch-head > span:last-child { text-align:right; }
-        .watch-head u { display:block; text-decoration:none; font-weight:600;
-                        letter-spacing:.01em; text-transform:none;
-                        font-size:.96em; opacity:.72; }
-        /* The group heading. The list is ranked by BREADTH and everything in
-           a tier is tied, so this is the honest unit — and it carries the
-           count that stops the cut looking like a boundary. */
         /* 🧲 BTC 牽引力 */
         .grip-top { display:flex; align-items:center; gap:12px; flex-wrap:wrap;
                     margin-bottom:10px; }
@@ -243,174 +217,6 @@
                      border-top:1px solid rgba(255,255,255,.07); }
         .grip-foot b { display:block; margin-bottom:3px; color:var(--wolf-text);
                        font-size:.78rem; }
-        .watch-tier { display:flex; align-items:center; gap:8px;
-                      margin:11px 0 3px; font-size:.7rem; font-weight:900;
-                      letter-spacing:.04em; color:var(--tc,#f0d49a); }
-        .watch-tier::after { content:""; flex:1; height:1px;
-                             background:linear-gradient(90deg,
-                               color-mix(in srgb, var(--tc,#f0d49a) 45%, transparent),
-                               transparent); }
-        .watch-tier b { display:inline-flex; align-items:center; gap:5px;
-                        padding:2px 9px; border-radius:var(--r-pill);
-                        background:color-mix(in srgb, var(--tc,#f0d49a) 14%, transparent);
-                        border:1px solid color-mix(in srgb, var(--tc,#f0d49a) 34%, transparent);
-                        box-shadow:0 0 14px color-mix(in srgb, var(--tc,#f0d49a) 16%, transparent); }
-        /* Explicitly placed, never auto. The row is a grid and auto-placement
-           walks forward only — an unplaced sixth item lands in the rank column
-           on a new line, which is exactly the bug the phone rules below were
-           written to fix for 點名後. */
-        .watch-vs { grid-column:5; grid-row:2; justify-self:end; align-self:start;
-                    font-style:normal; font-size:.7rem; font-weight:600;
-                    letter-spacing:0; margin-top:-2px; padding-left:8px;
-                    color:var(--wolf-muted); white-space:nowrap; }
-        .watch-vs b { font-weight:800; }
-        .watch-tv { font-style:normal; font-weight:800; font-size:.66rem;
-                    letter-spacing:.02em; padding:2px 7px; border-radius:var(--r-pill);
-                    color:var(--vc,#8a99ad); white-space:nowrap;
-                    background:color-mix(in srgb, var(--vc,#8a99ad) 13%, transparent);
-                    border:1px solid color-mix(in srgb, var(--vc,#8a99ad) 30%, transparent); }
-        .watch-tv u { text-decoration:none; opacity:.72; font-weight:700; }
-        .watch-tier i { font-style:normal; font-weight:600; letter-spacing:0;
-                        color:var(--wolf-muted); }
-        .watch-row { position:relative; padding:7px 2px;
-                     border-bottom:1px solid rgba(255,255,255,.05);
-                     text-decoration:none; color:inherit;
-                     border-radius:var(--r-sm); transition:background .15s ease; }
-        .watch-row:last-of-type { border-bottom:0; }
-        .watch-row:hover { background:linear-gradient(90deg,
-                             color-mix(in srgb, var(--tc,#f0d49a) 11%, transparent),
-                             rgba(255,255,255,.02) 60%, transparent); }
-        .watch-rank { font-size:.7rem; font-weight:900; color:var(--tc,#f0d49a);
-                      text-align:center; opacity:.8;
-                      font-variant-numeric:tabular-nums; }
-        .watch-base { display:flex; flex-direction:column; gap:1px;
-                      min-width:0; }
-        .watch-base b { font-size:.88rem; font-weight:800; letter-spacing:.02em;
-                        color:var(--wolf-text); }
-        /* WHEN the count on this row became true — not when the coin was
-           first seen. A percentage with no starting time is unreadable six
-           hours later, and it is the only thing that makes the move mean
-           anything. */
-        /* Deliberately NOT nowrap. On a phone this cell is the flexible one
-           and a nowrap line here is what overflows it — the clipping the
-           layout tests measure rather than eyeball. */
-        .watch-base i { font-style:normal; font-size:.66rem; line-height:1.35;
-                        color:var(--wolf-muted); font-variant-numeric:tabular-nums; }
-        .watch-base i.late { color:var(--wolf-orange); cursor:help; }
-        .watch-eng { font-size:.68rem; font-weight:800; text-align:center;
-                     padding:3px 8px; border-radius:var(--r-pill); white-space:nowrap;
-                     color:var(--wolf-champagne);
-                     border:1px solid color-mix(in srgb, var(--wolf-champagne) 28%, transparent);
-                     background:color-mix(in srgb, var(--wolf-champagne) 9%, transparent); }
-        .watch-eng.long  { color:var(--long); border-color:color-mix(in srgb, var(--long) 34%, transparent);
-                           background:color-mix(in srgb, var(--long) 10%, transparent); }
-        .watch-eng.short { color:var(--short); border-color:color-mix(in srgb, var(--short) 34%, transparent);
-                           background:color-mix(in srgb, var(--short) 10%, transparent); }
-        /* Two engines pointing opposite ways is not two engines agreeing. */
-        .watch-eng.conflict { color:var(--wolf-orange,#fb923c);
-                              border-color:color-mix(in srgb, var(--wolf-orange) 38%, transparent);
-                              background:color-mix(in srgb, var(--wolf-orange) 12%, transparent); }
-        /* An engine count with no positive-edge engine behind it must not
-           look like a score, however colourful the rest of the row is. */
-        .watch-eng.noedge { opacity:.82; }
-        .watch-why { display:flex; flex-wrap:wrap; gap:4px 5px; min-width:0; }
-        /* One hue per engine, so which engines agree is readable down the
-           column without reading a word of it. */
-        .w-chip { display:inline-flex; align-items:center; gap:4px;
-                  font-size:.66rem; line-height:1.5; padding:2px 7px;
-                  border-radius:var(--r-sm); white-space:nowrap;
-                  color:var(--ec,var(--wolf-muted));
-                  background:color-mix(in srgb, var(--ec,var(--wolf-muted)) 11%, transparent);
-                  border:1px solid color-mix(in srgb, var(--ec,var(--wolf-muted)) 26%, transparent); }
-        .w-chip i { font-style:normal; opacity:.72; color:#c8d3e0; }
-        /* A chip can never reach the page without what its engine measured. */
-        .w-chip u { text-decoration:none; font-weight:900; cursor:help;
-                    color:var(--short); }
-        .w-chip u.flat { color:var(--wolf-muted, var(--wolf-muted)); }
-        .watch-mv { display:flex; flex-direction:column; align-items:flex-end;
-                    gap:2px; white-space:nowrap; }
-        .watch-mv > b { font-size:.82rem; font-weight:900;
-                        font-variant-numeric:tabular-nums;
-                        text-shadow:0 0 12px currentColor; }
-        .watch-mv > b.none, .watch-mv > b.raw {
-                        color:var(--wolf-muted, var(--wolf-muted)); font-weight:700;
-                        text-shadow:none; }
-        .watch-mv > b sup { font-size:.62em; font-weight:700; opacity:.8;
-                            margin-left:2px; }
-        .watch-mv > i { font-style:normal; font-size:.66rem;
-                        color:var(--wolf-muted, var(--wolf-muted));
-                        font-variant-numeric:tabular-nums; }
-        .watch-mv > i u { text-decoration:none; opacity:.62; }
-        /* The move as a BAR as well as a number — scaled to the largest move
-           on the board, so the shape of the day is visible at a glance. It is
-           a relative scale and says so in the legend; it is never an axis. */
-        .watch-bar { width:100%; height:3px; border-radius:2px;
-                     background:rgba(255,255,255,.07); overflow:hidden;
-                     display:flex; justify-content:flex-end; }
-        .watch-bar > u { display:block; height:100%; text-decoration:none;
-                         border-radius:2px; }
-        /* 📮 The list's OWN record — what happened after it named a coin. */
-        .watch-rec { margin-top:10px; padding:9px 11px; border-radius:var(--r-md);
-                     border:1px solid rgba(255,255,255,.09);
-                     background:linear-gradient(135deg,
-                        color-mix(in srgb, var(--wolf-blue) 6%, transparent), color-mix(in srgb, var(--wolf-champagne) 5%, transparent));
-                     font-size:.68rem; line-height:1.65; }
-        .watch-rec .hd { display:block; font-weight:900; letter-spacing:.03em;
-                         color:var(--wolf-champagne,var(--wolf-champagne)); margin-bottom:4px; }
-        .watch-rec .r { display:flex; flex-wrap:wrap; align-items:baseline;
-                        gap:4px 8px; }
-        .watch-rec .k { font-weight:800; color:#c8d3e0; min-width:74px; }
-        .watch-rec .v { color:var(--wolf-muted); font-variant-numeric:tabular-nums; }
-        .watch-rec .tag { font-weight:900; padding:1px 7px; border-radius:var(--r-pill);
-                          font-size:.94em; }
-        .watch-legend { margin-top:8px; font-size:.66rem; line-height:1.65;
-                        color:var(--wolf-muted); }
-        .watch-legend b { color:var(--wolf-champagne,var(--wolf-champagne)); font-weight:800; }
-        @media (max-width:620px){
-            /* TWO ROWS on a phone, not five columns. rank · coin · engines ·
-               move on line one — the move stays there, it is the reason to
-               look at the row at all — and 為什麼 wrapped underneath.
-               The header strip takes the SAME template so its labels stay over
-               the columns they name; its 為什麼 cell is dropped rather than
-               being given a full-width line of its own. */
-            /* FIXED, not auto. Each row is its own grid, so `auto` columns
-               are sized per row and the header strip lands somewhere different
-               on every line — a header that does not sit over its column is
-               worse than none. Widths measured at 390px against the widest
-               English pill (⚠ disagree / 4 engines short) and a ten-character
-               price. */
-            /* 118px, not 112: the badge now says "4 engines · 3 long" rather
-               than "4 engines long", because three of those four named a side
-               and the fourth did not. Measured at 390px it needs 113px with
-               the tighter padding below. The 6px taken out of the column gaps
-               pays for it, so the coin column keeps the 106px its clock line
-               measured at — bigger type has to come with room for it, and the
-               room comes from somewhere that was not carrying text. */
-            .watch-row, .watch-head { grid-template-columns:22px 1fr 118px 80px;
-                                      gap:6px 6px; }
-            .watch-head > span:nth-child(4) { display:none; }
-            /* The sub-label does not fit an 80px column at the 11px floor.
-               The legend carries the same definition at full width. */
-            .watch-head u { display:none; }
-            /* ⚠️ BOTH POSITIONS ARE EXPLICIT, and that is the whole rule.
-               Auto-placement walks forward and never goes back: 為什麼 spans
-               `1 / -1`, so the cursor leaves line one, and 點名後 — the next
-               item — lands on a THIRD line in the 22px rank column, where a
-               nowrap percentage overflows off the left edge of the panel.
-               That is what it did. Naming the cells is the fix. */
-            .watch-mv  { grid-row:1; grid-column:4; padding-left:8px; }
-            .watch-why { grid-row:2; grid-column:1 / -1; padding-left:30px; }
-            /* Its own full-width line. At 390px this reads "mkt -0.05% · lost
-               6.74%" — 152px of text that has nowhere to go inside an 80px
-               column, and squeezing it would put the market comparison below
-               the legibility floor on the row it exists to explain. */
-            .watch-vs  { grid-row:3; grid-column:1 / -1; justify-self:start;
-                         padding-left:30px; margin-top:1px; }
-            /* The anchor price loses to the live one when there is no room
-               for both; the tooltip and the clock still carry it. */
-            .watch-mv > i u { display:none; }
-        }
-
         /* 🧩 板塊 */
         .sect-row { display:grid; grid-template-columns:170px 1fr 68px;
                     grid-template-areas:'name bar val' 'sub sub sub' 'mem mem mem';
@@ -874,6 +680,7 @@
                         white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .sig-r > b { font-weight: 800; font-size: .78rem; font-variant-numeric: tabular-nums;
                      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .sig-r > b.rng { white-space: normal; }
         .sig-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
         .sig-tag { font-size: .68rem; font-weight: 700; border-radius: var(--r-sm); padding: 2px 7px;
                    background: rgba(255,255,255,.06); color: var(--wolf-muted, var(--wolf-muted)); }
@@ -2583,25 +2390,8 @@
             .cell-smc .smc-zone-pill { font-size: .74rem; padding: 4px 8px; }
             .lk, .pick-chip, .acct-k, .entry-need,
             .sect-n, .sect-name, .sect-pct { font-size: .74rem; }
-            /* 👀 每日觀察清單, measured at 390px: the header labels were 8.8px
-               and 9.6px, the anchor clock 9.9px, the price line 10.1px and the
-               tier heading, chips and record block 10.6-10.9px. Every one of
-               them is prose a reader has to actually read. */
-            .watch-head, .watch-rank, .watch-tier, .watch-legend,
-            .watch-base i, .watch-mv > i,
-            /* .66rem = 10.6px, under the 10.8px floor. The verdict on a tier
-               is the reason the tier is ranked where it is; it is prose, not a
-               decoration that may shrink out of legibility. */
-            .watch-tv, .watch-vs { font-size: .78rem; }
-            .watch-rec, .watch-rec .tag { font-size: .8rem; }
-            .pick-why, .watch-eng, .w-chip, .insight-note,
+            .pick-why, .insight-note,
             .dash-filter-btn { font-size: .78rem; }
-            /* The badge is a pill sized to its old 9.9px text. Enlarged, "4
-               個引擎 多" wrapped onto two lines inside it and the pill grew a
-               second row. Bigger type has to come with room for it — that is
-               the actual cost of this whole pass, and it is paid here rather
-               than by shrinking the text back. */
-            .watch-eng { white-space: nowrap; padding: 4px 6px; }
 
             /* 🧩 Sector rows. Measured: the value cell was 46px holding
                "+20.85%" at 13.1px, which needs 59 — every row on the board was
@@ -3124,8 +2914,14 @@
            going the way this card said, whichever way that is. */
         var _shown = (c.since != null && c.side === 'short') ? -c.since : c.since;
         var rows = (c.rows || []).map(function (r) {
+            // A RANGE is two prices, and for a sub-cent coin two prices do not
+            // fit the phone column ("0.0013053–0.0016441" is 142px in 121). It
+            // may wrap after the dash; a single price still never wraps.
+            var v = esc(r[1]), rng = /\d–\d/.test(v);
             return '<div class="sig-r"><span>' + esc(r[0]) + '</span><b' +
-                (r[2] ? ' style="color:' + r[2] + '"' : '') + '>' + esc(r[1]) + '</b></div>';
+                (rng ? ' class="rng"' : '') +
+                (r[2] ? ' style="color:' + r[2] + '"' : '') + '>' +
+                (rng ? v.replace('–', '–<wbr>') : v) + '</b></div>';
         }).join('');
         var tags = (c.tags || []).map(function (t) {
             return '<span class="sig-tag' + (t[1] ? ' on' : '') + '">' + esc(t[0]) + '</span>';
@@ -4093,408 +3889,360 @@
         </script>
 
 
-        <!-- 👀 每日觀察清單. Distinct from 綜合前三名, which is a LIVE snapshot
-             that changes every sweep. This accumulates across a 台北 day, so a
-             coin earns its place by being flagged repeatedly by DIFFERENT
-             engines over hours. Ranked by breadth, never by a blended score —
-             every one of these engines has been measured individually as
-             somewhere between negative and indistinguishable from zero, so a
-             weighted composite of them would be a made-up number. -->
-        <section class="analytics-panel" data-card="watch">
-            <div class="analytics-head">
+        <!-- 🎯 每日觀察清單 v2 — the S7 trigger radar (2026-09-26).
+
+             REPLACED the "N 個引擎點名" list. That one counted how many of four
+             engines had flagged a coin today, and every one of the four had
+             been measured on its own as negative or flat; its own forward
+             record (803 crossings) did 1.48% WORSE than a random coin at +24h.
+             Counting losers does not make a winner.
+
+             This board places every large cap against the ONE rule here with a
+             positive median trade — S7 大幣波段 — and says, per coin, exactly
+             which daily close would fire it (solved from Wilder's averages,
+             strategy7.trigger) and how often a coin at that distance really
+             did fire (measured, labs/s7_watch_odds.py). It claims nothing of
+             its own: "near" is never scored as a signal. watch_setups.py. -->
+        <section class="analytics-panel ws-panel" data-card="watch">
+            <div class="analytics-head ws-head">
                 <div>
-                    <div class="analytics-title">👀 每日觀察清單 <span style="text-transform:none;letter-spacing:0;font-weight:600;opacity:.7;">今天一直被點名的幣</span></div>
-                    <div class="analytics-subtitle" id="watch-sub">看的是「幾個獨立引擎點名、點了幾次」，不是分數 —— 只是觀察名單，沒有進出場</div>
+                    <div class="analytics-title"><span data-i18n-t="🎯 每日觀察清單|🎯 Daily watchlist">🎯 每日觀察清單</span> <span class="ws-kicker" data-i18n-t="大幣波段 S7 觸發雷達|S7 large-cap trigger radar">大幣波段 S7 觸發雷達</span></div>
+                    <div class="analytics-subtitle" data-i18n-t="只看一條有證據的規則：日線站上 200 日均、RSI(2) 跌破 5 就進場。每檔大幣離觸發還差多少、歷史上多常真的觸發，一眼看完。|One rule with evidence behind it: daily close above the 200-day average and RSI(2) under 5. How far each large cap is from firing, and how often coins that close really did fire.">只看一條有證據的規則：日線站上 200 日均、RSI(2) 跌破 5 就進場。每檔大幣離觸發還差多少、歷史上多常真的觸發，一眼看完。</div>
                 </div>
+                <div class="ws-clock" id="ws-clock" title=""></div>
             </div>
-            <div id="watch-body"><div class="analytics-subtitle">載入中…</div></div>
+            <div id="ws-body"><div class="analytics-subtitle" data-i18n-t="載入中…|loading…">載入中…</div></div>
         </section>
+        <style>
+        /* 🎯 每日觀察清單 v2 ──────────────────────────────────────────────
+           One accent per TIER, and the tier is a measured odds band, so the
+           colour carries a number: fire = green (would fire if the day closed
+           now), near = gold, watch = cyan, slide = violet, out/broken = grey.
+           Green is reserved for "fires" — never for "near". */
+        .ws-kicker { text-transform:none; letter-spacing:0; font-weight:600; opacity:.72; }
+        .ws-head { align-items:flex-start; gap:12px; }
+        .ws-clock { flex:none; text-align:right; font-variant-numeric:tabular-nums;
+                    padding:6px 10px; border-radius:10px; line-height:1.25;
+                    border:1px solid color-mix(in srgb, var(--wolf-gold) 30%, transparent);
+                    background:color-mix(in srgb, var(--wolf-gold) 8%, transparent); }
+        .ws-clock .l { display:block; font-size:.7rem; color:var(--wolf-muted); }
+        .ws-clock b { font-size:1.05rem; color:var(--wolf-gold); letter-spacing:.02em; }
+        .ws-hero { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; margin:4px 0 12px; }
+        .ws-stat { --c: var(--wolf-muted); position:relative; overflow:hidden;
+                   border-radius:12px; padding:10px 12px 9px;
+                   border:1px solid color-mix(in srgb, var(--c) 32%, transparent);
+                   background:linear-gradient(160deg, color-mix(in srgb, var(--c) 16%, transparent), transparent 70%); }
+        .ws-stat b { display:block; font-size:1.55rem; line-height:1.1; color:var(--c);
+                     font-variant-numeric:tabular-nums; }
+        .ws-stat span { display:block; font-size:.74rem; color:var(--wolf-muted); margin-top:2px; }
+        .ws-stat.on { box-shadow:0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent),
+                                 0 0 22px -4px color-mix(in srgb, var(--c) 55%, transparent); }
+        .ws-grid { display:grid; grid-template-columns:minmax(0, 5fr) minmax(0, 7fr); gap:14px; align-items:start; }
+        .ws-map { border-radius:12px; border:1px solid var(--wolf-border);
+                  background:radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--long) 9%, transparent), transparent 55%),
+                             rgba(255,255,255,.015);
+                  padding:8px 8px 4px; }
+        .ws-map svg { display:block; width:100%; height:auto; }
+        .ws-map text { font-family:inherit; }
+        .ws-map .cap { font-size:.72rem; color:var(--wolf-muted); padding:2px 4px 4px; line-height:1.45; }
+        .ws-dot { cursor:pointer; transition:r .15s; }
+        .ws-dot:hover { r:6; }
+        .ws-list { display:flex; flex-direction:column; gap:6px; min-width:0; }
+        .ws-row { --c: var(--wolf-muted); display:grid; grid-template-columns:26px minmax(0, 1fr) 104px;
+                  grid-template-areas:"ic nm od" "ic tr tr"; column-gap:10px; row-gap:5px;
+                  padding:9px 11px; border-radius:11px; text-decoration:none; color:inherit;
+                  border:1px solid color-mix(in srgb, var(--c) 22%, transparent);
+                  background:linear-gradient(90deg, color-mix(in srgb, var(--c) 9%, transparent), transparent 60%);
+                  transition:transform .12s, border-color .12s; }
+        .ws-row:hover { transform:translateX(2px); border-color:color-mix(in srgb, var(--c) 55%, transparent); }
+        .ws-ic { grid-area:ic; align-self:center; font-size:1.15rem; text-align:center; }
+        .ws-nm { grid-area:nm; min-width:0; display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
+        .ws-nm b { font-size:1rem; letter-spacing:.01em; }
+        .ws-nm .px { font-size:.8rem; color:var(--wolf-muted); font-variant-numeric:tabular-nums; }
+        .ws-nm .tag { font-size:.72rem; font-weight:700; padding:1px 7px; border-radius:99px; color:var(--c);
+                      background:color-mix(in srgb, var(--c) 14%, transparent); white-space:nowrap; }
+        .ws-od { grid-area:od; text-align:right; line-height:1.2; font-variant-numeric:tabular-nums; }
+        .ws-od b { font-size:1.02rem; color:var(--c); }
+        .ws-od span { display:block; font-size:.72rem; color:var(--wolf-muted); white-space:nowrap; }
+        .ws-tr { grid-area:tr; min-width:0; }
+        /* the trigger track: floor ─ fire band ─ … ─ live */
+        .ws-track { position:relative; height:24px; margin:2px 0 0; }
+        .ws-rail { position:absolute; left:0; right:0; top:11px; height:2px; border-radius:2px;
+                   background:rgba(255,255,255,.09); }
+        .ws-band { position:absolute; top:5px; height:14px; border-radius:4px;
+                   background:linear-gradient(90deg, color-mix(in srgb, var(--long) 15%, transparent), color-mix(in srgb, var(--long) 42%, transparent));
+                   border-right:2px solid var(--long); }
+        .ws-gap { position:absolute; top:11px; height:2px;
+                  background:repeating-linear-gradient(90deg, var(--c) 0 4px, transparent 4px 7px); opacity:.7; }
+        .ws-live { position:absolute; top:6px; width:12px; height:12px; margin-left:-6px; border-radius:50%;
+                   background:var(--c); box-shadow:0 0 0 3px color-mix(in srgb, var(--c) 25%, transparent); }
+        .ws-floor { position:absolute; top:3px; width:2px; height:18px; margin-left:-1px; background:var(--short); opacity:.8; }
+        .ws-tl { display:flex; justify-content:space-between; gap:8px; font-size:.72rem; color:var(--wolf-muted);
+                 font-variant-numeric:tabular-nums; }
+        .ws-tl b { color:var(--wolf-text); font-weight:700; }
+        .ws-ladder { display:flex; flex-wrap:wrap; gap:5px; }
+        .ws-ladder span { font-size:.72rem; padding:2px 7px; border-radius:6px; white-space:nowrap;
+                          background:rgba(255,255,255,.05); color:var(--wolf-muted); font-variant-numeric:tabular-nums; }
+        .ws-ladder span b { color:var(--wolf-text); }
+        .ws-row.fire { box-shadow:0 0 0 1px color-mix(in srgb, var(--long) 45%, transparent), 0 0 26px -6px var(--long); }
+        @media (prefers-reduced-motion: no-preference) {
+            .ws-row.fire .ws-live, .ws-stat.on.fire b { animation:wsPulse 1.6s ease-in-out infinite; }
+            @keyframes wsPulse { 50% { opacity:.45; } }
+        }
+        .ws-more { margin-top:4px; }
+        .ws-more summary { cursor:pointer; font-size:.78rem; color:var(--wolf-muted); padding:4px 2px; list-style:none; }
+        .ws-more summary::-webkit-details-marker { display:none; }
+        .ws-rest { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:5px; margin-top:4px; }
+        .ws-rest a { display:flex; justify-content:space-between; gap:6px; font-size:.76rem; padding:5px 8px;
+                     border-radius:8px; background:rgba(255,255,255,.03); color:var(--wolf-muted); text-decoration:none; }
+        .ws-rest a b { color:var(--wolf-text); }
+        .ws-held { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 12px; }
+        .ws-held a { display:flex; gap:8px; align-items:baseline; padding:7px 11px; border-radius:10px; text-decoration:none; color:inherit;
+                     border:1px solid color-mix(in srgb, var(--long) 35%, transparent);
+                     background:color-mix(in srgb, var(--long) 7%, transparent); font-size:.8rem; }
+        .ws-ev { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; margin-top:12px; }
+        .ws-ev > div { border-radius:10px; padding:9px 11px; background:rgba(255,255,255,.025);
+                       border:1px solid var(--wolf-border); font-size:.76rem; line-height:1.55; color:var(--wolf-muted); }
+        .ws-ev .h { display:block; font-size:.72rem; letter-spacing:.04em; color:var(--wolf-champagne); margin-bottom:3px; font-weight:700; }
+        .ws-ev b { color:var(--wolf-text); }
+        .ws-ev .pos { color:var(--long); } .ws-ev .neg { color:var(--short); }
+        .ws-note { margin-top:8px; font-size:.72rem; color:var(--wolf-dim); line-height:1.55; }
+        @media (max-width: 900px) {
+            .ws-grid { grid-template-columns:minmax(0,1fr); }
+            .ws-ev { grid-template-columns:minmax(0,1fr); }
+        }
+        @media (max-width: 560px) {
+            .ws-hero { grid-template-columns:repeat(2, minmax(0,1fr)); }
+            .ws-row { grid-template-columns:24px minmax(0, 1fr) 92px; padding:9px 9px; }
+            .ws-head { flex-wrap:wrap; }
+            .ws-clock { text-align:left; }
+        }
+        </style>
         <script>
         (function () {
-            function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){
-                return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]);});}
-            /* One hue per engine, so which engines agree is scannable down the
-               column. The colours are a KEY, not decoration — the same four
-               reappear in the legend under the list. */
-            var EC = {s2:WOLF.blue, flip:WOLF.violet, zone:WOLF.orange, oi:WOLF.champagne};
-            /* One accent per tier. Breadth is what the list is ranked by, so
-               that is what gets the colour; the 1..10 down the side is a row
-               number, and rows inside a tier are tied. */
-            var TC = {4:WOLF.champagne, 3:WOLF.blue, 2:WOLF.violet, 1:WOLF.muted};
-            var VC = {'probably positive':WOLF.long, 'probably negative':WOLF.short,
-                      'no edge':WOLF.muted, 'too few':WOLF.muted};
-            function T(zh,en){ return window.wolfT ? window.wolfT(zh,en) : zh; }
-            /* THE RANKING, SCORED, WHERE THE RANKING IS.
-               The card has always carried this list's own follow-through
-               record — but only in a footer block, under a list the reader had
-               already read as an ordering. Breadth does not survive that
-               record: measured on 678 crossings the 3+ tier does WORSE than
-               the 2 tier, and at +4h it is the one slice that fails the
-               rotation null outright. A heading that says "3 個引擎" and stops
-               there is asserting the thing the evidence denies.
-               Reads `record.tiers` — the SAME object the footer prints, never
-               a second computation of it, so the two cannot drift apart. */
-            function tierVerdict(d, engines){
-                var tiers=((d&&d.record)||{}).tiers||[];
-                var want = engines>=3 ? '3+' : String(engines);
-                for(var i=0;i<tiers.length;i++){
-                    var t=tiers[i];
-                    if(t.tier!==want) continue;
-                    // n is the number SCORED, not the number recorded: a tier
-                    // with alerts but nothing settled has no verdict to show
-                    // and must not borrow the other tier's.
-                    if(!t.n || t.edge==null) return '';
-                    var col=VC[t.tag]||WOLF.muted;
-                    var word=T(t.zh||t.tag, t.en||t.tag);
-                    return '<span class="watch-tv" style="--vc:'+col+'" title="'+
-                        esc(T('這一層自己的實測紀錄：','This tier\u2019s own measured record: ')+
-                            'n='+t.n+T('，實測 ',', real ')+(t.mean>=0?'+':'')+t.mean.toFixed(2)+'%'+
-                            T('，空轉基準 ',', null ')+(t.null_mean>=0?'+':'')+t.null_mean.toFixed(2)+'%'+
-                            T('，贏過 ',', beat ')+t.beat+'/'+t.rotations+
-                            T(' 個空轉排程',' rotated schedules'))+'">'+
-                        esc(word)+' <u>'+(t.edge>=0?'+':'')+t.edge.toFixed(2)+'%</u></span>';
-                }
-                return '';
-            }
-            function clock(ts){
-                if(!ts) return '';
-                var t=new Date(ts*1000);
-                return ('0'+t.getHours()).slice(-2)+':'+('0'+t.getMinutes()).slice(-2);
-            }
-            function ago(h){
-                if(h==null) return '';
-                if(h*60 < 1) return T('剛剛','just now');
-                if(h<1) return Math.round(h*60)+T(' 分','m');
-                return (h<10?h.toFixed(1):Math.round(h))+T(' 小時','h');
-            }
-            function tierColor(n){ return TC[Math.min(4,n)]||TC[1]; }
-            function paint(d){
-                var el=document.getElementById('watch-body'); if(!el) return;
-                var rows=(d&&d.top)||[];
-                if(!rows.length){
-                    var why;
-                    if (d && d.http === 404) why = T('這個功能還沒生效 —— 網站程式要重啟才會有（/restart）','Not live yet — the web process needs a restart (/restart)');
-                    else if (d && d.http)    why = T('伺服器回應 ','Server returned ')+d.http+T(' —— 稍後再試',' — try again shortly');
-                    else if (d && d.neterr)  why = T('連不上伺服器：','Cannot reach the server: ')+esc(d.neterr);
-                    else if (d && d.error)   why = T('載入失敗：','Failed to load: ')+esc(d.error);
-                    else                     why = T('今天還沒有累積到 —— 掃描器剛開始跑','Nothing has accumulated today yet — the scanners have just started');
-                    el.innerHTML='<div class="analytics-subtitle">'+why+'</div>';
-                    return;
-                }
-                // The bar is scaled to the LARGEST move on the board, so it is
-                // a relative shape and never an axis. Stated in the legend.
-                var peak=0;
-                rows.forEach(function(r){
-                    if(r.since_pct!=null) peak=Math.max(peak, Math.abs(r.since_pct)); });
+            var BODY = document.getElementById('ws-body'),
+                CLOCK = document.getElementById('ws-clock');
+            function T(zh, en) { return window.wolfT ? window.wolfT(zh, en) : zh; }
+            function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) {
+                return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]); }); }
+            function px(v) { return window.wolfPx ? window.wolfPx(v) : (v == null ? '—' : '$' + v); }
+            function pc(v, d) { if (v == null || !isFinite(v)) return '—';
+                d = d == null ? 1 : d; var s = v.toFixed(d);
+                return (v > 0 ? '+' : v < 0 ? '−' : '') + s.replace('-', ''); }
+            /* One colour per tier — the tier is a MEASURED odds band. */
+            var TIER = {
+                fire:   {c: WOLF.long,      ic: '🎯', zh: '觸發區內',  en: 'In the zone'},
+                near:   {c: WOLF.gold,      ic: '🔥', zh: '接近',      en: 'Near'},
+                watch:  {c: WOLF.blue,      ic: '👀', zh: '留意',      en: 'Watch'},
+                far:    {c: WOLF.teal,      ic: '🌊', zh: '要一根大跌', en: 'Needs a big red day'},
+                slide:  {c: WOLF.violet,    ic: '📉', zh: '要連跌幾天', en: 'Needs a red streak'},
+                out:    {c: WOLF.muted,     ic: '·',  zh: '4 天內不可能', en: 'Not within 4 days'},
+                broken: {c: WOLF.dim,       ic: '✕',  zh: '趨勢破位',  en: 'Below its trend'}
+            };
+            var data = null;
 
-                var counts=(d&&d.tier_counts)||{};
-                var h='<div class="watch-head">'+
-                      '<span>#</span><span>'+T('幣種','Coin')+'</span>'+
-                      '<span style="text-align:center">'+T('引擎','Engines')+'</span>'+
-                      '<span>'+T('為什麼被點名','Why it was flagged')+'</span>'+
-                      '<span>'+T('點名後','Since flagged')+
-                        '<u>'+T('依方向 · 起算價','signed by side · from anchor')+'</u></span></div>';
-                var lastTier=null;
-                rows.forEach(function(r,i){
-                    var tc=tierColor(r.engines);
-                    if(r.engines!==lastTier){
-                        lastTier=r.engines;
-                        // How many coins are in this tier ALTOGETHER. Ten rows
-                        // out of a 28-coin tie is not a top ten, and the group
-                        // heading is where that belongs — not a footnote under
-                        // a list the reader has already read as a ranking.
-                        var tot=counts[String(r.engines)]||0;
-                        var shown=rows.filter(function(x){return x.engines===r.engines;}).length;
-                        h+='<div class="watch-tier" style="--tc:'+tc+'"><b>'+
-                           r.engines+T(' 個引擎',' engines')+'</b><i>'+
-                           (tot>shown ? (T('共 ','')+tot+T(' 檔，只列出 ',' in this tier, ')+shown+T(' 檔',' shown'))
-                                      : (tot+T(' 檔',' coins')))+
-                           '</i>'+tierVerdict(d, r.engines)+'</div>';
-                    }
-                    // The anchor is the price at the moment THIS row's count
-                    // became true. When it is not — the crossing happened while
-                    // no price source was attached, or the tier has no anchor of
-                    // its own — the clock says so rather than letting a number
-                    // measured from somewhere else pass as the headline's.
-                    var late = r.anchor_px && r.anchor_kind && r.anchor_kind!=='tier';
-                    var when = !r.anchor_px
-                        ? T('還沒有起算價','no anchor yet')
-                        : r.anchor_ts
-                        ? clock(r.anchor_ts)+(r.since_h!=null?' · '+ago(r.since_h):'')
-                        : T('起算時間不明','anchor time unknown');
-                    var whenTitle = !r.anchor_px
-                        ? (r.anchor_at ? T('湊滿引擎數的時間是 ','Reached this engine count at ')+
-                             clock(r.anchor_at)+T('，但當下抓不到價格 —— 下一次累積時補上',
-                             ', but no price was available — the next refresh fills it in')
-                           : T('還沒有抓到起算價 —— 下一次累積時補上',
-                            'No anchor price captured yet — the next refresh fills it in'))
-                        : r.anchor_kind==='first'
-                        ? T('起算價是今天第一次被點到的價格，不是湊滿這個引擎數當下的價格',
-                            'Anchored at the coin’s first sighting today, not at the moment this engine count became true')
-                        : r.anchor_kind==='lower'
-                        ? T('這一層沒有起算價，用的是較低層的','No anchor for this tier — using a lower one’s')
-                        : T('湊滿這個引擎數時的價格','The price when this engine count became true');
+            /* ── the clock: every daily close is 00:00 UTC = 08:00 台北 ── */
+            function tick() {
+                if (!data || !data.next_close) { CLOCK.innerHTML = ''; return; }
+                var left = Math.max(0, data.next_close - Date.now() / 1000);
+                var h = Math.floor(left / 3600), m = Math.floor(left % 3600 / 60), s = Math.floor(left % 60);
+                CLOCK.innerHTML = '<span class="l">' + T('日線收盤（台北 08:00）還有', 'Daily close (00:00 UTC) in') + '</span>' +
+                    '<b>' + h + ':' + ('0' + m).slice(-2) + ':' + ('0' + s).slice(-2) + '</b>';
+                CLOCK.title = T('S7 只看日線收盤價：盤中跌進觸發區不算，要收在裡面才觸發。',
+                                'S7 reads the daily CLOSE only: trading inside the zone intraday does not count; closing inside it does.');
+            }
+            setInterval(tick, 1000);
 
-                    var side = r.side;
-                    var pct = r.since_pct;
-                    var mv;
-                    if(pct==null){
-                        mv='<b class="none">—</b>';
-                    } else if(!side){
-                        // No engine named a side (they disagreed, or only OI
-                        // fired). Calling a rise "good" here would invent a
-                        // direction nobody claimed, so it is the RAW move and
-                        // it is styled as a different quantity.
-                        mv='<b class="raw" title="'+T('沒有引擎指方向 —— 這是純粹的漲跌幅',
-                            'No engine named a side — this is the raw price move')+'">'+
-                           (pct>=0?'+':'')+pct.toFixed(2)+'%<sup>'+T('原始','raw')+'</sup></b>';
-                    } else if(Math.abs(pct) < 0.005){
-                        // Rounds to zero. A green ▲ on +0.00% claims a
-                        // direction the number does not have — the same
-                        // fabricated-neutral this repo keeps paying for, in
-                        // the opposite direction.
-                        mv='<b class="raw">+0.00%</b>';
-                    } else {
-                        var good = pct>0;
-                        mv='<b style="color:'+(good?WOLF.long:WOLF.short)+'">'+
-                           (good?'▲ +':'▼ ')+pct.toFixed(2)+'%</b>';
-                    }
-                    var w = (pct==null||!peak) ? 0 : Math.max(5, Math.abs(pct)/peak*100);
-                    var barCol = (pct==null || Math.abs(pct) < 0.005) ? 'transparent'
-                               : (!side ? WOLF.muted : (pct>0?WOLF.long:WOLF.short));
-                    var mvTitle = (pct==null) ? T('沒有起算價或沒有即時報價','No anchor or no live price')
-                        : T('起算 ','from ')+wolfPx(r.anchor_px)+' → '+
-                          (r.live_px==null?'—':wolfPx(r.live_px))+
-                          T('　價格 ',' · price ')+((r.raw_pct>=0?'+':'')+(r.raw_pct==null?'?':r.raw_pct.toFixed(2)))+'%'+
-                          (side ? T('，方向 ',', flagged ')+(side==='short'?T('做空','short'):T('做多','long')) : '');
+            function stat(k, n, sub, on) {
+                var t = TIER[k] || {c: WOLF.muted};
+                return '<div class="ws-stat' + (on ? ' on ' + k : '') + '" style="--c:' + t.c + '">' +
+                       '<b>' + n + '</b><span>' + sub + '</span></div>';
+            }
 
-                    h+='<a class="watch-row" style="--tc:'+tc+'" href="/coin/'+
-                       encodeURIComponent(r.base)+'">'+
-                       '<span class="watch-rank">'+(i+1)+'</span>'+
-                       '<span class="watch-base"><b>'+esc(r.base)+'</b>'+
-                         '<i class="'+(late?'late':'')+'" title="'+whenTitle+'">'+
-                         (late?'≈ ':'')+when+'</i></span>'+
-                       // The count is a count of DETECTORS, not of evidence.
-                       // Every engine feeding it has been measured and none has
-                       // a positive expectancy, so the badge dims when none of
-                       // the N has an edge — which is currently every row.
-                       '<span class="watch-eng'+(r.conflict?' conflict':(side?' '+side:''))+
-                         (r.engines_with_edge===0?' noedge':'')+'" title="'+esc(engTitle(r))+'">'+
-                         (r.conflict ? T('⚠ 方向分歧','⚠ disagree')
-                                     : r.engines+T(' 個引擎',' engines')+
-                                       // ⚠️ THE DIRECTION BELONGS TO THE ENGINES THAT
-                                       // NAMED ONE. This printed "4 個引擎 多" while
-                                       // only three of the four had said anything
-                                       // about direction: OI 異常 reports abnormal
-                                       // open interest and expresses no side, so it
-                                       // padded the count the word was attached to.
-                                       // On a row whose OI reading was 持倉 -7.0% the
-                                       // silent fourth was inflating a LONG headline
-                                       // with open interest falling.
-                                       (side ? (r.n_side < r.engines
-                                                  ? T('・',' · ') + r.n_side +
-                                                    (side==='short'?T(' 空',' short'):T(' 多',' long'))
-                                                  : (side==='short'?T(' 空',' short'):T(' 多',' long')))
-                                             : ''))+
-                         '</span>'+
-                       '<span class="watch-why">'+r.why.map(function(w2){
-                           // A chip can never appear without what its engine
-                           // measured — the mark is not optional decoration.
-                           var mark = w2.edge==='neg' ? '<u title="'+esc(w2.edge_note||'')+'">▾</u>'
-                                    : w2.edge==='flat'? '<u class="flat" title="'+esc(w2.edge_note||'')+'">~</u>'
-                                    : '';
-                           // A CHIP DOES NOT REPEAT THE BADGE. Four chips each
-                           // saying 做多 under a badge that already reads
-                           // 「4 個引擎・3 多」 is the same fact four more
-                           // times, and it was what pushed every row on a phone
-                           // to three lines. Dropped ONLY when the row is
-                           // agreed: on a conflicted row the per-engine
-                           // direction is the whole point, because the badge
-                           // cannot state one.
-                           var note = w2.note || '';
-                           if(!r.conflict && (note===T('做多','long') || note===T('做空','short')
-                                              || note==='做多' || note==='做空')) note='';
-                           return '<span class="w-chip" style="--ec:'+(EC[w2.src]||WOLF.muted)+'">'+
-                                  mark+esc(w2.label)+(note?('<i>'+esc(note)+'</i>'):'')+'</span>';
-                       }).join('')+'</span>'+
-                       '<span class="watch-mv" data-sym="'+encodeURIComponent(r.base)+'"'+
-                         (r.anchor_px ? ' data-anchor="'+r.anchor_px+'"' : '')+
-                         (side ? ' data-side="'+side+'"' : '')+
-                         ' title="'+mvTitle+'">'+mv+
-                         '<span class="watch-bar"><u style="width:'+w.toFixed(1)+
-                           '%;background:'+barCol+'"></u></span>'+
-                         // BOTH prices. A short row's headline is signed, so
-                         // "▲ +5.63%" is a price that FELL; printing where the
-                         // number is measured from next to where it is now is
-                         // what stops that reading as a rise.
-                         '<i>'+(r.anchor_px!=null&&r.live_px!=null
-                                 ? '<u>'+wolfPx(r.anchor_px)+' →</u> ' : '')+
-                           (r.live_px==null?'':wolfPx(r.live_px))+'</i></span>'+
-                       // A SIBLING, not a child of .watch-mv. Inside that cell
-                       // it was a 152px line in an 80px column on a phone —
-                       // overflowing silently, because the parent's own
-                       // scrollWidth never grew. As its own grid item it can be
-                       // placed explicitly, which is what the comment on the
-                       // phone rules already demands of everything in this row.
-                       vsBtc(r)+
-                       '</a>';
+            /* ── the radar: live RSI(2) × distance above the 200-day ─────
+               x on a √ scale so the fire strip (RSI < 5) is a visible fifth of
+               the chart instead of a 5% sliver; y on a signed √ scale so a coin
+               180% above its average does not flatten the rest. */
+            function radar(rows) {
+                var W = 360, H = 236, L = 40, R = 8, Tp = 10, B = 32;
+                var X = function (r) { return L + Math.sqrt(Math.max(0, Math.min(100, r)) / 100) * (W - L - R); };
+                var yv = function (v) { v = Math.max(-40, Math.min(200, v)); return (v < 0 ? -1 : 1) * Math.sqrt(Math.abs(v)); };
+                var y0 = yv(-40), y1 = yv(200);
+                var Y = function (v) { return Tp + (1 - (yv(v) - y0) / (y1 - y0)) * (H - Tp - B); };
+                var g = '';
+                // fire zone: RSI < 5 AND above the trend
+                g += '<rect x="' + L + '" y="' + Tp + '" width="' + (X(5) - L) + '" height="' + (Y(0) - Tp) +
+                     '" fill="' + WOLF.long + '" opacity=".14" rx="4"/>';
+                g += '<text x="' + (L + 4) + '" y="' + (Tp + 13) + '" font-size="10" fill="' + WOLF.long + '" font-weight="700">' +
+                     T('觸發區', 'FIRE') + '</text>';
+                // trend line (0% above the 200-day)
+                g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0) + '" y2="' + Y(0) + '" stroke="' + WOLF.short +
+                     '" stroke-opacity=".55" stroke-dasharray="3 3"/>';
+                g += '<text x="' + (W - R) + '" y="' + (Y(0) - 4) + '" font-size="9" text-anchor="end" fill="' + WOLF.short + '" opacity=".8">' +
+                     T('200 日均', '200-day avg') + '</text>';
+                [5, 30, 50, 70, 100].forEach(function (v) {
+                    g += '<line x1="' + X(v) + '" x2="' + X(v) + '" y1="' + Tp + '" y2="' + (H - B) + '" stroke="#fff" stroke-opacity=".05"/>' +
+                         '<text x="' + X(v) + '" y="' + (H - B + 12) + '" font-size="9" text-anchor="middle" fill="' + WOLF.dim + '">' + v + '</text>';
                 });
-                h+=record(d)+legend(d,rows);
-                el.innerHTML=h;
-            }
-            // 📮 THE LIST'S OWN RECORD. Every engine on the card carries its
-            // own measured verdict already; none of them answers the question
-            // the CARD makes, which is whether a coin several of them named
-            // does better than one only one named. followthrough has been
-            // recording each crossing since it happened, split by breadth,
-            // because breadth is what the ranking is.
-            function record(d){
-                var rec=(d&&d.record)||{};
-                if(!rec.all || !rec.all.n_alerts) return '';
-                function line(k, st){
-                    var col=VC[st.tag]||WOLF.muted;
-                    var word=T(st.zh||st.tag, st.en||st.tag);
-                    var body;
-                    if(st.n<1 || st.edge==null){
-                        body='<span class="v">'+T('已記錄 ','')+st.n_alerts+
-                             T(' 次，還沒有結算完成的紀錄',' recorded — nothing has settled yet')+'</span>';
-                    } else {
-                        body='<span class="v">n='+st.n+' · '+T('實測 ','real ')+
-                             (st.mean>=0?'+':'')+st.mean.toFixed(2)+'% · '+
-                             T('空轉基準 ','null ')+(st.null_mean>=0?'+':'')+
-                             st.null_mean.toFixed(2)+'% · '+T('差 ','edge ')+
-                             (st.edge>=0?'+':'')+st.edge.toFixed(2)+'% · '+
-                             T('贏 ','beat ')+st.beat+'/'+st.rotations+'</span>'+
-                             '<span class="tag" style="color:'+col+
-                             ';background:'+col+'1f">'+esc(word)+'</span>';
-                    }
-                    return '<div class="r"><span class="k">'+k+'</span>'+body+'</div>';
-                }
-                var h='<div class="watch-rec"><span class="hd">📮 '+
-                      T('這份名單自己的紀錄 · +','This list’s own record · +')+rec.hours+'h'+
-                      '</span>'+line(T('全部','All'), rec.all);
-                (rec.tiers||[]).forEach(function(t){
-                    h+=line(t.tier+T(' 個引擎',' engines'), t);
+                [-20, 20, 50, 100, 200].forEach(function (v) {
+                    g += '<text x="' + (L - 4) + '" y="' + (Y(v) + 3) + '" font-size="9" text-anchor="end" fill="' + WOLF.dim + '">' +
+                         (v > 0 ? '+' : '') + v + '%</text>';
                 });
-                h+='<div class="r" style="margin-top:3px"><span class="v">'+
-                   T('對照的是「同一批幣、同樣持有時間、整份名單往前挪」的空轉排程 —— 市場方向會抵銷掉。名次不是 p 值。',
-                     'Compared against the same coins held the same length with the whole schedule slid back — market direction cancels. A rank is not a p-value.')+
-                   ' <a href="/receipts" style="color:var(--wolf-blue);text-decoration:none">'+
-                   T('看完整紀錄 →','full record →')+'</a></span></div></div>';
+                g += '<text x="' + ((L + W - R) / 2) + '" y="' + (H - 3) + '" font-size="9" text-anchor="middle" fill="' + WOLF.muted + '">' +
+                     T('RSI(2)（依目前價格）→ 越左越超跌', 'RSI(2) at the live price → further left = more oversold') + '</text>';
+                // dots, far tiers first so the interesting ones sit on top
+                var order = ['broken', 'out', 'slide', 'far', 'watch', 'near', 'fire'];
+                rows.slice().sort(function (a, b) { return order.indexOf(a.tier) - order.indexOf(b.tier); })
+                    .forEach(function (r) {
+                        if (r.live_rsi == null || r.live_above == null) return;
+                        var t = TIER[r.tier] || TIER.out, cx = X(r.live_rsi), cy = Y(r.live_above);
+                        var big = r.tier === 'fire' || r.tier === 'near' || r.tier === 'watch' || r.tier === 'far';
+                        g += '<a href="/coin/' + encodeURIComponent(r.base) + '"><circle class="ws-dot" cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) +
+                             '" r="' + (big ? 4.5 : 3) + '" fill="' + t.c + '" fill-opacity="' + (big ? .95 : .55) + '">' +
+                             '<title>' + esc(r.base) + ' · RSI(2) ' + r.live_rsi + ' · ' + pc(r.live_above) + '% ' +
+                             T('高於 200 日均', 'vs 200-day') + '</title></circle>';
+                        if (big) g += '<text x="' + (cx + 6).toFixed(1) + '" y="' + (cy + 3).toFixed(1) + '" font-size="9.5" font-weight="700" fill="' + t.c + '">' + esc(r.base) + '</text>';
+                        g += '</a>';
+                    });
+                return '<div class="ws-map"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' +
+                       T('S7 觸發雷達', 'S7 trigger radar') + '">' + g + '</svg>' +
+                       '<div class="cap">' + T('每一點是一檔大幣。落進左上綠色區就是 S7 的進場條件；紅虛線以下是跌破 200 日均，S7 不買。',
+                                               'Each dot is one large cap. The green top-left corner IS S7’s entry; below the red line a coin is under its 200-day average and S7 does not buy it.') +
+                       '</div></div>';
+            }
+
+            /* ── the trigger track: floor | fire band | … | live ─────── */
+            function track(r) {
+                var t = TIER[r.tier];
+                if (r.fire_below == null || r.floor == null || r.live == null || !r.reachable) return '';
+                var lo = r.floor, hi = Math.max(r.live, r.fire_below);
+                var pad = (hi - lo) * 0.06 || hi * 0.01;
+                lo -= pad; hi += pad;
+                var P = function (v) { return ((v - lo) / (hi - lo) * 100).toFixed(2) + '%'; };
+                var h = '<div class="ws-track"><div class="ws-rail"></div>' +
+                        '<div class="ws-band" style="left:' + P(r.floor) + ';width:calc(' + P(r.fire_below) + ' - ' + P(r.floor) + ')"></div>';
+                if (r.live > r.fire_below)
+                    h += '<div class="ws-gap" style="--c:' + t.c + ';left:' + P(r.fire_below) + ';width:calc(' + P(r.live) + ' - ' + P(r.fire_below) + ')"></div>';
+                h += '<div class="ws-floor" style="left:' + P(r.floor) + '" title="' + T('200 日均（收盤要在這之上）', '200-day average (the close must stay above it)') + '"></div>' +
+                     '<div class="ws-live" style="--c:' + t.c + ';left:' + P(r.live) + '" title="' + T('目前價格', 'live price') + '"></div></div>';
+                h += '<div class="ws-tl"><span>' + T('趨勢底線 ', 'trend floor ') + px(r.floor) + '</span>' +
+                     '<span>' + (r.in_band
+                        ? '<b style="color:' + WOLF.long + '">' + T('現在收盤就觸發', 'fires if the day closed now') + '</b>'
+                        : T('收在 ', 'close under ') + '<b>' + px(r.fire_below) + '</b>' + T(' 以下觸發', ' fires') +
+                          ' · <b style="color:' + t.c + '">' + pc(r.need_pct) + '%</b>') + '</span></div>';
                 return h;
             }
-            /* WHAT THE MARKET DID OVER THE SAME HOURS.
-               -0.55% is not a bad call if BTC fell 1.41% over the same window,
-               and -7.39% while BTC did not move is exactly as bad as it looks.
-               The card printed the first number and never the second, so a red
-               board on a falling day and a red board on a flat day looked
-               identical while meaning opposite things about the engines.
-               Measured on this list's own ledger: at +24h it averages +2.74%
-               as printed and +1.27% once BTC is taken out — median +1.80% to
-               -0.03%, win rate 60.3% to 49.9%. */
-            function vsBtc(r){
-                if(r.vs_btc==null || r.btc_pct==null) return '';
-                var good = r.vs_btc > 0;
-                // Rounds to nothing: it matched the market. Colouring that
-                // either way would be a claim the number does not carry.
-                var flat = Math.abs(r.vs_btc) < 0.005;
-                var col = flat ? WOLF.muted : (good ? WOLF.long : WOLF.short);
-                return '<em class="watch-vs" title="'+esc(
-                    T('同一段時間 BTC 走了 ','over the same window BTC moved ')+
-                    (r.btc_pct>=0?'+':'')+r.btc_pct.toFixed(2)+'%'+
-                    T('。這一欄是把大盤扣掉以後這檔自己的表現 —— 紅盤裡的紅字和平盤裡的紅字，意思完全不同。',
-                      '. This column is the coin with the market taken out — a red number on a falling day and a red number on a flat day mean opposite things.'))+
-                    '">'+T('大盤 ','mkt ')+(r.btc_pct>=0?'+':'')+r.btc_pct.toFixed(2)+'% · '+
-                    '<b style="color:'+col+'">'+
-                    (flat ? T('同步','matched')
-                          : (good?T('贏 ','beat '):T('輸 ','lost '))+
-                            Math.abs(r.vs_btc).toFixed(2)+'%')+'</b></em>';
+            function ladder(r) {
+                if (!r.path || !r.path.length) return '';
+                return '<div class="ws-ladder">' + r.path.map(function (p) {
+                    return '<span>' + p.days + T(' 天', 'd') + ' <b>' + pc(p.daily_pct) + '%</b>' + T('/天', '/day') + '</span>';
+                }).join('') + '<span title="' + T('假設每天跌一樣多的情境，實際價格不會這樣走。', 'A scenario assuming an equal drop each day — prices never move that evenly.') + '">' +
+                T('＝連跌情境', '= even-slide scenario') + '</span></div>';
             }
-
-            function sideNote(rows){
-                var L=0,S=0,N=0;
-                rows.forEach(function(r){
-                    if(r.conflict || !r.side) N++; else if(r.side==='short') S++; else L++; });
-                if(!(L+S+N)) return '';
-                var all = (L && !S && !N) ? T('全部都是做多','all long')
-                        : (S && !L && !N) ? T('全部都是做空','all short')
-                        : L+T(' 多',' long')+(S?' / '+S+T(' 空',' short'):'')+
-                          (N?' / '+N+T(' 未指方向',' no side'):'');
-                return '<br>'+T('今天列出的 ','the ')+(L+S+N)+T(' 檔：',' shown today: ')+all+
-                    T('。這份名單的引擎本來就偏多 —— 有方向的紀錄裡 86% 是做多（541 比 90）—— ' +
-                      '所以大盤一跌，整面板子會一起紅，那是結構，不是五個各自看錯。' +
-                      '要分辨的話看右邊「大盤」那一列。',
-                      '. The engines behind this list are long-biased by construction — 86% of its directional ' +
-                      'record is long (541 to 90) — so when the market falls the whole board goes red at once. ' +
-                      'That is structure, not five separate bad calls; the “mkt” line on the right is what separates them.');
+            function row(r) {
+                var t = TIER[r.tier], o = r.odds;
+                var od = r.tier === 'fire'
+                    ? '<b>' + T('收盤見真章', 'at the close') + '</b><span>' + T('守住就觸發', 'holds → fires') + '</span>'
+                    : o ? '<b>' + o.f4.toFixed(o.f4 < 10 ? 1 : 0) + '%</b><span>' + T('4 天內觸發', 'fires ≤4 days') + '</span>' +
+                          '<span>' + T('明天 ', 'tomorrow ') + o.f1.toFixed(1) + '%</span>'
+                    : '<span>—</span>';
+                var why = r.tier === 'broken'
+                    ? '<div class="ws-tl"><span>' + T('低於 200 日均 ', 'below its 200-day by ') + pc(r.live_above) + '%' + T('，S7 不買', ' — S7 does not buy') + '</span></div>'
+                    : (r.reachable && r.tier !== 'slide' ? track(r) : ladder(r));
+                return '<a class="ws-row ' + r.tier + '" style="--c:' + t.c + '" href="/coin/' + encodeURIComponent(r.base) + '">' +
+                       '<span class="ws-ic">' + t.ic + '</span>' +
+                       '<span class="ws-nm"><b>' + esc(r.base) + '</b><span class="px">' + px(r.live) + '</span>' +
+                       '<span class="tag">' + T(t.zh, t.en) + '</span>' +
+                       '<span class="px">RSI(2) ' + (r.live_rsi == null ? '—' : r.live_rsi) + '</span></span>' +
+                       '<span class="ws-od">' + od + '</span>' +
+                       '<span class="ws-tr">' + why + '</span></a>';
             }
-
-            function engTitle(r){
-                if(r.conflict) return T('這些引擎指向不同方向，所以這一列不宣稱方向',
-                                        'These engines point opposite ways, so this row claims no direction');
-                if(r.n_side < r.engines)
-                    return T(r.engines+' 個引擎點名，其中 '+r.n_side+' 個有指方向。'+
-                             'OI 異常只描述持倉異常、不指方向，所以它算在「被點名」裡，不算在「做多」裡。',
-                             r.engines+' engines flagged it, '+r.n_side+' of which name a side. '+
-                             'OI 異常 reports abnormal open interest and expresses no direction, so it counts '+
-                             'toward being flagged and not toward the side.');
-                return T('每一個點名的引擎都指向同一邊', 'every engine that flagged it names the same side');
+            function held(list) {
+                if (!list || !list.length) return '';
+                return '<div class="ws-held">' + list.map(function (h) {
+                    var c = WOLF.dir(h.pnl_pct || 0);
+                    return '<a href="/coin/' + encodeURIComponent(h.base) + '">🟢 <b>' + esc(h.base) + '</b>' +
+                        (h.waiting ? T(' 等待進場', ' awaiting entry')
+                                   : ' <b style="color:' + c + '">' + pc(h.pnl_pct, 2) + '%</b> · ' +
+                                     T('第 ', 'day ') + (h.days == null ? '—' : Math.ceil(h.days)) + '/' + h.max_days + T(' 天', '')) +
+                        (h.exit_above ? ' · ' + T('收盤 > ', 'exits on a close > ') + px(h.exit_above) + T(' 出場', '') : '') + '</a>';
+                }).join('') + '</div>';
             }
-
-            function legend(d, rows){
-                return '<div class="watch-legend">'+
-                   '<b>'+esc(d.date||'')+'</b> '+T('累積 · 今天追蹤 ','accumulated · tracking ')+
-                   (d.tracked||0)+T(' 檔',' coins')+
-                   // The per-tier counts moved into the group headings above,
-                   // where they belong. What stays here is the REASON they are
-                   // there: the last row is where the list stopped, not a
-                   // boundary between a coin that qualified and one that did not.
-                   (d.tier_hidden ? (T('　','  ')+'⚠ '+T('第 ','#')+rows.length+
-                        T(' 名不是分界，只是列表到此為止',' is where the list stops, not a boundary')) : '')+
-                   '<br>'+T('排序看「幾個獨立引擎」，不是加權分數。這是觀察名單，不是進場訊號。',
-                            'Ranked by how many independent engines agree, not by a weighted score. A watchlist, not an entry signal.')+
-                   // WHY THE WHOLE BOARD GOES RED TOGETHER. Of the directional
-                   // crossings this list has ever recorded, 86% were long
-                   // (541 against 90) — the engines feeding it are long-biased
-                   // by construction, not by a view on the market. So on a day
-                   // the market falls, every row is red at once and that is
-                   // arithmetic rather than five separate bad calls. Stated
-                   // with today's actual split, so it is never a stale claim.
-                   sideNote(rows)+
-                   // The definition of the move column. The header carries it
-                   // on a wide screen; on a phone that sub-label does not fit,
-                   // and an unlabelled percentage next to a price reads as a
-                   // 24h change, which is what it is NOT.
-                   '<br>'+T('「點名後」= 從湊滿引擎數當下的價格算起，正負依被點名的方向 —— 不是 24 小時漲跌。',
-                            '“Since flagged” runs from the price at the moment that engine count became true, signed by the side that was flagged — it is not a 24h change.')+
-                   '<br>'+T('顏色 = 引擎：','Colour = engine: ')+
-                   ['s2','flip','zone','oi'].map(function(k){
-                       var nm={s2:T('S2 訊號','S2 signal'),flip:T('壓力翻支撐','Flip'),
-                               zone:T('供需區','Zones'),oi:T('OI 異常','OI anomaly')}[k];
-                       return '<span class="w-chip" style="--ec:'+EC[k]+'">'+nm+'</span>';
-                   }).join(' ')+
-                   T('　','  ')+T('長條 = 相對這張表最大的一筆，不是刻度',
-                          '· bar = relative to the largest move on this board, not a scale')+
-                   '<br>⚠ <b>'+T('「幾個引擎」不等於幾個證據','Engine count is not evidence count')+'</b>'+
-                   T('：目前每一個引擎的實測期望值都不是正的（▾ = 實測為負且區間不含 0，~ = 區間含 0）。多個為負的偵測器同時點名，不會加成出優勢。',
-                     ': none of these engines has a positive measured expectancy today (▾ = measured negative, interval clear of zero; ~ = interval contains zero). Several losing detectors naming the same coin do not add up to an edge.')+
-                   '</div>';
+            function evidence(rec, odds) {
+                rec = rec || {};
+                var bt = rec.backtest || {}, fw = rec.forward || {}, rt = rec.retired;
+                var fwTxt;
+                if (!fw.n) fwTxt = T('還沒有結算的紙上交易。', 'No settled paper trades yet.');
+                else {
+                    fwTxt = '<b>' + fw.n + '</b>' + T(' 筆 · 每筆 ', ' trades · ') + '<b class="' + (fw.per_trade >= 0 ? 'pos' : 'neg') + '">' + pc(fw.per_trade, 2) + '%</b>' +
+                            T(' · 勝率 ', ' · win ') + '<b>' + (fw.wr == null ? '—' : Math.round(fw.wr) + '%') + '</b><br>';
+                    fwTxt += (fw.verdict && fw.verdict.zh)
+                        ? T('判讀：', 'Verdict: ') + '<b>' + T(fw.verdict.zh, fw.verdict.en) + '</b>'
+                        : T('只來自 ', 'Only ') + '<b>' + (fw.days || 0) + '</b>' + T(' 個訊號日 —— 太少，還不能下結論。', ' signal days — too few to judge either way.');
+                }
+                var rtTxt = rt
+                    ? T('舊版「幾個引擎點名」記了 ', 'The old “how many engines named it” list logged ') + '<b>' + rt.n + '</b>' +
+                      T(' 筆；24 小時後平均比隨機選一檔幣 ', ' picks; 24h later they did ') + '<b class="neg">' + T('差 ', '') + Math.abs(rt.edge).toFixed(2) + '%</b>' +
+                      T('。它數的四個引擎各自都量過是負的或零 —— 把輸家加總不會變贏家。', ' worse than a random coin. Its four engines were each measured negative or flat — adding losers up does not make a winner.')
+                    : T('舊版清單已下架。', 'The old list is retired.');
+                return '<div class="ws-ev">' +
+                    '<div><span class="h">' + T('📐 上線前回測', '📐 MEASURED BEFORE GOING LIVE') + '</span>' +
+                        T('每筆 ', 'per trade ') + '<b class="pos">' + pc(bt.per_trade, 2) + '%</b> · ' + T('中位數 ', 'median ') + '<b class="pos">' + pc(bt.median, 2) + '%</b><br>' +
+                        T('勝率 ', 'win ') + '<b>' + bt.wr + '%</b> · n=' + bt.n + ' · ' + T('區間 ', 'CI ') + '[' + pc((bt.ci || [])[0], 2) + ', ' + pc((bt.ci || [])[1], 2) + ']<br>' +
+                        T('扣手續費與資金費率 · ', 'net of fees and funding · ') + esc(bt.measured) + '</div>' +
+                    '<div><span class="h">' + T('📒 上線後紙上紀錄', '📒 FORWARD PAPER RECORD') + '</span>' + fwTxt + '</div>' +
+                    '<div><span class="h">' + T('♻️ 為什麼換掉舊清單', '♻️ WHY THE OLD LIST WENT') + '</span>' + rtTxt + '</div>' +
+                    '</div>' +
+                    '<div class="ws-note">' +
+                    T('「觸發機率」是實測，不是估計：過去 5 年 40 檔大幣、', '“Odds” are measured, not modelled: 40 large caps over 5 years, ') + ((odds && odds.trend_days) || '—').toLocaleString() +
+                    T(' 個趨勢日裡，離觸發同樣距離的幣，隔天／4 天內真的觸發的比例（隨便一天是 ', ' trend-days — how often a coin at the same distance really fired the next day / within 4 days (any day: ') +
+                    ((odds && odds.base_f1) || '—') + '% / ' + ((odds && odds.base_f4) || '—') + '%' + T('）。距離用這檔幣自己平常一天的波動來量。', '). Distance is measured in the coin’s own ordinary daily move.') +
+                    ' ' + T('機率講的是「會不會觸發」，不是「會不會賺」—— 觸發後值多少，看左邊的回測與紙上紀錄。', 'The odds are about FIRING, not profit — what a fire is worth is the record on the left.') +
+                    '</div>';
             }
-            function load(){ if(document.hidden) return;
-                // A 404 and an empty day are DIFFERENT and used to read the
-                // same: the route did not exist yet on the running process and
-                // the card said 掃描器剛開始跑. And a network failure hit
-                // catch(){} and left the placeholder up forever, which is the
-                // one state that tells the reader nothing at all.
-                fetch('/api/daily_watch')
-                    .then(function(r){
-                        if (!r.ok) return {top: [], http: r.status};
-                        return r.json();
-                    })
+            function paint(d) {
+                data = d; tick();
+                if (!d || !d.rows || !d.rows.length) {
+                    BODY.innerHTML = '<div class="analytics-subtitle">' +
+                        (d && d.error ? T('讀取失敗：', 'failed: ') + esc(d.error)
+                                      : T('S7 的每日掃描還沒有資料（每天台北 08:20 後更新）。', 'No S7 sweep yet (runs daily after 00:20 UTC).')) + '</div>';
+                    return;
+                }
+                var c = d.counts || {}, rows = d.rows;
+                var up = rows.length - (c.broken || 0);
+                var hero = '<div class="ws-hero">' +
+                    stat('fire', c.fire || 0, T('現在收盤就觸發', 'would fire at this price'), (c.fire || 0) > 0) +
+                    stat('near', c.near || 0, T('差不到 1.5 天波動', 'under 1.5 ordinary days away'), (c.near || 0) > 0) +
+                    stat('watch', c.watch || 0, T('差 1.5–3 天波動', '1.5–3 ordinary days away'), false) +
+                    stat('slide', up + '<small style="font-size:.9rem;opacity:.6"> / ' + rows.length + '</small>', T('站上 200 日均', 'above their 200-day'), false) +
+                    '</div>';
+                var main = rows.filter(function (r) { return r.tier === 'fire' || r.tier === 'near' || r.tier === 'watch' || r.tier === 'far'; });
+                var slides = rows.filter(function (r) { return r.tier === 'slide'; });
+                var show = main.concat(slides).slice(0, Math.max(6, main.length));
+                var rest = rows.filter(function (r) { return show.indexOf(r) < 0; });
+                var list = '<div class="ws-list">' + show.map(row).join('') +
+                    (rest.length ? '<details class="ws-more"><summary>' + T('▸ 其餘 ', '▸ ') + rest.length + T(' 檔（4 天內觸發不了，或跌破趨勢）', ' more (cannot fire within 4 days, or below trend)') + '</summary>' +
+                        '<div class="ws-rest">' + rest.map(function (r) {
+                            var t = TIER[r.tier];
+                            return '<a href="/coin/' + encodeURIComponent(r.base) + '"><b>' + esc(r.base) + '</b><span style="color:' + t.c + '">' +
+                                (r.tier === 'broken' ? pc(r.live_above) + '%' : (r.odds ? r.odds.f4 + '%' : T(t.zh, t.en))) + '</span></a>';
+                        }).join('') + '</div></details>' : '') +
+                    '</div>';
+                var stale = d.readings_ts && (Date.now() / 1000 - d.readings_ts > 36 * 3600);
+                BODY.innerHTML = hero + held(d.held) +
+                    '<div class="ws-grid">' + radar(rows) + list + '</div>' +
+                    evidence(d.record, d.odds) +
+                    (stale ? '<div class="ws-note" style="color:' + WOLF.amber + '">⚠ ' + T('S7 掃描資料超過 36 小時沒更新。', 'The S7 sweep has not updated in over 36 hours.') + '</div>' : '') +
+                    (!d.px_live ? '<div class="ws-note" style="color:' + WOLF.amber + '">⚠ ' + T('讀不到 Bybit 即時價格，距離與機率暫停。', 'No live Bybit prices — distances and odds are paused.') + '</div>' : '');
+            }
+            function load() {
+                if (document.hidden) return;
+                fetch('/api/setups').then(function (r) { return r.json(); })
                     .then(paint)
-                    .catch(function(e){ paint({top: [], neterr: String(e && e.message || e)}); }); }
+                    .catch(function (e) { paint({rows: [], error: String(e && e.message || e)}); });
+            }
             load();
-            if (window.wolfPoll) wolfLive('watch', load, 300000); else setInterval(load, 300000);
+            if (window.wolfPoll) wolfPoll(load, 60000); else setInterval(load, 60000);
         })();
         </script>
 
@@ -9823,26 +9571,28 @@
                   : '');
     }
 
+    /* 🎯 the S7 trigger board, three lines: what is closest to firing and how
+       often a coin that close really did (measured odds, watch_setups.py). */
     function watchBlock(d) {
-        var rows = (d && d.top) || [];
-        if (!rows.length) return dead(T('今天還沒有累積到', 'nothing has accumulated today'));
+        var rows = ((d && d.rows) || []).filter(function (r) {
+            return r.tier === 'fire' || r.tier === 'near' || r.tier === 'watch' || r.tier === 'far' || r.tier === 'slide'; });
+        if (!rows.length) return dead(d && d.rows && d.rows.length
+            ? T('沒有一檔大幣在 4 天內可能觸發 S7', 'no large cap can fire S7 within 4 days')
+            : T('S7 掃描還沒有資料', 'no S7 sweep yet'));
         return '<div class="fs-watch">' + rows.slice(0, 5).map(function (r) {
-            var p = r.since_pct, has = p != null && Math.abs(p) >= 0.005;
-            var col = !has ? 'var(--wolf-muted)' : (p > 0 ? 'var(--long)' : 'var(--short)');
-            // The market comparison travels with the number, for the same
-            // reason it does on the board: a red row on a falling day and a
-            // red row on a flat day mean opposite things.
-            var vs = (r.vs_btc == null) ? '' :
-                '<u>' + T('大盤 ', 'mkt ') + pct(r.btc_pct) + ' · ' +
-                (Math.abs(r.vs_btc) < 0.005 ? T('同步', 'matched')
-                   : (r.vs_btc > 0 ? T('贏 ', 'beat ') : T('輸 ', 'lost ')) +
-                     Math.abs(r.vs_btc).toFixed(2) + '%') + '</u>';
+            var o = r.odds || {}, fire = r.tier === 'fire';
+            var col = fire ? 'var(--long)' : r.tier === 'near' ? 'var(--wolf-gold)'
+                    : r.tier === 'watch' ? 'var(--wolf-blue)' : r.tier === 'far' ? 'var(--wolf-teal)'
+                    : 'var(--wolf-violet)';
+            var mid = fire ? T('現在收盤就觸發', 'fires at this close')
+                    : r.need_pct != null ? T('還差 ', 'needs ') + pct(r.need_pct)
+                    : T('要連跌幾天', 'needs a red streak');
             return '<a class="fs-w" href="/coin/' + encodeURIComponent(r.base) + '">' +
                    '<b>' + esc(r.base) + '</b>' +
-                   '<span class="fs-w-e">' + r.engines + T(' 引擎', 'eng') +
-                     (r.n_side < r.engines ? '・' + r.n_side : '') + '</span>' +
+                   '<span class="fs-w-e">' + mid + '</span>' +
                    '<span class="fs-w-p" style="color:' + col + '">' +
-                     (p == null ? '—' : pct(p)) + vs + '</span></a>';
+                     (fire ? '🎯' : o.f4 == null ? '—' : o.f4 + '%') +
+                     '<u>' + (fire ? T('守住收盤', 'hold the close') : T('4 天內觸發', 'fires ≤4d')) + '</u></span></a>';
         }).join('') + '</div>';
     }
 
@@ -9854,11 +9604,11 @@
                            .catch(function () { return null; });
         };
         Promise.all([get('/api/flow?market=crypto'), get('/api/btc_grip'),
-                     get('/api/daily_watch')]).then(function (res) {
+                     get('/api/setups')]).then(function (res) {
             BODY.innerHTML =
                 sec(T('💧 今日重點', '💧 Today’s read'), flowBlock(res[0])) +
                 sec(T('🧲 BTC 牽引力', '🧲 BTC’s grip'), gripBlock(res[1])) +
-                sec(T('👀 每日觀察', '👀 Daily watch'), watchBlock(res[2])) +
+                sec(T('🎯 每日觀察 · S7 觸發雷達', '🎯 Daily watch · S7 trigger radar'), watchBlock(res[2])) +
                 '<a class="fs-more" href="/desk">' +
                   T('完整作戰室 →', 'full desk →') + '</a>';
             var t = new Date();

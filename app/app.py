@@ -5961,6 +5961,10 @@ from routes_copy import (  # noqa: E402,F401
 
 routes_copy.routes.register(app)
 
+import routes_watch  # noqa: E402
+from routes_watch import api_setups  # noqa: E402,F401
+routes_watch.routes.register(app)
+
 
 @app.route("/api/s8")
 @login_required

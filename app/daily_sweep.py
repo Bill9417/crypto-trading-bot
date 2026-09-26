@@ -106,8 +106,6 @@ class DailySweep:
         readings = []
         for sym in self.universe(client):
             base = sym.split("/")[0]
-            if base in held:                       # one position per coin
-                continue
             try:
                 daily = self.closed_daily(client, sym, now_ts)
             except Exception:  # noqa: BLE001 — one dead symbol must not stop it
@@ -132,6 +130,11 @@ class DailySweep:
                         readings.append(r)
                 except Exception:  # noqa: BLE001 — a reading never breaks a sweep
                     pass
+            # One position per coin — checked AFTER the reading, so a coin the
+            # book is holding still reports where it sits (its exit level is
+            # the most useful number on the watchlist for it).
+            if base in held:
+                continue
             try:
                 sig = self.detector.signal(daily)
             except Exception as exc:  # noqa: BLE001
@@ -161,6 +164,42 @@ class DailySweep:
         # state file loses whichever update lost.
         out["readings"] = readings
         return out
+
+    def readings_only(self, client=None, now_ts: float = None) -> int:
+        """Re-read where every symbol sits WITHOUT evaluating signals.
+
+        For a deploy that changed reading(): the sweep runs once a UTC day,
+        so without this the new fields would appear tomorrow. It never calls
+        signal(), never touches the book and never reaches on_fire, so it
+        cannot place or record anything — it only rewrites `readings`."""
+        client = client or self.client()
+        now_ts = now_ts if now_ts is not None else time.time()
+        read = getattr(self.detector, "reading", None)
+        if read is None:
+            return 0
+        readings = []
+        for sym in self.universe(client):
+            try:
+                r = read(self.closed_daily(client, sym, now_ts))
+            except Exception:  # noqa: BLE001 — one dead symbol must not stop it
+                r = None
+            finally:
+                time.sleep(self.pace_sec)
+            if r:
+                r["base"], r["sym"] = sym.split("/")[0], sym
+                readings.append(r)
+        try:
+            with open(self.state_file, encoding="utf-8") as f:
+                state = json.load(f)
+        except Exception:  # noqa: BLE001
+            state = {}
+        state["readings"] = readings
+        state["readings_ts"] = now_ts
+        tmp = f"{self.state_file}.{os.getpid()}.tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(state, f)
+        os.replace(tmp, self.state_file)
+        return len(readings)
 
     def describe(self, sig: dict, base: str) -> str:
         """One log line per fired signal. Overridden per strategy."""
