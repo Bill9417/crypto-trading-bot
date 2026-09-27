@@ -211,7 +211,12 @@ document.body.classList.add('has-sidebar');
         if (['bull', 'bear', 'neutral', 'off'].indexOf(reg) < 0) reg = 'neutral';
         var arrow = reg === 'bull' ? '▲' : reg === 'bear' ? '▼' : reg === 'off' ? '○' : '◆';
         el.className = 'nav-regime ' + reg;
-        st.textContent = arrow + ' ' + reg.toUpperCase();
+        // Painted after load, so the phrase table never sees it — it names
+        // its own language like every other JS-built label.
+        var T = window.wolfT || function (zh, en) { return en; };
+        var W = {bull: ['多頭', 'BULL'], bear: ['空頭', 'BEAR'],
+                 neutral: ['盤整', 'NEUTRAL'], off: ['關閉', 'OFF']}[reg];
+        st.textContent = arrow + ' ' + T(W[0], W[1]);
     }
     function paintVol(d) {
         var el = document.getElementById('nav-vol');
@@ -221,7 +226,9 @@ document.body.classList.add('has-sidebar');
         var cls = v === 'high' ? 'vol-high' : v === 'dead' ? 'vol-dead' : v === 'normal' ? 'vol-normal' : 'off';
         var glyph = v === 'high' ? '⚡' : v === 'dead' ? '≋' : v === 'normal' ? '◆' : '○';
         el.className = 'nav-regime ' + cls;
-        st.textContent = glyph + ' ' + (v === 'unknown' ? '—' : v.toUpperCase());
+        var TV = window.wolfT || function (zh, en) { return en; };
+        var VW = {high: ['高波動', 'HIGH'], dead: ['低迷', 'DEAD'], normal: ['正常', 'NORMAL']}[v];
+        st.textContent = glyph + ' ' + (VW ? TV(VW[0], VW[1]) : '—');
         if (d.vol_atr_pct != null && d.vol_ratio != null) {
             el.title = 'BTC daily ATR ' + d.vol_atr_pct + '% = ' + Math.round(d.vol_ratio * 100) +
                 '% of its 30-day norm. DEAD = signals fire into chop; HIGH = bigger moves both ways — mind position size.';
@@ -265,7 +272,11 @@ document.body.classList.add('has-sidebar');
         var mins = Math.round(nxt[0] * 60);
         var eta = (mins >= 60 ? Math.floor(mins / 60) + 'h ' : '') + (mins % 60) + 'm';
         var overlap = active.length > 1;
-        var label = active.length ? active.join('+') : 'QUIET';
+        var TS = window.wolfT || function (zh, en) { return en; };
+        var SZ = {ASIA: '亞洲', LON: '倫敦', NY: '紐約'};
+        var label = active.length
+            ? active.map(function (a) { return TS(SZ[a] || a, a); }).join('+')
+            : TS('休市', 'QUIET');
         el.className = 'nav-regime ' + (overlap ? 'vol-high' : (active.length ? 'vol-normal' : 'vol-dead'));
         st.textContent = (active.length ? '◉ ' : '◌ ') + label;
         var wknd = (now.getUTCDay() === 0 || now.getUTCDay() === 6) ? ' Weekend — thinner books, moves get erratic.' : '';

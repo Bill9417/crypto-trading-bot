@@ -23,12 +23,25 @@ def _dash():
     return r.get_data(as_text=True)
 
 
-def test_the_search_box_is_in_the_page_header():
+def test_there_is_one_search_box_and_it_sits_above_the_boards():
+    """Two boxes shared the first screen until 2026-09-27 — 分析幣種 in the
+    header (navigates) and 在這頁篩選幣種 in the dock (filters) — with nothing
+    but a placeholder to say which was which. They are one box now: typing
+    filters the boards, the list under it opens a coin's analysis."""
     h = _dash()
-    assert 'id="pgs-q"' in h and 'id="pgs-sugg"' in h
-    # In the header, not floating somewhere below the fold.
-    head = h[h.index('class="pg-head"'):h.index('class="status-row"')]
-    assert 'id="pgs-q"' in head
+    assert 'id="pgs-q"' not in h, "the second search box is back"
+    dock = h[h.index('id="zn-dock"'):h.index('id="zones-nav"')]
+    assert 'id="zn-q"' in dock and 'id="pgs-sugg"' in dock
+    # the suggestion script binds the dock's box, not a box that is gone
+    assert "var Q = document.getElementById('zn-q')" in h
+
+
+def test_enter_and_escape_belong_to_the_open_suggestion_list():
+    """Both scripts listen on one input. While the list is open its keys win
+    (open the coin / close the list); the board filter must stand aside or
+    one Enter both scrolls the page and opens the pop-out."""
+    h = _dash()
+    assert "if ((e.key === 'Escape' || e.key === 'Enter') && suggOpen()) return;" in h
 
 
 def test_it_reuses_the_existing_search_endpoint():

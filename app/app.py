@@ -2158,6 +2158,8 @@ def index():
         # for a card someone hid in the layout editor sends them to a blank
         # screen, which reads as a broken page rather than a hidden panel.
         _visible = set(_lay.get("order") or []) - set(_lay.get("hidden") or [])
+        # The cards the page must not build at all — see wolfCardOff().
+        hidden_cards = sorted(set(_lay.get("hidden") or []))
         nav_groups = [
             (title, [(cid, lab) for cid, lab in items if cid in _visible])
             for title, items in dashboard_layout.GROUPS]
@@ -2166,6 +2168,7 @@ def index():
     except Exception as e:  # noqa: BLE001 — a layout must never break the page
         print(f"Dashboard layout error: {e}")
         layout_css, layout_cards, nav_groups, nav_links = "", [], [], []
+        hidden_cards = []
 
     # The Pump Radar draws down-movers exactly like up-movers — same flame,
     # same coloured border — and the SHORT side is the one signal in this repo
@@ -2193,6 +2196,7 @@ def index():
         mover_short_note=mover_short_note,
         layout_css=layout_css,
         layout_cards=layout_cards,
+        hidden_cards=hidden_cards,
         nav_groups=nav_groups,
         nav_links=nav_links,
         signals=data["signals"], 
@@ -2261,7 +2265,11 @@ def get_scan_data():
     # ~300 KB signals payload. The client re-renders only on a NEW scan anyway,
     # so this turns the frequent poll into a ~1 KB no-op.
     since = request.args.get("since")
-    if since and since == data.get("last_update"):
+    # ?lite=1 — the dashboard's signal list is HIDDEN in this user's layout.
+    # The poll still owns the header's status pill and 更新 age, but a new
+    # scan's ~300 KB of signals (and the DB sweep that cleans them) would be
+    # rendered into a card nobody can see.
+    if (since and since == data.get("last_update")) or request.args.get("lite"):
         data.pop("signals", None)
         return jsonify(data)
     records = get_qualified_records(SignalRecord.query.all())

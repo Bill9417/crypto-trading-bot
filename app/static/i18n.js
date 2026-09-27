@@ -124,6 +124,23 @@
     "Unrealized": "未實現",
     "Open positions": "持倉數",
     "Realized trend": "已實現趨勢",
+    // The two-account strips and the main-coin tiles on the dashboard. These
+    // were the densest block of English left on a 中文 page (2026-09-27 scan).
+    "Realized today": "今日已實現",
+    "Positions": "持倉",
+    "Trend": "走勢",
+    "Symbols": "幣種",
+    "Now:": "目前：",
+    "◈ Main Coins · 1h chart · 24h heat": "◈ 主流幣 · 1 小時走勢 · 24h 熱度",
+    "24h range": "24h 區間",
+    "Funding": "資金費率",
+    "Volume": "成交量",
+    "Market →": "市場看板 →",
+    // sidebar group labels — their siblings (Overview, Strategy, Stocks) were
+    // translated and these three were not
+    "Research": "研究",
+    "Record": "紀錄",
+    "Accounts": "帳戶",
 
     // ── Stats strip ───────────────────────────────────────────
     "Hunting Signals": "搜尋訊號",

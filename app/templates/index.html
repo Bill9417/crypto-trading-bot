@@ -66,7 +66,12 @@
         .page-wrap > .layout-bar { order: -1; }
 
         /* ── layout editor ── */
-        .layout-bar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+        /* The toggle moved into the header's actions (2026-09-27); this bar is
+           only 儲存 / 回預設 / hint now, so it exists while editing and not
+           before — it was a whole row above the title on every visit. */
+        .layout-bar { display:none; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+        body.layout-editing .layout-bar { display:flex; }
+        .pg-head-r .layout-btn { min-height:36px; font-size:.74rem; }
         .layout-btn { background:rgba(255,255,255,.04); border:1px solid var(--wolf-border);
                       color:var(--wolf-muted); font-weight:700; font-size:.7rem;
                       padding:6px 12px; border-radius:var(--r-sm); cursor:pointer; }
@@ -2033,39 +2038,17 @@
         .pg-sub { margin-top: 4px; font-size: .74rem; color: var(--wolf-muted);
                   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .pg-sub b { color: var(--wolf-text); font-weight: 700; }
-        .pg-head-r { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .pg-head-r { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-left: auto; }
 
-        /* 🔍 幣種分析 search — sits between the title and the actions, and is
-           the first thing that takes the full width when the header stacks. */
-        /* 0 1: takes its width but yields it first, so the header's own
-           identity line is never the thing that gets cut. */
-        .pg-search { position: relative; flex: 0 1 330px; min-width: 0; margin-left: auto; }
-        .pg-search input {
-            width: 100%; height: 38px; padding: 0 34px 0 34px;
-            background: linear-gradient(180deg, rgba(255,255,255,.055), rgba(255,255,255,.02));
-            border: 1px solid var(--wolf-border); border-radius: var(--r-md);
-            color: var(--wolf-text); font-size: .82rem; font-weight: 600;
-            font-family: inherit; outline: none; transition: border-color .18s, box-shadow .18s;
-        }
-        .pg-search input::placeholder { color: var(--wolf-muted); font-weight: 500; }
-        .pg-search input:focus {
-            border-color: color-mix(in srgb, var(--wolf-champagne) 50%, transparent);
-            box-shadow: 0 0 0 3px color-mix(in srgb, var(--wolf-champagne) 12%, transparent);
-        }
-        /* Safari paints its own clear button on type=search; we have our own. */
-        .pg-search input::-webkit-search-cancel-button { display: none; }
-        .pgs-ico { position: absolute; left: 11px; top: 50%; transform: translateY(-50%);
-                   font-size: .78rem; opacity: .55; pointer-events: none; }
-        .pgs-clear {
-            position: absolute; right: 7px; top: 50%; transform: translateY(-50%);
-            width: 22px; height: 22px; border-radius: var(--r-sm); cursor: pointer;
-            border: 0; background: rgba(255,255,255,.07); color: var(--wolf-muted);
-            font-size: .7rem; line-height: 1; display: grid; place-items: center;
-        }
-        .pgs-clear:hover { color: var(--wolf-text); }
+        /* 🔍 幣種分析 suggestions — under the dock's one search box. */
+        .zn-search { position: relative; flex: 1 1 auto; min-width: 0; display: flex; }
+        .zn-search .zn-find { flex: 1 1 auto; }
         .pgs-sugg {
-            position: absolute; z-index: 60; left: 0; right: 0; top: 42px; display: none;
-            background: var(--wolf-card); border: 1px solid var(--wolf-border);
+            position: absolute; z-index: 60; left: 0; right: 0; top: 40px; display: none;
+            /* the card tint over solid slate: --wolf-card alone is 94% opaque,
+               and the navigator's chips showed through the list */
+            background: linear-gradient(var(--wolf-card), var(--wolf-card)), var(--wolf-slate);
+            border: 1px solid var(--wolf-border);
             border-radius: var(--r-md); overflow: hidden; box-shadow: 0 18px 44px -14px rgba(0,0,0,.75);
         }
         .pgs-sugg.on { display: block; }
@@ -2076,15 +2059,6 @@
         .pgs-sugg div .pgs-hint { margin-left: auto; font-size: 0.68rem; font-weight: 600;
                                   color: var(--wolf-muted); letter-spacing: .04em; }
         .pgs-sugg div:hover, .pgs-sugg div.sel { background: color-mix(in srgb, var(--wolf-champagne) 12%, transparent); }
-        /* Stacked header: the search is the thing you came to use, so it sits
-           directly under the title rather than below the buttons. flex-basis
-           would size the wrong axis here — the header is a COLUMN at this
-           width, where basis means height. */
-        @media (max-width: 1080px) {
-            .pg-search { width: 100%; flex: 0 0 auto; margin-left: 0; order: 2; }
-            .pg-head-l { order: 1; max-width: 100%; }
-            .pg-head-r { order: 3; }
-        }
         .pg-time { color: var(--wolf-muted); }
         .pg-time b { color: var(--wolf-text); font-weight: 700; }
         /* The meta line is one row of small type with hairline separators, so
@@ -2261,8 +2235,14 @@
         @media (max-width: 820px) {
             .bento-hero, .bento-4 { grid-template-columns: minmax(0, 1fr); }
             .bento-hero .bc-flows { grid-column: auto; }
-            .pg-head { align-items: flex-start; flex-direction: column; gap: 10px; }
-            .pg-head-r { margin-left: 0; }
+            /* One row: the title block takes the width and the (now short)
+               action group sits beside it, instead of a column that spent a
+               line on two buttons. */
+            .pg-head { align-items: flex-start; gap: 10px; flex-wrap: nowrap; }
+            /* basis 0: the title block YIELDS width (its meta line wraps)
+               rather than claiming its one-line width and pushing the
+               action group onto a row of its own. */
+            .pg-head-l { flex: 1 1 0; min-width: 0; }
             .pulse-ring { width: 112px; height: 112px; }
             .pulse-score { font-size: 2rem; }
         }
@@ -3222,6 +3202,17 @@
              + '　⚠️ ' + e(b.not_modelled) + '</div>';
     };
     </script>
+    <script>
+    /* Which cards this user has HIDDEN in the layout editor. A hidden card was
+       display:none and nothing more — it still fetched, polled and built its
+       DOM: on the site default layout 11 of 23 cards were hidden and they
+       cost 13 requests (the slowest on the page, 6.2 s, among them), ~400 KB
+       of embedded signals and ~14,000 DOM nodes nobody could see. Every card
+       script asks this first. `default` for the same reason as layout_cards:
+       templates hot-reload before app.py does. */
+    window.WOLF_HIDDEN = {{ hidden_cards|default([], true)|tojson }};
+    window.wolfCardOff = function (id) { return window.WOLF_HIDDEN.indexOf(id) >= 0; };
+    </script>
     <style id="layout-order">{{ layout_css|default('', true)|safe }}</style>
 </head>
 <body>
@@ -3232,7 +3223,6 @@
              rearranged, so the default view carries one small button. -->
         {% if current_user.is_admin %}
         <div class="layout-bar">
-            <button class="layout-btn" id="layout-toggle" type="button">🧩 編輯版面</button>
             <!-- 儲存 / 回預設 live HERE, in the pinned bar, and not inside
                  #layout-list. paint() rebuilds that list with innerHTML='' on
                  every move, which destroyed the save button the first time you
@@ -3270,20 +3260,24 @@
                         <span id="scan-age" class="scan-age"></span></span>
                 </div>
             </div>
-            <!-- 🔍 幣種分析 search. Types a ticker, opens the SAME pop-out the
-                 OI/flip cards use — no new analysis code, no second window
-                 implementation. -->
-            <div class="pg-search" id="pg-search">
-                <span class="pgs-ico" aria-hidden="true">🔍</span>
-                <input id="pgs-q" type="search" autocomplete="off" spellcheck="false"
-                       enterkeyhint="search" aria-label="分析幣種"
-                       placeholder="分析幣種… BTC / SOL / PENGU">
-                <button type="button" class="pgs-clear" id="pgs-clear" hidden aria-label="Clear">✕</button>
-                <div class="pgs-sugg" id="pgs-sugg" role="listbox"></div>
-            </div>
+            <!-- 🔍 幣種分析 used to be a SECOND search box here, beside the
+                 board filter in the dock below: two boxes on the first screen,
+                 one that navigated and one that filtered, and nothing saying
+                 which was which. It is now the dock's one box — typing filters
+                 every board, the list under it offers each coin's analysis. -->
             <div class="pg-head-r">
+                {# 規則 explains S1's lights and ↻ refreshes the signal list's
+                   prices. Both act on 搜尋訊號 and on nothing else, so with
+                   that card hidden they were buttons that did nothing you
+                   could see. #}
+                {% if 'hunting' not in (hidden_cards or []) %}
                 <button class="btn btn-ghost" onclick="openStrategyModal()">規則</button>
                 <button class="btn btn-ghost refresh-btn" onclick="fetchLivePrices()">↻ 更新</button>
+                {% endif %}
+                {% if current_user.is_admin %}
+                <button class="layout-btn" id="layout-toggle" type="button"
+                        title="編輯版面 — 排序、隱藏看板">🧩 編輯版面</button>
+                {% endif %}
             </div>
         </header>
 
@@ -3301,14 +3295,20 @@
                      a[href^="/coin/"], which every panel already emits for
                      every coin it names — so nothing had to be tagged and no
                      board can fall out of the index by being forgotten. -->
+                <div class="zn-search">
                 <label class="zn-find" for="zn-q">
                     <span class="zn-find-ico" aria-hidden="true">🔎</span>
                     <input id="zn-q" type="search" autocomplete="off"
-                           spellcheck="false" placeholder="在這頁篩選幣種…"
-                           aria-label="在本頁所有看板中篩選幣種">
+                           spellcheck="false" enterkeyhint="search"
+                           placeholder="搜尋幣種… Enter 開分析"
+                           aria-label="搜尋幣種：篩選所有看板，Enter 開啟分析">
                     <button type="button" class="zn-find-x" id="zn-qx"
                             aria-label="清除搜尋" hidden>✕</button>
                 </label>
+                <!-- 幣種分析 suggestions. Outside the <label>: a click inside a
+                     label is re-dispatched to its input. -->
+                <div class="pgs-sugg" id="pgs-sugg" role="listbox"></div>
+                </div>
                 <span class="zn-find-n" id="zn-qn" aria-live="polite"></span>
                 <button type="button" class="zn-now" id="zn-now" aria-expanded="false">
                     <span class="zn-now-ico" aria-hidden="true">🧭</span>
@@ -3637,6 +3637,8 @@
         </section>
         <script>
         (function () {
+            // A card this user has hidden costs nothing: no fetch, no poll, no DOM.
+            if (window.wolfCardOff && window.wolfCardOff('grip')) return;
             var el = document.getElementById('grip-body');
             function T(zh, en) { return window.wolfT ? window.wolfT(zh, en) : zh; }
             function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) {
@@ -3795,6 +3797,8 @@
         </section>
         <script>
         (function () {
+            // A card this user has hidden costs nothing: no fetch, no poll, no DOM.
+            if (window.wolfCardOff && window.wolfCardOff('radar')) return;
             function T(zh, en) { return window.wolfT ? window.wolfT(zh, en) : zh; }
             /* THE SAME CARD THE OI BOARD USES. This was a 118px chip with
                inline styles: a 1h percentage, a volume multiple and the
@@ -3989,6 +3993,9 @@
             .ws-row.fire .ws-live, .ws-stat.on.fire b { animation:wsPulse 1.6s ease-in-out infinite; }
             @keyframes wsPulse { 50% { opacity:.45; } }
         }
+        .ws-all { min-height:40px; border-radius:10px; cursor:pointer; font:inherit; font-size:.8rem; font-weight:700;
+                  color:var(--wolf-muted); background:rgba(255,255,255,.04); border:1px dashed var(--wolf-border); }
+        .ws-all:hover { color:var(--wolf-text); border-style:solid; }
         .ws-more { margin-top:4px; }
         .ws-more summary { cursor:pointer; font-size:.78rem; color:var(--wolf-muted); padding:4px 2px; list-style:none; }
         .ws-more summary::-webkit-details-marker { display:none; }
@@ -4020,6 +4027,8 @@
         </style>
         <script>
         (function () {
+            // A card this user has hidden costs nothing: no fetch, no poll, no DOM.
+            if (window.wolfCardOff && window.wolfCardOff('watch')) return;
             var BODY = document.getElementById('ws-body'),
                 CLOCK = document.getElementById('ws-clock');
             function T(zh, en) { return window.wolfT ? window.wolfT(zh, en) : zh; }
@@ -4039,7 +4048,12 @@
                 out:    {c: WOLF.muted,     ic: '·',  zh: '4 天內不可能', en: 'Not within 4 days'},
                 broken: {c: WOLF.dim,       ic: '✕',  zh: '趨勢破位',  en: 'Below its trend'}
             };
-            var data = null;
+            var data = null, showAll = false;
+            BODY.addEventListener('click', function (e) {
+                if (!e.target.closest || !e.target.closest('[data-ws-all]')) return;
+                showAll = true;
+                paint(data);
+            });
 
             /* ── the clock: every daily close is 00:00 UTC = 08:00 台北 ── */
             function tick() {
@@ -4065,6 +4079,11 @@
                180% above its average does not flatten the rest. */
             function radar(rows) {
                 var W = 360, H = 236, L = 40, R = 8, Tp = 10, B = 32;
+                /* The SVG scales with its box: ~1.3× on a desktop, ~0.9× in a
+                   phone column, where 9-unit ticks rendered at 8.3px. Type is
+                   sized for the box it will actually be drawn in. */
+                var narrow = (BODY.clientWidth || 800) < 560;
+                var fs = narrow ? 1.25 : 1;
                 var X = function (r) { return L + Math.sqrt(Math.max(0, Math.min(100, r)) / 100) * (W - L - R); };
                 var yv = function (v) { v = Math.max(-40, Math.min(200, v)); return (v < 0 ? -1 : 1) * Math.sqrt(Math.abs(v)); };
                 var y0 = yv(-40), y1 = yv(200);
@@ -4073,35 +4092,69 @@
                 // fire zone: RSI < 5 AND above the trend
                 g += '<rect x="' + L + '" y="' + Tp + '" width="' + (X(5) - L) + '" height="' + (Y(0) - Tp) +
                      '" fill="' + WOLF.long + '" opacity=".14" rx="4"/>';
-                g += '<text x="' + (L + 4) + '" y="' + (Tp + 13) + '" font-size="10" fill="' + WOLF.long + '" font-weight="700">' +
+                g += '<text x="' + (L + 4) + '" y="' + (Tp + 13) + '" font-size="' + 10 * fs + '" fill="' + WOLF.long + '" font-weight="700">' +
                      T('觸發區', 'FIRE') + '</text>';
                 // trend line (0% above the 200-day)
                 g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0) + '" y2="' + Y(0) + '" stroke="' + WOLF.short +
                      '" stroke-opacity=".55" stroke-dasharray="3 3"/>';
-                g += '<text x="' + (W - R) + '" y="' + (Y(0) - 4) + '" font-size="9" text-anchor="end" fill="' + WOLF.short + '" opacity=".8">' +
+                g += '<text x="' + (W - R) + '" y="' + (Y(0) - 4) + '" font-size="' + 9 * fs + '" text-anchor="end" fill="' + WOLF.short + '" opacity=".8">' +
                      T('200 日均', '200-day avg') + '</text>';
                 [5, 30, 50, 70, 100].forEach(function (v) {
                     g += '<line x1="' + X(v) + '" x2="' + X(v) + '" y1="' + Tp + '" y2="' + (H - B) + '" stroke="#fff" stroke-opacity=".05"/>' +
-                         '<text x="' + X(v) + '" y="' + (H - B + 12) + '" font-size="9" text-anchor="middle" fill="' + WOLF.dim + '">' + v + '</text>';
+                         '<text x="' + X(v) + '" y="' + (H - B + 12) + '" font-size="' + 9 * fs + '" text-anchor="middle" fill="' + WOLF.dim + '">' + v + '</text>';
                 });
                 [-20, 20, 50, 100, 200].forEach(function (v) {
-                    g += '<text x="' + (L - 4) + '" y="' + (Y(v) + 3) + '" font-size="9" text-anchor="end" fill="' + WOLF.dim + '">' +
+                    g += '<text x="' + (L - 4) + '" y="' + (Y(v) + 3) + '" font-size="' + 9 * fs + '" text-anchor="end" fill="' + WOLF.dim + '">' +
                          (v > 0 ? '+' : '') + v + '%</text>';
                 });
-                g += '<text x="' + ((L + W - R) / 2) + '" y="' + (H - 3) + '" font-size="9" text-anchor="middle" fill="' + WOLF.muted + '">' +
-                     T('RSI(2)（依目前價格）→ 越左越超跌', 'RSI(2) at the live price → further left = more oversold') + '</text>';
-                // dots, far tiers first so the interesting ones sit on top
+                g += '<text x="' + ((L + W - R) / 2) + '" y="' + (H - 3) + '" font-size="' + 9 * fs + '" text-anchor="middle" fill="' + WOLF.muted + '">' +
+                     (narrow ? T('RSI(2) → 越左越超跌', 'RSI(2) → left = oversold')
+                             : T('RSI(2)（依目前價格）→ 越左越超跌', 'RSI(2) at the live price → further left = more oversold')) + '</text>';
+                /* Dots: far tiers first so the interesting ones are drawn on
+                   top. LABELS: most important first, each placed at the first
+                   of four spots (right, left, above, below) that overlaps no
+                   label already placed and stays inside the plot — the
+                   1000PEPE / ETH / SOL cluster used to print as one smear. A
+                   label with nowhere to go is dropped; its dot keeps a
+                   tooltip and the coin is in the list beside the chart. */
                 var order = ['broken', 'out', 'slide', 'far', 'watch', 'near', 'fire'];
-                rows.slice().sort(function (a, b) { return order.indexOf(a.tier) - order.indexOf(b.tier); })
-                    .forEach(function (r) {
-                        if (r.live_rsi == null || r.live_above == null) return;
-                        var t = TIER[r.tier] || TIER.out, cx = X(r.live_rsi), cy = Y(r.live_above);
-                        var big = r.tier === 'fire' || r.tier === 'near' || r.tier === 'watch' || r.tier === 'far';
-                        g += '<a href="/coin/' + encodeURIComponent(r.base) + '"><circle class="ws-dot" cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) +
-                             '" r="' + (big ? 4.5 : 3) + '" fill="' + t.c + '" fill-opacity="' + (big ? .95 : .55) + '">' +
+                var pts = rows.filter(function (r) { return r.live_rsi != null && r.live_above != null; })
+                    .map(function (r) {
+                        return {r: r, t: TIER[r.tier] || TIER.out, cx: X(r.live_rsi), cy: Y(r.live_above),
+                                big: r.tier === 'fire' || r.tier === 'near' || r.tier === 'watch' || r.tier === 'far'};
+                    });
+                var LF = 9.5 * fs, placed = [], labels = {};
+                pts.slice().sort(function (a, b) { return order.indexOf(b.r.tier) - order.indexOf(a.r.tier); })
+                    .forEach(function (p) {
+                        if (!p.big) return;
+                        var w = p.r.base.length * LF * 0.62 + 2, h = LF + 1;
+                        var spots = [[p.cx + 6, p.cy - h / 2], [p.cx - 6 - w, p.cy - h / 2],
+                                     [p.cx - w / 2, p.cy - 7 - h], [p.cx - w / 2, p.cy + 7]];
+                        for (var i = 0; i < spots.length; i++) {
+                            var x = spots[i][0], y = spots[i][1];
+                            if (x < L || x + w > W - R || y < Tp || y + h > H - B) continue;
+                            var hit = placed.some(function (q) {
+                                return x < q[0] + q[2] && x + w > q[0] && y < q[1] + q[3] && y + h > q[1];
+                            });
+                            if (hit) continue;
+                            placed.push([x, y, w, h]);
+                            labels[p.r.base] = [x, y + h - 2];
+                            return;
+                        }
+                    });
+                pts.sort(function (a, b) { return order.indexOf(a.r.tier) - order.indexOf(b.r.tier); })
+                    .forEach(function (p) {
+                        var r = p.r, lab = labels[r.base];
+                        g += '<a href="/coin/' + encodeURIComponent(r.base) + '">' +
+                             // a ≥32px hit area the eye never sees — the dot itself is 6-9px;
+                             // ×fs because a phone draws the chart at ~0.9× (29px at r=16)
+                             '<circle cx="' + p.cx.toFixed(1) + '" cy="' + p.cy.toFixed(1) + '" r="' + (16 * fs) + '" fill="transparent"/>' +
+                             '<circle class="ws-dot" cx="' + p.cx.toFixed(1) + '" cy="' + p.cy.toFixed(1) +
+                             '" r="' + (p.big ? 4.5 : 3) + '" fill="' + p.t.c + '" fill-opacity="' + (p.big ? .95 : .55) + '">' +
                              '<title>' + esc(r.base) + ' · RSI(2) ' + r.live_rsi + ' · ' + pc(r.live_above) + '% ' +
                              T('高於 200 日均', 'vs 200-day') + '</title></circle>';
-                        if (big) g += '<text x="' + (cx + 6).toFixed(1) + '" y="' + (cy + 3).toFixed(1) + '" font-size="9.5" font-weight="700" fill="' + t.c + '">' + esc(r.base) + '</text>';
+                        if (lab) g += '<text x="' + lab[0].toFixed(1) + '" y="' + lab[1].toFixed(1) + '" font-size="' + LF +
+                                      '" font-weight="700" fill="' + p.t.c + '" pointer-events="none">' + esc(r.base) + '</text>';
                         g += '</a>';
                     });
                 return '<div class="ws-map"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' +
@@ -4220,7 +4273,16 @@
                 var slides = rows.filter(function (r) { return r.tier === 'slide'; });
                 var show = main.concat(slides).slice(0, Math.max(6, main.length));
                 var rest = rows.filter(function (r) { return show.indexOf(r) < 0; });
-                var list = '<div class="ws-list">' + show.map(row).join('') +
+                /* A phone shows the first PH rows and a button for the rest:
+                   each row is ~130px there, and ten of them pushed every card
+                   below this one a screen and a half further down. The choice
+                   survives the 60 s repaint (showAll), or the list would
+                   snap shut under the reader's thumb. */
+                var PH = 4, cap = (BODY.clientWidth || 800) < 560 && !showAll && show.length > PH;
+                var list = '<div class="ws-list">' +
+                    show.map(function (r, i) { return (cap && i >= PH) ? '' : row(r); }).join('') +
+                    (cap ? '<button type="button" class="ws-all" data-ws-all>' +
+                           T('顯示全部 ' + show.length + ' 檔 ▾', 'Show all ' + show.length + ' ▾') + '</button>' : '') +
                     (rest.length ? '<details class="ws-more"><summary>' + T('▸ 其餘 ', '▸ ') + rest.length + T(' 檔（4 天內觸發不了，或跌破趨勢）', ' more (cannot fire within 4 days, or below trend)') + '</summary>' +
                         '<div class="ws-rest">' + rest.map(function (r) {
                             var t = TIER[r.tier];
@@ -4379,6 +4441,9 @@
                -webkit-user-select:none; }
         .fab:focus-visible { outline:2px solid #fff; outline-offset:3px; }
         .fab-i { font-size:.98rem; line-height:1; }
+        .fab.mini { padding:0; width:48px; min-height:48px; justify-content:center; }
+        .fab.mini .fab-t { display:none; }
+        .fab.mini .fab-i { font-size:1.15rem; }
         @media (prefers-reduced-motion: reduce) {
             .fab, .fab:hover { transition:none; transform:none; }
         }
@@ -4550,6 +4615,8 @@
         </style>
         <script>
         (function () {
+            // A card this user has hidden costs nothing: no fetch, no poll, no DOM.
+            if (window.wolfCardOff && window.wolfCardOff('flow')) return;
             /* Same rule as /flow: this card writes its own copy around live
                numbers, which a phrase table cannot reach. i18n.js exposes
                wolfLang() for exactly that. */
@@ -4744,6 +4811,8 @@
         </section>
         <script>
         (function () {
+            // A card this user has hidden costs nothing: no fetch, no poll, no DOM.
+            if (window.wolfCardOff && window.wolfCardOff('sectors')) return;
             function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){
                 return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]);});}
             function pct(v){v=Number(v)||0;return (v>0?'+':'')+v.toFixed(2)+'%';}
@@ -4955,6 +5024,8 @@
         </section>
         <script>
         (function () {
+            // A card this user has hidden costs nothing: no fetch, no poll, no DOM.
+            if (window.wolfCardOff && window.wolfCardOff('thrust')) return;
             var MSG = 'font-size:.7rem;color:var(--wolf-muted, #93a3b8);line-height:1.6;padding:2px 0;';
             function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){
                 return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]);});}
@@ -5185,6 +5256,8 @@
         </section>
         <script>
         (function () {
+            // A card this user has hidden costs nothing: no fetch, no poll, no DOM.
+            if (window.wolfCardOff && window.wolfCardOff('czsc')) return;
             var MSG = 'font-size:.7rem;color:var(--wolf-muted, #93a3b8);line-height:1.6;padding:2px 0;';
             function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){
                 return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]);});}
@@ -5433,6 +5506,8 @@
         </section>
         <script>
         (function () {
+            // A card this user has hidden costs nothing: no fetch, no poll, no DOM.
+            if (window.wolfCardOff && window.wolfCardOff('vegas')) return;
             function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){
                 return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]);});}
             function ago(ts){return window.wolfAgo ? window.wolfAgo(ts) : '';}
@@ -5666,6 +5741,8 @@
         </section>
         <script>
         (function () {
+            // A card this user has hidden costs nothing: no fetch, no poll, no DOM.
+            if (window.wolfCardOff && window.wolfCardOff('zones')) return;
             function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){
                 return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]);});}
             /* Delegates — see wolfPx in static/i18n.js. This copy used 0 and
@@ -5999,6 +6076,8 @@
         </section>
         <script>
         (function () {
+            // A card this user has hidden costs nothing: no fetch, no poll, no DOM.
+            if (window.wolfCardOff && window.wolfCardOff('flips')) return;
             // crowd_radar's own floor, not a second copy of the number. A
             // percentile without it fires on a book that has not moved.
             var OI_FLOOR_PCT = {{ crowd_min_oi_pct|default(5) }};
@@ -6257,6 +6336,8 @@
         </section>
         <script>
         (function () {
+            // A card this user has hidden costs nothing: no fetch, no poll, no DOM.
+            if (window.wolfCardOff && window.wolfCardOff('oi')) return;
             // Colour follows what the move means for PRICE, not whether the
             // number is positive: shorts piling in is red even though OI rose,
             // and shorts covering is green even though OI fell. Colouring by
@@ -6628,6 +6709,8 @@
 
         <script>
         (function () {
+            // A card this user has hidden costs nothing: no fetch, no poll, no DOM.
+            if (window.wolfCardOff && window.wolfCardOff('whale')) return;
             var COIN='ETH';
             function usd(v){var a=Math.abs(v||0);return (a>=1e9?(a/1e9).toFixed(2)+'B':a>=1e6?(a/1e6).toFixed(1)+'M':a>=1e3?(a/1e3).toFixed(0)+'k':a.toFixed(0));}
             function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -6764,6 +6847,8 @@
 
         <script>
         (function () {
+            // A card this user has hidden costs nothing: no fetch, no poll, no DOM.
+            if (window.wolfCardOff && window.wolfCardOff('liqmap')) return;
             var COIN = 'BTC';
             function usd(v){var a=Math.abs(v||0);return a>=1e9?(a/1e9).toFixed(2)+'B':a>=1e6?(a/1e6).toFixed(1)+'M':a>=1e3?(a/1e3).toFixed(0)+'k':a.toFixed(0);}
             /* Delegates — see wolfPx in static/i18n.js. This one used five
@@ -6852,6 +6937,8 @@
            printed under the chart on purpose: a heatmap that hides them is
            indistinguishable from a guess. */
         (function () {
+            // A card this user has hidden costs nothing: no fetch, no poll, no DOM.
+            if (window.wolfCardOff && window.wolfCardOff('liqmap')) return;
             var cv=document.getElementById('lq2-heat'); if(!cv) return;
             var ctx=cv.getContext('2d'), tip=document.getElementById('hm-tip');
             var D=null, COIN='BTC', W=0,H=0,DPR=1;
@@ -7430,9 +7517,15 @@
         </div>
     </div>
 
-    <script id="initial-signals" type="application/json">{{ signals|tojson }}</script>
+    {# ~400 KB of signals for a list the user has hidden is the single largest
+       thing this page used to ship. #}
+    <script id="initial-signals" type="application/json">{{ ([] if 'hunting' in (hidden_cards or []) else signals)|tojson }}</script>
     <script id="initial-dashboard-summary" type="application/json">{{ dashboard_summary|tojson }}</script>
     <script>
+        // Which of this script's cards are hidden (see wolfCardOff in <head>).
+        // Tolerant of the helper being absent: a card whose gate cannot be
+        // read loads, the pre-2026-09-27 behaviour, rather than breaking.
+        const cardOff = (id) => !!(window.wolfCardOff && window.wolfCardOff(id));
         // Live strategy switcher (admin) — saves to .env; takes effect on bot restart.
         function dsSaveStrategy() {
             const sel = document.getElementById('ds-ls-select');
@@ -7814,7 +7907,8 @@
         }
 
         async function fetchDashboardSummary() {
-            if (document.hidden) return;
+            // Every element this fills lives in the 訊號脈動 card.
+            if (document.hidden || cardOff('signals')) return;
             try {
                 const response = await fetch('/api/dashboard_summary');
                 const data = await response.json();
@@ -7987,7 +8081,11 @@
             try {
                 // ?since= lets the server skip the ~300 KB signals payload when the
                 // scan hasn't changed — the response is then a ~1 KB status ping.
-                const response = await fetch('/api/scan_data?since=' + encodeURIComponent(lastScanTime));
+                // &lite=1 when the signal list is hidden: this poll still owns the
+                // header's status pill and 更新 age, but the list it would re-render
+                // is not on the page, so the payload is never worth downloading.
+                const response = await fetch('/api/scan_data?since=' + encodeURIComponent(lastScanTime) +
+                                             (cardOff('hunting') ? '&lite=1' : ''));
                 const data = await response.json();
 
                 const badgeEl = document.getElementById('bot-status-badge');
@@ -8002,10 +8100,13 @@
                 lastAgeSec = data.age_sec; lastAgeAt = Date.now(); lastIntervalMin = data.interval_min;
                 renderScanAge(data.age_sec, data.interval_min);
 
-                if (data.last_update !== lastScanTime && Array.isArray(data.signals)) {
+                // A lite reply (list hidden) carries no signals but the scan is
+                // still new — the 更新 time must move either way.
+                const hasList = Array.isArray(data.signals);
+                if (data.last_update !== lastScanTime && (hasList || cardOff('hunting'))) {
                     lastScanTime = data.last_update;
                     document.getElementById('last-update').innerText = lastScanTime;
-                    renderAllSignals(data.signals);
+                    if (hasList) renderAllSignals(data.signals);
                     fetchLivePrices();
                     fetchDashboardSummary();
                     refreshTopEntries();
@@ -8034,7 +8135,8 @@
         }
 
         async function fetchLivePrices() {
-            if (document.hidden) return;
+            // Live prices for the signal list's rows, and nothing else.
+            if (document.hidden || cardOff('hunting')) return;
             const btn = document.querySelector('.refresh-btn');
             btn.disabled = true;
             btn.innerText = 'Updating...';
@@ -8053,8 +8155,10 @@
 
         const initialSignals = JSON.parse(document.getElementById('initial-signals').textContent);
         const initialDashboardSummary = JSON.parse(document.getElementById('initial-dashboard-summary').textContent);
-        renderAllSignals(initialSignals);   // builds the card DOM — the server ships JSON only
-        applyDashboardSummary(initialDashboardSummary);
+        // builds the card DOM — the server ships JSON only (and ships [] when
+        // the list is hidden, so this is a no-op then)
+        if (!cardOff('hunting')) renderAllSignals(initialSignals);
+        if (!cardOff('signals')) applyDashboardSummary(initialDashboardSummary);
         bindDashFilters();
 
         // ── Top entry candidates ──────────────────────────────────────────
@@ -8096,13 +8200,13 @@
             }).join('');
         }
         async function refreshTopEntries() {
-            if (document.hidden) return;
+            if (document.hidden || cardOff('entries')) return;
             try {
                 const r = await fetch('/api/top_entries', { headers: { 'Accept': 'application/json' } });
                 if (r.ok) renderTopEntries(await r.json());
             } catch (e) { /* keep last render */ }
         }
-        renderTopEntries(INITIAL_TOP);
+        if (!cardOff('entries')) renderTopEntries(INITIAL_TOP);
 
         // Admin-only: poll the live account and warn if any open position has no
         // stop-loss (or the bot thinks a live position is closed). Links to Account.
@@ -8174,7 +8278,7 @@
         // /api/news (RSS only, cached ~5 min server-side). Shown for all users.
         async function loadHeadlines() {
             const el = document.getElementById('dash-news');
-            if (!el || document.hidden) return;
+            if (!el || document.hidden || cardOff('news')) return;
             try {
                 const r = await fetch('/api/news', { headers: { 'Accept': 'application/json' } });
                 if (!r.ok) return;
@@ -8193,7 +8297,7 @@
         // 📊 Today's Briefing — computed read of BTC, US indices & alt breadth.
         async function loadBriefing() {
             const el = document.getElementById('briefing-body');
-            if (!el || document.hidden) return;
+            if (!el || document.hidden || cardOff('briefing')) return;
             const escB = s => (s || '').replace(/</g, '&lt;');
             const sign = v => (v >= 0 ? '+' : '');
             const arr = v => (v >= 0 ? '▲' : '▼');
@@ -8275,7 +8379,7 @@
         // side, so this poll is cheap. Stays hidden for non-admins / on error.
         async function loadAccountStrip() {
             const strip = document.getElementById('acct-strip');
-            if (!strip || document.hidden) return;
+            if (!strip || document.hidden || cardOff('coins')) return;
             try {
                 const r = await fetch('/api/account');
                 if (!r.ok) return;
@@ -8302,7 +8406,7 @@
         // side. Same fail-soft/hidden-on-error behaviour as loadAccountStrip.
         async function loadBybitStrip() {
             const strip = document.getElementById('bybit-strip');
-            if (!strip || document.hidden) return;
+            if (!strip || document.hidden || cardOff('coins')) return;
             try {
                 const r = await fetch('/api/bybit');
                 if (!r.ok) return;
@@ -8319,7 +8423,8 @@
                 document.getElementById('bybit-pos').textContent = (a.positions || []).length;
                 const netEl = document.getElementById('bybit-net');
                 netEl.className = 'acct-net ' + (a.blocked ? 'net-bybit-alert' : (a.live ? 'net-bybit-live' : ''));
-                netEl.textContent = a.blocked ? 'ALERT-ONLY' : (a.live ? 'LIVE' : 'DRY');
+                netEl.textContent = a.blocked ? window.wolfT('僅提醒', 'ALERT-ONLY')
+                                  : (a.live ? window.wolfT('實盤', 'LIVE') : window.wolfT('模擬', 'DRY'));
                 const syms = document.getElementById('bybit-syms');
                 syms.innerHTML = (a.status || []).map(s => {
                     const dir = (s.pos_dir || '').toLowerCase();
@@ -8337,7 +8442,7 @@
         // Realized history changes slowly → poll once a minute. Inline SVG, no lib.
         async function loadAccountSpark() {
             const el = document.getElementById('acct-spark');
-            if (!el || document.hidden) return;
+            if (!el || document.hidden || cardOff('coins')) return;
             try {
                 const r = await fetch('/api/account/history');
                 if (!r.ok) return;
@@ -8404,7 +8509,7 @@
                     'stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
         }
         async function loadMainCoins() {
-            if (document.hidden) return;
+            if (document.hidden || cardOff('coins')) return;
             try {
                 const r = await fetch('/api/main_coins');
                 if (!r.ok) return;
@@ -8424,7 +8529,10 @@
                     }
                     const sc = document.getElementById('ct-' + k + '-score');
                     if (sc && c.score != null) {
-                        sc.textContent = 'meter ' + c.score + ' · ' + (c.bias || 'neutral').toUpperCase();
+                        // JS-built, so it names its own language — the phrase
+                        // table never sees text injected after load.
+                        const bz = {long: ['偏多', 'LONG'], short: ['偏空', 'SHORT']}[c.bias] || ['中性', 'NEUTRAL'];
+                        sc.textContent = window.wolfT('強度 ', 'meter ') + c.score + ' · ' + window.wolfT(bz[0], bz[1]);
                         sc.className = 'ct-score ' + (c.bias === 'long' ? 'long' : c.bias === 'short' ? 'short' : '');
                     }
                     set('range', (c.low != null && c.high != null)
@@ -8445,7 +8553,7 @@
                 // (line ~7724) already does this correctly.
                 if (meta && d && d.generated_at) {
                     const agoS = Math.max(0, Date.now() / 1000 - d.generated_at);
-                    meta.textContent = 'updated ' + window.wolfClock(new Date(d.generated_at * 1000)) +
+                    meta.textContent = window.wolfT('更新 ', 'updated ') + window.wolfClock(new Date(d.generated_at * 1000)) +
                         (agoS > 90 ? ' (' + (window.wolfAgoSec ? window.wolfAgoSec(agoS) : Math.round(agoS / 60) + 'm') + ')' : '');
                 }
             } catch (e) { /* tiles keep last values on error */ }
@@ -8470,6 +8578,8 @@
        an empty list says so.
        ════════════════════════════════════════════════════════════════════════ */
     (function () {
+        // A card this user has hidden costs nothing: no fetch, no poll, no DOM.
+        if (window.wolfCardOff && window.wolfCardOff('pulse') && window.wolfCardOff('breadth')) return;
         var UP = WOLF.long, DOWN = WOLF.short, GOLD = WOLF.gold, MUT = WOLF.muted;
 
         function n(v, d) { return (v === null || v === undefined || v !== v) ? '—' : Number(v).toFixed(d === undefined ? 2 : d); }
@@ -8734,6 +8844,15 @@
             });
         }
 
+        // A card hidden when the page loaded never ran its loader (see
+        // wolfCardOff), so showing it again needs one reload to fill it —
+        // done for the user rather than leaving an empty panel after 儲存.
+        function revealsSkipped() {
+            return cards.some(function (c) {
+                return !c.hidden && !!(window.wolfCardOff && window.wolfCardOff(c.id));
+            });
+        }
+
         function markDirty(on) {
             dirty = on;
             HINT.textContent = on ? '有未儲存的變更 — 按 💾 儲存版面' : '';
@@ -8828,6 +8947,11 @@
                   if (!d || !d.ok) { HINT.textContent = '儲存失敗 — 再試一次'; return; }
                   markDirty(false);
                   syncButtons();
+                  if (revealsSkipped()) {
+                      HINT.textContent = '已儲存 ✓ 重新載入以顯示新看板…';
+                      setTimeout(function () { location.reload(); }, 700);
+                      return;
+                  }
                   HINT.textContent = '已儲存 ✓';
                   setTimeout(function () { if (!dirty) HINT.textContent = ''; }, 2500);
               }).catch(function () {
@@ -8844,6 +8968,11 @@
                     cards = d.cards;
                     paint(); paintStyle(); markDirty(false);
                     syncButtons();
+                    if (revealsSkipped()) {
+                        HINT.textContent = '已回到預設 ✓ 重新載入中…';
+                        setTimeout(function () { location.reload(); }, 700);
+                        return;
+                    }
                     HINT.textContent = '已回到預設 ✓';
                 });
         };
@@ -8868,6 +8997,8 @@
     </script>
 <script>
 (function () {
+    // A card this user has hidden costs nothing: no fetch, no poll, no DOM.
+    if (window.wolfCardOff && window.wolfCardOff('picks')) return;
     var BOX = document.getElementById('picks-body');
     if (!BOX) return;
     function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;')
@@ -9089,7 +9220,16 @@
     // The phrase table replaces TEXT NODES; a placeholder lives in an
     // attribute and is invisible to it, so an English reader would have kept
     // the 中文 prompt. Set here, where wolfT can reach it.
-    if (qIn) qIn.placeholder = T('在這頁篩選幣種…', 'Filter this board by coin…');
+    if (qIn) qIn.placeholder = T('搜尋幣種… Enter 開分析', 'Find a coin… Enter to analyse');
+    // ONE BOX, TWO JOBS (2026-09-27). The 幣種分析 script below binds this same
+    // input: typing filters the boards here AND lists matching coins there.
+    // While that list is open, Enter and Escape are its keys (open the
+    // highlighted coin / close the list); only with it closed do they fall
+    // through to the board (jump to the first match / clear the filter).
+    function suggOpen() {
+        var sg = document.getElementById('pgs-sugg');
+        return !!(sg && sg.classList.contains('on'));
+    }
     var qX = document.getElementById('zn-qx');
     var qN = document.getElementById('zn-qn');
 
@@ -9173,6 +9313,7 @@
             qT = setTimeout(function () { runFind(qIn.value); }, 130);
         });
         qIn.addEventListener('keydown', function (e) {
+            if ((e.key === 'Escape' || e.key === 'Enter') && suggOpen()) return;
             if (e.key === 'Escape') { qIn.value = ''; clearFind(); qIn.blur(); }
             if (e.key === 'Enter') {
                 e.preventDefault();
@@ -9184,11 +9325,11 @@
     if (qX) qX.addEventListener('click', function () {
         qIn.value = ''; clearFind(); qIn.focus();
     });
-    // ⚠️ NO "/" SHORTCUT HERE. One already exists further down this file for
-    // #pgs-q, the 分析幣種 box, and it is registered later so it would win
-    // anyway — two boxes fighting over one key, with the loser looking broken.
-    // That box NAVIGATES to a coin's page; this one FILTERS the board you are
-    // on. Different jobs, so the placeholder says which is which rather than
+    // ⚠️ NO "/" SHORTCUT HERE. The 幣種分析 script further down owns it, and
+    // since the two boxes merged it focuses this same input. One key, one
+    // owner — a second handler registered here would run first and lose.
+    // (History: these were two boxes, one that NAVIGATED and one that
+    // FILTERED; the placeholder had to say which was which, rather than
     // both competing for the same reflex.
 
     var saved = '';
@@ -9221,6 +9362,27 @@
     <span class="fab-i" aria-hidden="true">⚡</span>
     <span class="fab-t" id="fab-label">一頁重點</span>
 </button>
+<script>
+/* ⚡ shrinks to its icon once you are reading the board. The labelled pill
+   covered ~150×44px of whatever card scrolled under it — the left edge of
+   every panel on a desktop — for as long as the page was open. At the top
+   the label is what explains the button; further down it is known, and the
+   icon (the phone's form of the same button) is enough. rAF-throttled and
+   passive, so scrolling never waits on it. */
+(function () {
+    var B = document.getElementById('fab');
+    if (!B) return;
+    var ticking = false;
+    function sync() {
+        ticking = false;
+        B.classList.toggle('mini', window.scrollY > 480);
+    }
+    window.addEventListener('scroll', function () {
+        if (!ticking) { ticking = true; requestAnimationFrame(sync); }
+    }, {passive: true});
+    sync();
+})();
+</script>
 <div class="fsheet" id="fab-sheet" role="dialog" aria-modal="true"
      aria-labelledby="fs-title" hidden>
     <div class="fs-back" data-fclose></div>
@@ -9701,16 +9863,17 @@
     window.wolfCoinPopout = show;
 })();
 
-/* 🔍 幣種分析 search in the page header ─────────────────────────────────────
+/* 🔍 幣種分析 — suggestions on the dock's one search box ────────────────────
    Types a ticker, opens the pop-out. Deliberately thin: suggestions come from
    /api/coin_search (the same endpoint the /coin page uses) and the analysis
    itself is the existing iframe, so there is no second implementation of
    either to drift. */
 (function () {
-    var Q = document.getElementById('pgs-q'),
+    // The dock's box since 2026-09-27 — see suggOpen() in the filter script.
+    var Q = document.getElementById('zn-q'),
         S = document.getElementById('pgs-sugg'),
-        X = document.getElementById('pgs-clear');
-    if (!Q) return;
+        X = document.getElementById('zn-qx');
+    if (!Q || !S) return;
     var timer = null, sel = -1, items = [];
 
     function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g,

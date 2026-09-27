@@ -82,8 +82,10 @@ def test_the_header_groups_status_with_the_title_not_the_buttons():
     right = h[rstart:end]
     # status is information about the page…
     assert 'id="bot-status-badge"' in left and 'id="last-update"' in left
-    # …and the action group holds only things you can press.
-    assert right.count("<button") == 2
+    # …and the action group holds only things you can press. (How MANY is
+    # not the point: since 2026-09-27 規則 / ↻ render only when the signal
+    # list they act on is visible, and 🧩 lives here for admins.)
+    assert "<button" in right
     assert "last-update" not in right and "bot-status-badge" not in right
 
 
