@@ -16,6 +16,21 @@ per coin), 282 trades, maker in and out AND real funding charged:
     MEDIAN TRADE +4.769%
     interval [+0.800, +5.038] — clear of zero
 
+⚠️ AND THEY ARE MEASURED ON A SURVIVOR LIST (found 2026-09-27). The 38 coins
+are TODAY's large caps — coins that are big now because they went up. The
+live sweep does not trade that list: it trades whatever the top 40 by
+turnover is on the day it runs. Re-measured that way, point-in-time over all
+listed perps (labs/search_20260927_pit.py, taker costs + real funding):
+
+    today's top 40      +3.87% · median +5.31% · win 75% · CI [+1.85, +5.89]
+    each day's top 40   +1.27% · median +4.33% · win 65% · CI [-0.58, +3.12]
+    5-slot book, PIT    CAGR -17%, max drawdown -66%
+
+The positive median survives; the mean's interval now contains zero, and the
+losses that sink it are real crashes in whatever was hot that day (PIPPIN
+-77%, KAITO -54%). Delisted coins are still missing, so even that is
+optimistic. This is a paper engine and stays one.
+
 THESE NUMBERS REPLACE A HEADLINE OF +4.910%, and the correction is the useful
 part of this docstring. That figure, and every control that was quoted beside
 it, came from a ~654-usable-day window — roughly the most recent 1.8 years.

@@ -4242,7 +4242,12 @@
                     '<div><span class="h">' + T('📐 上線前回測', '📐 MEASURED BEFORE GOING LIVE') + '</span>' +
                         T('每筆 ', 'per trade ') + '<b class="pos">' + pc(bt.per_trade, 2) + '%</b> · ' + T('中位數 ', 'median ') + '<b class="pos">' + pc(bt.median, 2) + '%</b><br>' +
                         T('勝率 ', 'win ') + '<b>' + bt.wr + '%</b> · n=' + bt.n + ' · ' + T('區間 ', 'CI ') + '[' + pc((bt.ci || [])[0], 2) + ', ' + pc((bt.ci || [])[1], 2) + ']<br>' +
-                        T('扣手續費與資金費率 · ', 'net of fees and funding · ') + esc(bt.measured) + '</div>' +
+                        T('扣手續費與資金費率 · ', 'net of fees and funding · ') + esc(bt.measured) +
+                        (rec.pit ? '<br><span style="color:' + WOLF.amber + '">⚠ ' +
+                            T('這是用「今天的」前 40 大回測 —— 今天還在榜上的，本來就是漲上來的幣。改用當時的前 40 大（無後見之明）：每筆 ',
+                              'measured on TODAY’s top 40 — coins that are big now because they rose. With each day’s own top 40 (no hindsight): ') +
+                            '<b>' + pc(rec.pit.per_trade, 2) + '%</b> · ' + T('區間 ', 'CI ') + '[' + pc(rec.pit.ci[0], 2) + ', ' + pc(rec.pit.ci[1], 2) + '] ' +
+                            T('含 0', 'includes 0') + ' · n=' + rec.pit.n + '</span>' : '') + '</div>' +
                     '<div><span class="h">' + T('📒 上線後紙上紀錄', '📒 FORWARD PAPER RECORD') + '</span>' + fwTxt + '</div>' +
                     '<div><span class="h">' + T('♻️ 為什麼換掉舊清單', '♻️ WHY THE OLD LIST WENT') + '</span>' + rtTxt + '</div>' +
                     '</div>' +

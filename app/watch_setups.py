@@ -207,7 +207,16 @@ def _record() -> dict:
     live from the follow-through ledger."""
     out = {"backtest": {"per_trade": 3.097, "median": 4.769, "wr": 75,
                         "n": 282, "ci": [0.800, 5.038], "hold_days": 9.8,
-                        "measured": "2026-09-06"}}
+                        "measured": "2026-09-06"},
+           # ⚠️ THE SAME RULE, POINT-IN-TIME (labs/search_20260927_pit.py).
+           # The figure above was measured on TODAY's large caps — coins that
+           # are big now because they went up. Picking each day's universe as
+           # the live sweep does (top 40 by trailing turnover, as of that day)
+           # keeps the positive median but loses most of the mean, and a
+           # 5-slot book on it lost money. Shown beside the headline, never
+           # instead of it, so the card cannot quote the flattering one alone.
+           "pit": {"per_trade": 1.269, "median": 4.333, "wr": 65, "n": 544,
+                   "ci": [-0.579, 3.117], "measured": "2026-09-27"}}
     try:
         import forward_record as FR
         import strategy7_outcomes as O
