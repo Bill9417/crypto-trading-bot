@@ -12,11 +12,32 @@ BRANCH=$(git rev-parse --abbrev-ref HEAD)
 
 pull_latest() {
     echo "⬇  pulling origin/$BRANCH …"
-    if ! git pull --rebase --autostash origin "$BRANCH"; then
+    git fetch origin "$BRANCH" --quiet
+    # Nothing to pull when GitHub's tip is already in this history. `git pull
+    # --rebase` cannot tell: it only short-circuits on a LINEAR history, so
+    # once the history holds a merge commit it replays every local commit on
+    # top of GitHub instead. Measured 2026-09-27 after merging GitHub into 109
+    # unpushed commits: the replay stopped on a conflict at the first one —
+    # in the live tree, with the site serving the conflicted templates.
+    if git merge-base --is-ancestor "origin/$BRANCH" HEAD; then
+        return 0
+    fi
+    # A history that already contains a merge is integrated by merging; a
+    # rebase would flatten that merge and replay everything behind it.
+    MODE=--rebase
+    if [ -n "$(git rev-list --merges -n 1 "origin/$BRANCH..HEAD")" ]; then
+        MODE=--no-rebase
+    fi
+    if ! git pull $MODE --no-edit --autostash origin "$BRANCH"; then
         echo ""
         echo "⚠  Conflict — your edits clash with GitHub."
-        echo "   Fix the files git listed, then:  git rebase --continue"
-        echo "   Or give up on the pull with:     git rebase --abort"
+        if [ "$MODE" = --rebase ]; then
+            echo "   Fix the files git listed, then:  git rebase --continue"
+            echo "   Or give up on the pull with:     git rebase --abort"
+        else
+            echo "   Fix the files git listed, then:  git commit"
+            echo "   Or give up on the pull with:     git merge --abort"
+        fi
         exit 1
     fi
 }
