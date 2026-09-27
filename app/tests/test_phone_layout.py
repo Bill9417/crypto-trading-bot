@@ -229,6 +229,22 @@ def test_the_s9_strip_renders_both_tile_shapes(page):
     assert not over, over
 
 
+def test_the_evidence_panels_come_after_the_list_on_a_phone(page):
+    """On a desktop they fill the column under the radar; on a phone they must
+    not push the list — the thing you came to read — further down."""
+    pos = page.evaluate("""() => {
+        const b = document.querySelector('.ws-b');
+        const boxes = [...document.querySelectorAll('.ws-colL .ws-box, .ws-colR .ws-box')];
+        if (!b || !boxes.length) return null;
+        const card = document.querySelector('[data-card="watch"]').getBoundingClientRect();
+        return {b: b.getBoundingClientRect().bottom,
+                first: Math.min(...boxes.map(x => x.getBoundingClientRect().top)),
+                over: boxes.filter(x => x.getBoundingClientRect().right > card.right + 1).length}; }""")
+    assert pos, "the evidence panels did not render"
+    assert pos["first"] >= pos["b"] - 1, "an evidence panel sits above the list on a phone"
+    assert pos["over"] == 0, "an evidence panel overflows the card"
+
+
 def test_nothing_in_a_watchlist_row_overlaps_anything_else(page):
     """No two cells of a row may occupy the same pixels — checked against every
     pair, because an oversized cell can overflow in either direction."""

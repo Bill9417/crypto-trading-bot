@@ -234,6 +234,37 @@ def robustness():
     print(f"  Sharpe {act:.2f} vs null median {np.median(null):.2f}, 95th pct {np.quantile(null, .95):.2f} → p = {np.mean(null >= act):.4f}")
 
 
+def write_curve(out_path=None):
+    """The S9 equity curve the dashboard draws (static/s9_curve.json): the
+    55/20 rule 50/50 BTC+ETH spot at 1x vs buy & hold, sampled weekly. A
+    BACKTEST, labelled with its span — the forward record is the paper book."""
+    out_path = out_path or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                        "static", "s9_curve.json")
+    X = {b: load(b) for b in ("BTC", "ETH")}
+    start = 200
+    rs, bh = [], []
+    for x in X.values():
+        r, ret, _ = daily(x, signal("T3", x))
+        rs.append(r[start:])
+        bh.append(ret[start:])
+    r = (rs[0] + rs[1]) / 2
+    b = (bh[0] + bh[1]) / 2
+    eq, eqb = np.cumprod(1 + r), np.cumprod(1 + b)
+    t = X["BTC"]["t"][2:][start:]
+    idx = list(range(0, len(eq), 7)) + [len(eq) - 1]
+    st, sb = stats(r), stats(b)
+    doc = {"t": [int(t[i]) for i in idx], "s9": [round(float(eq[i]), 4) for i in idx],
+           "bh": [round(float(eqb[i]), 4) for i in idx],
+           "s9_cagr": round(st["cagr"], 1), "s9_mdd": round(st["mdd"], 1),
+           "bh_cagr": round(sb["cagr"], 1), "bh_mdd": round(sb["mdd"], 1),
+           "source": "Binance spot daily, 50/50 BTC+ETH, 1x, 0.30% round trip",
+           "lab": "labs/search_20260927_trend.py"}
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(doc, f, separators=(",", ":"))
+    return doc
+
+
 if __name__ == "__main__":
     main()
     robustness()
+    write_curve()

@@ -3967,7 +3967,41 @@
         .ws-stat span { display:block; font-size:.74rem; color:var(--wolf-muted); margin-top:2px; }
         .ws-stat.on { box-shadow:0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent),
                                  0 0 22px -4px color-mix(in srgb, var(--c) 55%, transparent); }
+        /* The list is far taller than the radar, which left a screen of empty
+           column under it (owner, 2026-09-27: "a huge blank"). The column now
+           carries the card's evidence: the paper trades, how the odds were
+           measured, and S9's backtest. On a phone those go AFTER the list, so
+           the thing you came to read is not pushed down by the proof of it. */
         .ws-grid { display:grid; grid-template-columns:minmax(0, 5fr) minmax(0, 7fr); gap:14px; align-items:start; }
+        /* Two independent stacks, balanced after every paint (see balance()):
+           the list's length changes daily, so no fixed split stays even. */
+        .ws-colL, .ws-colR, .ws-c, .ws-d { display:flex; flex-direction:column; gap:12px; min-width:0; }
+        .ws-c:empty, .ws-d:empty { display:none; }
+        .ws-box { border-radius:12px; border:1px solid var(--wolf-border); background:rgba(255,255,255,.02); padding:11px 12px 10px; }
+        .ws-box-h { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+        .ws-box-h b { font-size:.84rem; color:var(--wolf-champagne); }
+        .ws-box-h span { font-size:.72rem; color:var(--wolf-muted); }
+        .ws-tr { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:2px 10px; padding:6px 0; border-top:1px solid rgba(255,255,255,.05); font-size:.78rem; }
+        .ws-tr:first-of-type { border-top:0; }
+        .ws-tr .who b { font-size:.84rem; }
+        .ws-tr .who i { font-style:normal; font-size:.68rem; font-weight:800; margin-left:6px; padding:1px 6px; border-radius:99px;
+                        color:var(--wolf-muted); border:1px solid var(--wolf-border); }
+        .ws-tr .res { text-align:right; font-weight:900; font-variant-numeric:tabular-nums; font-size:.9rem; }
+        .ws-tr .how { grid-column:1 / -1; color:var(--wolf-muted); font-size:.72rem; font-variant-numeric:tabular-nums; }
+        .ws-sum { margin-top:6px; padding-top:7px; border-top:1px solid var(--wolf-border); font-size:.74rem; color:var(--wolf-muted); line-height:1.55; }
+        .ws-sum b { color:var(--wolf-text); }
+        /* 118px: "差 0.25–0.5 天波動" / "0.25–0.5 days away" ran into the bars
+           at 92. Fixed, not auto — each row is its own grid, and auto columns
+           would put every row's bars at a different x. */
+        .ws-od-r { display:grid; grid-template-columns:118px minmax(0, 1fr) 50px; gap:8px; align-items:center; padding:3px 0; font-size:.74rem; }
+        .ws-od-r .l { color:var(--wolf-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .ws-od-r .bars { display:flex; flex-direction:column; gap:3px; }
+        .ws-od-r .bars i { display:block; height:7px; border-radius:4px; min-width:2px; }
+        .ws-od-r .v { text-align:right; font-variant-numeric:tabular-nums; line-height:1.25; }
+        .ws-od-r .v b { color:var(--wolf-text); }
+        .ws-key { display:flex; gap:12px; font-size:.7rem; color:var(--wolf-muted); margin:2px 0 6px; }
+        .ws-key i { display:inline-block; width:10px; height:7px; border-radius:3px; margin-right:4px; vertical-align:middle; }
+        .ws-cv svg { display:block; width:100%; height:auto; }
         .ws-map { border-radius:12px; border:1px solid var(--wolf-border);
                   background:radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--long) 9%, transparent), transparent 55%),
                              rgba(255,255,255,.015);
@@ -4326,6 +4360,108 @@
                     T('：年化 ', ': ') + '<b>+' + (ms.perp_vol75_cagr || 48.6) + '%</b>' + T('、回撤 ', ', drawdown ') + '<b>' + (ms.perp_vol75_mdd || -53.3) + '%</b>' +
                     T(' · 不保證未來。', ' · no guarantee of the future.') + '<br>' + rec + '</div></div>';
             }
+            /* 📒 What the rules actually did — every paper trade, not a pick. */
+            function recentBox(list) {
+                list = list || [];
+                var h = '<div class="ws-box ws-rec"><div class="ws-box-h"><b>📒 ' + T('最近的紙上交易', 'Latest paper trades') + '</b>' +
+                        '<span>' + T('S9 / S7 照規則自動記錄，每一筆都算，不挑', 'S9 / S7 recorded by rule — every trade, none picked') + '</span></div>';
+                if (!list.length) return h + '<div class="ws-sum">' + T('還沒有紙上交易。', 'No paper trades yet.') + '</div></div>';
+                var done = list.filter(function (r) { return r.status === 'closed' && r.net_pct != null; });
+                h += list.map(function (r) {
+                    var dt = r.fired_ts ? new Date(r.fired_ts * 1000) : null;
+                    var day = dt ? (dt.getMonth() + 1) + '/' + dt.getDate() : '—';
+                    var v = r.status === 'closed' ? r.net_pct : r.live_pct;
+                    var res = r.status === 'waiting' ? '<span class="res" style="color:' + WOLF.muted + '">' + T('等待進場', 'awaiting entry') + '</span>'
+                            : '<span class="res" style="color:' + WOLF.dir(v || 0) + '">' + (v == null ? '—' : pc(v, 2) + '%') + '</span>';
+                    var how = r.status === 'closed'
+                        ? day + T(' 觸發 · 持有 ', ' fired · held ') + (r.held == null ? '—' : r.held) + T(' 天 · ', 'd · ') + px(r.entry) + ' → ' + px(r.exit)
+                        : r.status === 'open'
+                            ? day + T(' 觸發 · 持有中 · 進場 ', ' fired · open · entry ') + px(r.entry) + T('（現價計）', ' (marked live)')
+                            : day + T(' 觸發 · 下一根日收盤進場', ' fired · enters at the next daily close');
+                    return '<a class="ws-tr" href="/coin/' + encodeURIComponent(r.ticker) + '" style="text-decoration:none;color:inherit">' +
+                        '<span class="who"><b>' + esc(r.ticker) + '</b><i>' + T(r.zh, r.en) + '</i></span>' + res +
+                        '<span class="how">' + how + '</span></a>';
+                }).join('');
+                if (done.length) {
+                    var wins = done.filter(function (r) { return r.net_pct > 0; }).length;
+                    var avg = done.reduce(function (a, r) { return a + r.net_pct; }, 0) / done.length;
+                    h += '<div class="ws-sum">' + T('已結算 ', 'Settled ') + '<b>' + done.length + '</b>' + T(' 筆 · 贏 ', ' · won ') + '<b>' + wins + '</b>' +
+                         T(' · 平均 ', ' · average ') + '<b style="color:' + WOLF.dir(avg) + '">' + pc(avg, 2) + '%</b>' +
+                         T('（扣成本）· 樣本還小，看方向不看結論', ' (net) · still a small sample — a direction, not a verdict') + '</div>';
+                }
+                return h + '</div>';
+            }
+            /* 📊 The calibration behind every "4 天內觸發" on this card. */
+            function oddsBox(tab, meta) {
+                if (!tab || !tab.length) return '';
+                var mx = Math.max.apply(null, tab.map(function (r) { return r.f4; })) || 1;
+                var lab = function (r) {
+                    if (r.kind === 'nd') return T('要連跌幾天', 'needs a red streak');
+                    if (r.kind === 'none') return T('4 天內不可能', 'not within 4 days');
+                    return r.hi == null ? T('差 ≥', '≥ ') + r.lo + T(' 天波動', ' days')
+                                        : T('差 ', '') + r.lo + '–' + r.hi + T(' 天波動', ' days away');
+                };
+                var h = '<div class="ws-box ws-odds"><div class="ws-box-h"><b>📊 ' + T('觸發機率是量出來的', 'How the odds were measured') + '</b>' +
+                        '<span>' + T('離觸發同樣距離的幣，後來真的觸發的比例', 'how often coins this far from the trigger really fired') + '</span></div>' +
+                        '<div class="ws-key"><span><i style="background:' + WOLF.gold + '"></i>' + T('明天', 'tomorrow') + '</span>' +
+                        '<span><i style="background:' + WOLF.blue + '"></i>' + T('4 天內', 'within 4 days') + '</span></div>';
+                h += tab.map(function (r) {
+                    return '<div class="ws-od-r"><span class="l">' + lab(r) + '</span><span class="bars">' +
+                        '<i style="width:' + Math.max(1, r.f1 / mx * 100) + '%;background:' + WOLF.gold + '"></i>' +
+                        '<i style="width:' + Math.max(1, r.f4 / mx * 100) + '%;background:' + WOLF.blue + '"></i></span>' +
+                        '<span class="v"><b>' + r.f1.toFixed(1) + '%</b><br>' + r.f4.toFixed(1) + '%</span></div>';
+                }).join('');
+                return h + '<div class="ws-sum">' + T('「距離」＝還要跌幾個這檔幣平常一天的波動。過去 5 年 40 檔大幣、', '“Distance” = how many of the coin’s ordinary daily moves are still needed. 40 large caps, 5 years, ') +
+                    '<b>' + ((meta && meta.trend_days) || '—').toLocaleString() + '</b>' + T(' 個趨勢日實測；前後兩半年份結果一致。', ' trend-days; the early and late halves agree.') + '</div></div>';
+            }
+            /* 📈 S9's backtest — the evidence for the strip at the top. */
+            var curve = null, curveAsked = false;
+            /* The chart is the card's one ELASTIC element: after the panels are
+               dealt to the columns, it is redrawn exactly as tall as it takes to
+               end both columns on the same pixel (balance()). Redrawn, not
+               stretched — axis text in a stretched SVG would distort. */
+            function curveSvg(H) {
+                var W = 360, L = 34, R = 8, Tp = 8, B = 20;
+                var all = curve.s9.concat(curve.bh).filter(function (v) { return v > 0; });
+                var lo = Math.log(Math.min.apply(null, all)), hi = Math.log(Math.max.apply(null, all));
+                var t0 = curve.t[0], t1 = curve.t[curve.t.length - 1];
+                var X = function (t) { return L + (t - t0) / (t1 - t0) * (W - L - R); };
+                var Y = function (v) { return Tp + (1 - (Math.log(v) - lo) / (hi - lo)) * (H - Tp - B); };
+                var line = function (arr, col, w) {
+                    return '<polyline fill="none" stroke="' + col + '" stroke-width="' + w + '" stroke-linejoin="round" points="' +
+                        arr.map(function (v, i) { return X(curve.t[i]).toFixed(1) + ',' + Y(v).toFixed(1); }).join(' ') + '"/>';
+                };
+                var g = '';
+                [1, 2, 5, 10, 20].forEach(function (v) {
+                    if (Math.log(v) < lo || Math.log(v) > hi) return;
+                    g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#fff" stroke-opacity=".06"/>' +
+                         '<text x="' + (L - 4) + '" y="' + (Y(v) + 3) + '" font-size="9" text-anchor="end" fill="' + WOLF.dim + '">' + v + 'x</text>';
+                });
+                var y0 = new Date(t0).getUTCFullYear(), y1 = new Date(t1).getUTCFullYear();
+                for (var y = y0 + 1; y <= y1; y += 2) {
+                    g += '<text x="' + X(Date.UTC(y, 0, 1)) + '" y="' + (H - 5) + '" font-size="9" text-anchor="middle" fill="' + WOLF.dim + '">' + y + '</text>';
+                }
+                g += line(curve.bh, WOLF.muted, 1.2) + line(curve.s9, WOLF.gold, 1.8);
+                return '<svg viewBox="0 0 ' + W + ' ' + H.toFixed(1) + '" role="img" aria-label="S9">' + g + '</svg>';
+            }
+            function curveBox() {
+                if (!curve) {
+                    if (!curveAsked) {
+                        curveAsked = true;
+                        fetch('/static/s9_curve.json').then(function (r) { return r.ok ? r.json() : null; })
+                            .then(function (c) { if (c && c.t && c.t.length) { curve = c; if (data) paint(data); } })
+                            .catch(function () {});
+                    }
+                    return '';
+                }
+                return '<div class="ws-box ws-cv"><div class="ws-box-h"><b>📈 ' + T('S9 回測 · 2018–2026', 'S9 backtest · 2018–2026') + '</b>' +
+                    '<span>' + T('BTC+ETH 各半 · 現貨 1x · 對數刻度', 'half BTC, half ETH · spot 1x · log scale') + '</span></div>' +
+                    '<div class="ws-cvs">' + curveSvg(170) + '</div>' +
+                    '<div class="ws-key"><span><i style="background:' + WOLF.gold + '"></i>S9 ' + T('年化 ', '') + '+' + curve.s9_cagr + '%' + T(' · 回撤 ', ' · MDD ') + curve.s9_mdd + '%</span>' +
+                    '<span><i style="background:' + WOLF.muted + '"></i>' + T('持有不動 年化 ', 'buy & hold ') + '+' + curve.bh_cagr + '%' + T(' · 回撤 ', ' · MDD ') + curve.bh_mdd + '%</span></div>' +
+                    '<div class="ws-sum">' + T('它賺在躲開崩盤（2018、2022 少虧六成），不是追多頭 —— 多頭年份都輸給持有不動。回測不是未來，紙上紀錄從下一次突破開始。',
+                        'It earns by dodging the crashes (2018 and 2022), not by beating bulls — it trails holding in every bull year. A backtest is not the future; the paper record starts at the next breakout.') + '</div></div>';
+            }
             function paint(d) {
                 data = d; tick();
                 if (!d || !d.rows || !d.rows.length) {
@@ -4365,11 +4501,61 @@
                     '</div>';
                 var stale = d.readings_ts && (Date.now() / 1000 - d.readings_ts > 36 * 3600);
                 BODY.innerHTML = s9strip(d.s9) + hero + held(d.held) +
-                    '<div class="ws-grid">' + radar(rows) + list + '</div>' +
+                    '<div class="ws-grid"><div class="ws-colL"><div class="ws-a">' + radar(rows) + '</div><div class="ws-c"></div></div>' +
+                    '<div class="ws-colR"><div class="ws-b">' + list + '</div>' +
+                    '<div class="ws-d">' + recentBox(d.recent) + oddsBox(d.odds_table, d.odds) + curveBox() + '</div></div></div>' +
                     evidence(d.record, d.odds) +
                     (stale ? '<div class="ws-note" style="color:' + WOLF.amber + '">⚠ ' + T('S7 掃描資料超過 36 小時沒更新。', 'The S7 sweep has not updated in over 36 hours.') + '</div>' : '') +
                     (!d.px_live ? '<div class="ws-note" style="color:' + WOLF.amber + '">⚠ ' + T('讀不到 Bybit 即時價格，距離與機率暫停。', 'No live Bybit prices — distances and odds are paused.') + '</div>' : '');
+                balance();
             }
+            /* EQUAL COLUMNS (owner, 2026-09-27: "let both side same height").
+               1. Try every placement of 📒 and 📊 (four), put 📈 on whichever
+                  side is then shorter, and keep the placement that leaves the
+                  chart the least to grow — never one that overshoots.
+               2. Redraw the chart exactly that much taller, so both columns end
+                  on the same pixel. Heights are measured in the column each
+                  box would actually sit in, because the two are not equally
+                  wide. Phone (one column): every panel stays after the list. */
+            function balance() {
+                var Lc = BODY.querySelector('.ws-colL'), Rc = BODY.querySelector('.ws-colR'),
+                    C = BODY.querySelector('.ws-c'), D = BODY.querySelector('.ws-d');
+                if (!Lc || !Rc || !C || !D) return;
+                var rec = BODY.querySelector('.ws-rec'), odd = BODY.querySelector('.ws-odds'),
+                    cv = BODY.querySelector('.ws-cv');
+                [rec, odd, cv].forEach(function (b) { if (b) D.appendChild(b); });
+                if (cv && curve) cv.querySelector('.ws-cvs').innerHTML = curveSvg(170);
+                var side = Lc.getBoundingClientRect().right <= Rc.getBoundingClientRect().left + 1;
+                if (!side) return;
+                var gap = 12, hA = BODY.querySelector('.ws-a').getBoundingClientRect().height,
+                    hB = BODY.querySelector('.ws-b').getBoundingClientRect().height;
+                var H = function (b, col) { if (!b) return 0; col.appendChild(b); return b.getBoundingClientRect().height + gap; };
+                var hRecL = H(rec, C), hRecR = H(rec, D), hOddL = H(odd, C), hOddR = H(odd, D),
+                    hCvL = H(cv, C), hCvR = H(cv, D);
+                var best = null;
+                [[0, 0], [0, 1], [1, 0], [1, 1]].forEach(function (pl) {       // 0 = left, 1 = right
+                    var hl = hA + (pl[0] ? 0 : hRecL) + (pl[1] ? 0 : hOddL),
+                        hr = hB + (pl[0] ? hRecR : 0) + (pl[1] ? hOddR : 0);
+                    var cvLeft = hl <= hr;
+                    var hl2 = hl + (cv && cvLeft ? hCvL : 0), hr2 = hr + (cv && !cvLeft ? hCvR : 0);
+                    var grow = cvLeft ? hr2 - hl2 : hl2 - hr2;                  // what the chart must add
+                    var score = cv ? (grow >= 0 ? grow : 1e6 - grow) : Math.abs(hl2 - hr2);
+                    if (!best || score < best.score) best = {pl: pl, cvLeft: cvLeft, grow: grow, score: score};
+                });
+                [[rec, best.pl[0]], [odd, best.pl[1]], [cv, best.cvLeft ? 0 : 1]].forEach(function (x) {
+                    if (x[0]) (x[1] ? D : C).appendChild(x[0]);
+                });
+                if (cv && curve && best.grow > 0) {
+                    var svg = cv.querySelector('.ws-cvs svg');
+                    var px = svg.getBoundingClientRect().width || 360;
+                    // viewBox units per CSS pixel is 360 / rendered width
+                    var extra = Math.min(best.grow, 900) * 360 / px;
+                    cv.querySelector('.ws-cvs').innerHTML = curveSvg(170 + extra);
+                }
+            }
+            // A list row opening (the "30 more" fold) changes the right column.
+            BODY.addEventListener('toggle', function () { if (data) balance(); }, true);
+            window.addEventListener('resize', function () { if (data) balance(); });
             function load() {
                 if (document.hidden) return;
                 fetch('/api/setups').then(function (r) { return r.json(); })

@@ -287,6 +287,58 @@ def s9_block(prices: dict) -> dict:
                      "max_lev": S9.MAX_LEV} if coins or book else {}}
 
 
+def recent_trades(prices: dict, limit: int = 6) -> list:
+    """📒 What S7 and S9 actually did — their paper books' newest rows.
+
+    Settled rows carry their own net result; an open row is marked to the
+    live price (Bybit, the same venue its entry came from) and says so; a row
+    still waiting for its entry close says that instead of inventing one."""
+    out = []
+    for eng, zh, en, mod in (("s9", "S9 趨勢突破", "S9 breakout", "strategy9_outcomes"),
+                             ("s7", "S7 大幣波段", "S7 dip", "strategy7_outcomes")):
+        try:
+            import importlib
+            rows = importlib.import_module(mod).load().get("rows") or []
+        except Exception:  # noqa: BLE001
+            continue
+        for r in rows:
+            st = ("closed" if r.get("exit_price") is not None else
+                  "open" if r.get("entry") else "waiting")
+            live = prices.get(r.get("symbol")) if st == "open" else None
+            out.append({
+                "engine": eng, "zh": zh, "en": en, "ticker": r.get("ticker"),
+                "fired_ts": r.get("fired_ts"), "entry": r.get("entry"),
+                "exit": r.get("exit_price"), "held": r.get("held_days"),
+                "net_pct": r.get("net_pct"), "status": st,
+                "live_pct": (round((live / r["entry"] - 1) * 100, 2)
+                             if live and r.get("entry") else None),
+                "reason": r.get("exit_reason")})
+    out.sort(key=lambda x: -(x.get("fired_ts") or 0))
+    return out[:limit]
+
+
+def odds_table(odds: dict) -> list:
+    """The measured calibration behind every "4 天內觸發" on the card, in the
+    order a reader scans it: nearest first, then the multi-day cases."""
+    b = (odds or {}).get("buckets") or {}
+    edges = (odds or {}).get("edges") or []
+    rows = []
+    for lo, hi in zip(edges, edges[1:], strict=False):
+        x = b.get(f"1d:{lo}")
+        if x:
+            rows.append({"kind": "1d", "lo": lo, "hi": hi if hi < 99 else None,
+                         "f1": x["f1"], "f4": x["f4"], "n": x["n"]})
+    nd = [v for k, v in b.items() if k.startswith("nd:")]
+    if nd:
+        n = sum(v["n"] for v in nd)
+        rows.append({"kind": "nd", "f1": 0.0,
+                     "f4": round(sum(v["f4"] * v["n"] for v in nd) / n, 1), "n": n})
+    if b.get("none"):
+        rows.append({"kind": "none", "f1": b["none"]["f1"], "f4": b["none"]["f4"],
+                     "n": b["none"]["n"]})
+    return rows
+
+
 def board(prices: dict = None) -> dict:
     st = _load_state()
     readings = [r for r in (st.get("readings") or []) if r.get("base")]
@@ -330,4 +382,6 @@ def board(prices: dict = None) -> dict:
         "record": _record(),
         "px_live": bool(prices),
         "s9": s9_block(prices),
+        "recent": recent_trades(prices),
+        "odds_table": odds_table(odds),
     }

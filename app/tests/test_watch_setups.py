@@ -223,3 +223,34 @@ def test_the_board_ranks_fire_then_measured_odds():
     assert tiers == sorted(tiers)
     assert sum(b["counts"].values()) == len(rows) == b["universe"]
     assert math.isclose(b["next_close"] % 86400, 0)
+
+
+# ── the evidence column (2026-09-27: "a huge blank" under the radar) ─────────
+
+def test_recent_trades_mark_open_rows_live_and_never_invent_an_entry(monkeypatch):
+    import strategy7_outcomes as O7
+    import strategy9_outcomes as O9
+    rows7 = [{"ticker": "AAA", "symbol": "AAA/USDT:USDT", "fired_ts": 3.0, "entry": 10.0,
+              "exit_price": None, "net_pct": None},
+             {"ticker": "BBB", "symbol": "BBB/USDT:USDT", "fired_ts": 2.0, "entry": None,
+              "exit_price": None, "net_pct": None},
+             {"ticker": "CCC", "symbol": "CCC/USDT:USDT", "fired_ts": 1.0, "entry": 5.0,
+              "exit_price": 6.0, "net_pct": 19.79, "held_days": 4}]
+    monkeypatch.setattr(O7, "load", lambda: {"rows": rows7})
+    monkeypatch.setattr(O9, "load", lambda: {"rows": []})
+    got = WS.recent_trades({"AAA/USDT:USDT": 11.0, "BBB/USDT:USDT": 99.0})
+    by = {r["ticker"]: r for r in got}
+    assert [r["ticker"] for r in got] == ["AAA", "BBB", "CCC"]          # newest first
+    assert by["AAA"]["status"] == "open" and by["AAA"]["live_pct"] == 10.0
+    assert by["BBB"]["status"] == "waiting" and by["BBB"]["live_pct"] is None
+    assert by["CCC"]["status"] == "closed" and by["CCC"]["net_pct"] == 19.79
+
+
+def test_the_odds_table_reads_nearest_first_and_pools_the_multi_day_rows():
+    tab = WS.odds_table(WS._odds())
+    one_day = [r for r in tab if r["kind"] == "1d"]
+    assert [r["lo"] for r in one_day] == sorted(r["lo"] for r in one_day)
+    assert one_day[-1]["hi"] is None                   # the open-ended last bucket
+    nd = [r for r in tab if r["kind"] == "nd"]
+    b = WS._odds()["buckets"]
+    assert nd and nd[0]["n"] == sum(v["n"] for k, v in b.items() if k.startswith("nd:"))
