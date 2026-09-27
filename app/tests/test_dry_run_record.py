@@ -38,9 +38,12 @@ def _sweep_calls():
 # Every book that a live scanner writes into. Adding an engine without adding
 # it here does not fail — but the completeness test below fails if a module
 # named *_outcomes exists and is not listed.
+# crowd_outcomes is written AND settled inside crowd_radar.tick (which the
+# sweep calls) rather than from the sweep itself, so the record/settle check
+# below is trivially satisfied for it; test_crowd_outcomes pins that wiring.
 BOOKS = ["flip_outcomes", "zone_outcomes", "vegas_outcomes", "thrust_outcomes",
          "strategy5_outcomes", "strategy6_outcomes", "strategy7_outcomes",
-         "strategy8_outcomes", "strategy9_outcomes"]
+         "strategy8_outcomes", "strategy9_outcomes", "crowd_outcomes"]
 
 
 def _writes_to(book):
@@ -67,11 +70,26 @@ def _writes_to(book):
     return False
 
 
+def _settled_inside_a_ticked_module(book):
+    """True when the book's settle()/tick() is called from a module whose own
+    tick() the sweep calls — crowd_outcomes is settled inside crowd_radar.tick,
+    one level down from the sweep, and is no less settled for it."""
+    calls = _sweep_calls()
+    for f in os.listdir(APP_DIR):
+        if not f.endswith(".py") or f"{f[:-3]}.tick" not in calls:
+            continue
+        with open(os.path.join(APP_DIR, f), encoding="utf-8") as fh:
+            body = fh.read()
+        if f"{book}.settle(" in body or f"{book}.tick(" in body:
+            return True
+    return False
+
+
 @pytest.mark.parametrize("book", BOOKS)
 def test_every_book_that_records_also_settles(book):
     """A book that only records is a claim nobody can falsify. 供需區 sat at
     76 open / 0 settled for as long as it existed."""
-    settles = f"{book}.tick" in _sweep_calls()
+    settles = f"{book}.tick" in _sweep_calls() or _settled_inside_a_ticked_module(book)
     if _writes_to(book):
         assert settles, (
             f"{book} records signals but nothing settles them — its live "
@@ -166,14 +184,14 @@ LIVE_SWITCHES = {
     # but record the correct data". So the master switch goes down too, and
     # this list is back to what it was built to assert: nothing is armed.
     #
-    # The master is not redundant with the ten flags below it. Every Bybit
+    # The master is not redundant with the flags below it. Every Bybit
     # engine gates on `LIVE and config.LIVE_TRADING and keys_present()`, so
     # with the master false a single flag flipped by accident — or by a merge,
     # or by an .env restored from a backup taken while an engine was live —
     # still cannot place an order. One switch, not ten, has to hold.
+    # (STRATEGY2_LIVE is gone: the S2 order layer was retired 2026-09-27.)
     "LIVE_TRADING": "false",        # master — real orders PERMITTED at all
     "BINANCE_LIVE": "false",        # S1 / S2 -> Binance orders
-    "STRATEGY2_LIVE": "false",      # S2 as the live engine
     "STRATEGY3_LIVE": "false",      # S3 — Bybit flag-flip
     "S1_BYBIT_MIRROR": "false",     # the S1 -> Bybit mirror
     # Armed 2026-08-23, DISARMED 2026-08-24 after 11 real trades and 11

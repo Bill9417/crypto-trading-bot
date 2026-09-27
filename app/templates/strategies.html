@@ -206,6 +206,58 @@
         .disclaimer { margin-top: 14px; font-size: .74rem; line-height: 1.6; color: #cdd6e2; background: color-mix(in srgb, var(--wolf-gold) 5%, transparent); border: 1px solid color-mix(in srgb, var(--wolf-gold) 16%, transparent); border-radius: var(--r-md); padding: 11px 13px; }
         .disclaimer b { color: var(--gold); }
         .empty { color: var(--muted); font-size: .82rem; padding: 8px 0; line-height: 1.6; }
+
+        /* ── Measured record + retired list (merged from the 2026-09-27 hub
+           redesign). The hub showed each engine's rules and live situation
+           and never its verdict; these read the record build_strategies_status()
+           now carries per engine. Colours are palette tokens only. ── */
+        .vp {
+            display: inline-flex; align-items: center; gap: 6px; font-size: .68rem; font-weight: 800;
+            letter-spacing: .03em; padding: 4px 10px; border-radius: var(--r-pill); white-space: nowrap;
+            border: 1px solid var(--border); background: rgba(255,255,255,.04); color: var(--muted);
+        }
+        .vp::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+        .vp.neg  { color: var(--down-soft); border-color: color-mix(in srgb, var(--short) 35%, transparent); background: color-mix(in srgb, var(--short) 10%, transparent); }
+        .vp.pos  { color: var(--up-soft); border-color: color-mix(in srgb, var(--long) 35%, transparent); background: color-mix(in srgb, var(--long) 10%, transparent); }
+        .vp.warn { color: var(--gold); border-color: color-mix(in srgb, var(--wolf-gold) 40%, transparent); background: color-mix(in srgb, var(--wolf-gold) 10%, transparent); }
+        .shead .vp { margin-left: auto; }
+        .card.record { border-top: 2px solid color-mix(in srgb, var(--wolf-gold) 45%, transparent); }
+        .rec-big { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+        .rec-big .v { font-size: 1.55rem; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--wolf-champagne); letter-spacing: -.02em; }
+        .rec-big .u { font-size: .7rem; color: var(--muted); font-weight: 700; }
+        .rec-sub { font-size: .76rem; color: var(--muted); line-height: 1.6; }
+        .rec-sub b { color: var(--text); }
+        .rec-tiles { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; margin: 12px 0 4px; }
+        .rt { background: rgba(255,255,255,.03); border: 1px solid var(--border); border-radius: var(--r-md); padding: 8px 10px; min-width: 0; }
+        .rt .k { font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+        .rt .v { font-size: 1.02rem; font-weight: 900; font-variant-numeric: tabular-nums; margin-top: 2px; color: var(--wolf-champagne); }
+        .rec-h { font-size: .68rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 14px 0 4px; }
+        .rrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid rgba(255,255,255,.05); font-size: .78rem; }
+        .rec-h + .rrow { border-top: none; }
+        .rrow .lab { font-weight: 700; min-width: 0; }
+        .rrow .lab small { color: var(--muted); font-weight: 600; margin-left: 5px; font-size: .68rem; }
+        .rrow .nums { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+        .rrow .nums b { color: var(--text); }
+        .rec-big .v.neg, .rt .v.neg, .rrow .nums b.neg { color: var(--short); }
+        .rec-big .v.pos, .rt .v.pos, .rrow .nums b.pos { color: var(--long); }
+        .rec-note { font-size: .72rem; color: var(--muted); line-height: 1.65; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.06); }
+        .rec-note a { color: var(--blue); font-weight: 700; text-decoration: none; }
+        .rec-note code { color: var(--gold); font-size: .7rem; }
+        @media (max-width: 480px) { .rec-tiles { grid-template-columns: 1fr 1fr; } }
+        .retired { margin-top: 26px; }
+        .retired .rlead { font-size: .76rem; color: var(--muted); line-height: 1.6; margin: 0 0 12px; }
+        .rlist { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 10px; }
+        .ritem { background: rgba(255,255,255,.025); border: 1px solid var(--border); border-radius: var(--r-md); padding: 12px 14px 12px 16px; position: relative; }
+        .ritem::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: color-mix(in srgb, var(--short) 55%, transparent); }
+        .ritem .rwhen { font-size: .68rem; font-weight: 800; letter-spacing: .1em; color: var(--muted); text-transform: uppercase; }
+        .ritem .rname { font-size: .86rem; font-weight: 800; margin: 3px 0 2px; }
+        .ritem .rname small { display: block; font-size: .68rem; font-weight: 600; color: var(--muted); }
+        .ritem .rwhy { font-size: .76rem; line-height: 1.6; color: #cdd6e2; margin-top: 6px; }
+        .ritem .rwhy small { display: block; color: var(--muted); font-size: .7rem; margin-top: 3px; }
+        /* English mode: the English line becomes the headline, the 中文 one goes. */
+        .rlist.en .l-zh { display: none; }
+        .rlist.en .rname small { font-size: .86rem; font-weight: 800; color: var(--text); }
+        .rlist.en .rwhy small { font-size: .76rem; color: #cdd6e2; margin-top: 0; }
     </style>
 </head>
 <body>
@@ -303,9 +355,11 @@
     <section class="panel" id="panel-s1">
         <div class="shead">
             <h2>策略一 · 多重共振</h2>
-            <span class="sbadge venue">Bybit 實盤 · 每筆 100 USDT</span>
+            {% if p.s1.mirror_on %}<span class="sbadge venue">Bybit 實盤 · 每筆 {{ p.s1.mirror_usdt|int }} USDT</span>
+            {% else %}<span class="sbadge venue">Binance · 保證金 {{ p.s1.margin }}U</span>{% endif %}
             <span class="sbadge tf">{{ p.s1.tf }}</span>
             <span class="sbadge live">全自動交易</span>
+            <span class="vp" id="vp-s1">—</span>
         </div>
         <div class="grid">
             <div class="card">
@@ -319,7 +373,13 @@
                     <li>停利：TP1 = <code class="k">{{ p.s1.tp1_r }}R</code>（先平一半、停損移到進場價）→ TP2 = <code class="k">{{ p.s1.tp2_r }}R</code>（剩餘續抱）。</li>
                     <li>槓桿 <code class="k">{{ p.s1.leverage }}x</code>（保證金 {{ p.s1.margin }}U ≈ {{ p.s1.notional }}U 名目）· 同時最多 <code class="k">{{ p.s1.max_concurrent }}</code> 筆。</li>
                     <li>Telegram <b>私人交易頻道</b> 全程推播：掛單 → 成交 → 出場（S1/S3 同一處，非公開群組）。</li>
+                    <li>波動天花板 <code class="k">S1_MAX_ATR_PCT</code>：{% if p.s1.vol_ceiling and p.s1.vol_ceiling > 0 %}<b>已啟用</b> — 幣本身的 ATR 超過價格 <code class="k">{{ p.s1.vol_ceiling }}%</code> 就不進場。{% else %}<b>關閉</b>（預設）。這是實驗室找到的唯一一致改善，等實測紀錄證明再開。{% endif %}</li>
+                    <li>逆 MACD 濾網 <code class="k">S1_MACD_GATE</code>：{% if p.s1.macd_gate %}<b>已啟用</b> — MACD 柱狀圖與方向相反就不進場。{% else %}<b>關閉</b>（預設）。實驗室量到逆 MACD 的單每筆 −0.234R（49 筆），順向 +0.065R（86 筆、4/6 段）。{% endif %}</li>
                 </ul>
+            </div>
+            <div class="card record">
+                <div class="card-h"><span class="ic">📏</span><h2 data-i18n="rec_h">實測紀錄</h2><span class="scope">Measured</span></div>
+                <div id="rec-s1"><div class="empty">載入中…</div></div>
             </div>
             <div class="card">
                 <div class="card-h"><span class="ic">📡</span><h2>即時狀況</h2><span class="scope">Live now</span></div>
@@ -329,7 +389,7 @@
                 {# 🪞 how S1 actually executes since S1_EXEC=bybit (2026-07-18) #}
                 <div class="card-h" style="margin-top:18px;"><span class="ic">🪞</span><h2>執行方式</h2><span class="scope">Bybit</span></div>
                 <ul class="rules">
-                    <li>訊號成交即以 <b>市價</b> 在 Bybit 開倉，每筆固定 <code>100 USDT</code> 名目。</li>
+                    <li>訊號成交即以 <b>市價</b> 在 Bybit 開倉，每筆固定 <code class="k">{{ p.s1.mirror_usdt|int }} USDT</code> 名目。</li>
                     <li><b>停損與最終目標都掛在交易所端</b> — 機器人斷線也會自行出場。</li>
                     <li>TP1 先平一半、停損移到進場價；守護程序每 5 分鐘補掛遺失的停損。</li>
                     <li>Binance 只出訊號、不下單；已有倉位的幣種自動跳過（保護手動/S3 倉）。</li>
@@ -344,7 +404,8 @@
             <h2>策略二 · 信心量表</h2>
             <span class="sbadge venue">TV.pine 共振</span>
             <span class="sbadge tf">{{ p.s2.tf }}</span>
-            <span class="sbadge alert" id="s2-mode-badge">僅發訊號</span>
+            <span class="sbadge alert">僅發訊號 · 無下單路徑</span>
+            <span class="vp" id="vp-s2">—</span>
         </div>
         <div class="grid">
             <div class="card">
@@ -356,6 +417,7 @@
                         {% if not p.s2.require_aligned %}<b>「與 BTC 同向」這個條件已經拿掉</b> —— 實測它是讓 ⭐ 變差的那一項（見下）。{% endif %}</li>
                     <li>計畫：停損 <code class="k">{{ p.s2.sl_mult }}×ATR</code> · TP1 <code class="k">{{ p.s2.tp1_r }}R</code> · TP2 <code class="k">{{ p.s2.tp2_r }}R</code>。</li>
                     <li>其餘訊號進 30 分鐘匯總欄與網頁，不打擾。</li>
+                    <li><b>沒有下單路徑。</b> 原本可選的實盤下單層已於 2026-09-27 移除 —— 下方的實測紀錄就是原因。</li>
                 </ul>
                 <div class="disclaimer">
                     <b>誠實勝率</b>：60 天實測回放 — 全部訊號約 <b>49%</b> 先到 TP1；⭐ 精選門檻約 <b>59%</b>。
@@ -417,6 +479,10 @@
                 <div class="card-h"><span class="ic">📡</span><h2>即時狀況</h2><span class="scope">Live now</span></div>
                 <div id="live-s2"></div>
                 <a class="detail-link" href="/strategy2">看信心量表與圖表 Meter →</a>
+
+                {# the outcome tally behind /reality — the base rule on every signal and the ⭐ cohort #}
+                <div class="card-h" style="margin-top:18px;"><span class="ic">📏</span><h2 data-i18n="rec_h">實測紀錄</h2><span class="scope">Measured</span></div>
+                <div id="rec-s2"><div class="empty">載入中…</div></div>
             </div>
         </div>
     </section>
@@ -427,6 +493,7 @@
             <h2>策略三 · 旗標翻轉</h2>
             <span class="sbadge venue">Bybit 實盤</span>
             <span class="sbadge live">全自動 · 反手</span>
+            <span class="vp" id="vp-s3">—</span>
         </div>
         <div class="grid">
             <div class="card">
@@ -437,10 +504,15 @@
                     <li>出場：等<b>相反旗標</b> — 贏單不設固定停利，讓利潤奔跑。</li>
                     <li>緊急停損 <code class="k">{{ p.s3.emergency_sl }}%</code>（僅防崩盤，非策略規則）；HYPE 有防震盪保本（+<code class="k">{{ p.s3.be_trigger }}%</code> 後停損移到成本）。</li>
                     <li>手動平倉會被尊重：該標的暫停到下一個旗標。</li>
+                    <li>每日斷路器：24 小時內虧損 <b>2 筆</b>或淨虧超過上限就停止新單，直到管理員 /resume。</li>
                     <li>標的 &amp; 週期：
                         {% for s in p.s3.symbols %}<b>{{ s.base }}</b> <span class="muted">({{ s.tf }}·{{ s.leverage }}x)</span>{% if not loop.last %} · {% endif %}{% endfor %}
                     </li>
                 </ul>
+            </div>
+            <div class="card record">
+                <div class="card-h"><span class="ic">📏</span><h2 data-i18n="rec_h">實測紀錄</h2><span class="scope">Measured</span></div>
+                <div id="rec-s3"><div class="empty">載入中…</div></div>
             </div>
             <div class="card">
                 <div class="card-h"><span class="ic">📡</span><h2>即時狀況</h2><span class="scope">Live now</span></div>
@@ -702,6 +774,26 @@
         </div>
     </section>
     {% endif %}
+
+    <!-- ══════════════ RETIRED ══════════════
+         What its own record killed, each with the number that did it. Both
+         languages are printed (the English one small), so the substring
+         translator is kept out of it; English mode swaps which one leads. -->
+    <section class="retired" data-i18n-skip>
+        <div class="card">
+            <div class="card-h"><span class="ic">🪦</span><h2 data-i18n="ret_h">已淘汰的策略</h2><span class="scope" data-i18n="ret_s">Retired</span></div>
+            <p class="rlead" data-i18n="ret_lead">這裡是被自己的紀錄殺掉的東西。留著是因為「為什麼不做」和「做什麼」一樣重要 —— 每一條都附上把它淘汰的那個數字。</p>
+            <div class="rlist" id="rlist">
+                {% for r in (retired or []) %}
+                <div class="ritem">
+                    <div class="rwhen">{{ r.when }}</div>
+                    <div class="rname"><span class="l-zh">{{ r.name_zh }}</span><small>{{ r.name }}</small></div>
+                    <div class="rwhy"><span class="l-zh">{{ r.why_zh }}</span><small>{{ r.why }}</small></div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
 </div>
 
 <script>
@@ -801,6 +893,12 @@ var I18N = {
   s2: function(){ return t('只發訊號', 'signals only'); },
   s1: function(){ return t('已關閉', 'switched off'); },
   s3: function(){ return t('已關閉', 'switched off'); },
+  rec_h: function(){ return t('實測紀錄', 'Measured record'); },
+  ret_h: function(){ return t('已淘汰的策略', 'Retired strategies'); },
+  ret_s: function(){ return t('淘汰原因附上數字', 'with the number that retired each'); },
+  ret_lead: function(){ return t(
+    '這裡是被自己的紀錄殺掉的東西。留著是因為「為什麼不做」和「做什麼」一樣重要 —— 每一條都附上把它淘汰的那個數字。',
+    'What its own record killed. Kept because why NOT to run something matters as much as what to run — each entry carries the number that retired it.'); },
   /* The rule lists carry <b> and <code> markup and live numbers, so they are
      -html and are rebuilt from P rather than translated phrase-by-phrase: a
      substring table cannot reach text that is interleaved with tags. */
@@ -1163,7 +1261,6 @@ function renderS2(d) {
         chip('本輪訊號', fmt(d.count)) +
         chip('⭐ 精選', fmt(d.premium_count), 'gold') +
         '</div>';
-    h += kv('掃描器', d.live ? '<span class="reg-pill reg-bull">實盤下單</span>' : '<span class="reg-pill reg-neutral">僅發訊號</span>');
     h += kv('最近掃描', (stale ? '<span class="muted">(逾時) </span>' : '') + esc(d.last_scan || '—'));
     if (d.premium && d.premium.length) {
         d.premium.forEach(function (s) {
@@ -1175,8 +1272,6 @@ function renderS2(d) {
         h += '<div class="empty">本輪沒有 ⭐ 精選訊號。</div>';
     }
     el.innerHTML = h;
-    var badge = document.getElementById('s2-mode-badge');
-    if (badge) { badge.textContent = d.live ? '實盤下單' : '僅發訊號'; badge.className = 'sbadge ' + (d.live ? 'live' : 'alert'); }
     var dot = document.getElementById('dot-s2'); if (dot) dot.className = 'tdot' + (d.premium_count > 0 ? ' alert' : '');
 }
 
@@ -1210,14 +1305,196 @@ function renderS3(d) {
    中文, and "no short triangle" next to 四大策略 reads as a leak rather than a
    reason. Unknown keys pass through unchanged — a new gate should show up as
    itself, not vanish. */
-function renderAll(x) { renderS1(x.s1); renderS2(x.s2); renderS3(x.s3); }
+/* ── the measured record, per engine ──────────────────────────────────────
+   build_strategies_status() carries each engine's record, read off disk; the
+   owner's realised Bybit P&L arrives separately from /api/strategies/ledger
+   (admin-only, cached server-side, so polling it is cheap). A record that
+   cannot be read says so — it is never drawn as a zero. */
+var IS_ADMIN = {{ 'true' if user.is_admin else 'false' }};
+var LEDGER = null;
+function fmtR(x, d) { if (x == null || !isFinite(Number(x))) return '—'; var n = Number(x); return (n > 0 ? '+' : '') + n.toFixed(d == null ? 3 : d) + 'R'; }
+function sgn(x) { return x == null ? '' : (Number(x) < 0 ? 'neg' : (Number(x) > 0 ? 'pos' : '')); }
+function pctOf(v, d) { return v == null ? '—' : Number(v).toFixed(d == null ? 0 : d) + '%'; }
+function tile(k, v, cls) { return '<div class="rt"><div class="k">' + k + '</div><div class="v ' + (cls || '') + '">' + v + '</div></div>'; }
+function rrow(lab, sub, nums) { return '<div class="rrow"><span class="lab">' + lab + (sub ? '<small>' + sub + '</small>' : '') + '</span><span class="nums">' + nums + '</span></div>'; }
+function setVerdict(key, cls, text) {
+    var el = document.getElementById('vp-' + key); if (!el) return;
+    el.className = 'vp ' + (cls || ''); el.textContent = text;
+}
+function recUnavailable(el) {
+    el.innerHTML = '<div class="empty">' + t('紀錄暫時無法讀取 —— 這裡不會用 0 代替。',
+        'The record cannot be read right now — it is not shown as a zero.') + '</div>';
+}
+/* the /reality verdict tag → pill class + words */
+var REC_TAG = { 'negative': ['neg', '確定為負', 'negative'], 'probably negative': ['neg', '很可能為負', 'probably negative'],
+                'no edge': ['warn', '看不出優勢', 'no edge'], 'too few': ['', '樣本太少', 'too few'],
+                'positive': ['pos', '確定為正', 'positive'], 'probably positive': ['warn', '可能為正，未證明', 'probably positive, unproven'] };
+function tagOf(tag) { var x = REC_TAG[tag]; return x ? [x[0], t(x[1], x[2])] : ['', tag || '—']; }
+function tagPill(tag) { var x = tagOf(tag); return '<span class="vp ' + x[0] + '">' + esc(x[1]) + '</span>'; }
+
+var S1_VARIANT = { s1_full: ['現行規則', 'Current rules', 'longs + shorts'], s1_longs_only: ['只做多', 'Longs only', 'control'],
+                   s1_lowvol: ['低波動濾網', 'Low-vol filter', 'ATR% ceiling'],
+                   s1_lowvol_3r: ['低波動 + 單一 3R 目標', 'Low-vol + one 3R target', 'the best candidate so far'] };
+function renderRec1(r) {
+    var el = document.getElementById('rec-s1'); if (!el) return;
+    if (!r || r.error) { recUnavailable(el); setVerdict('s1', '', t('無紀錄', 'no record')); return; }
+    var wf = r.walk_forward || {};
+    var h = '<div class="rec-big"><span class="v ' + sgn(wf.exp) + '">' + fmtR(wf.exp) + '</span><span class="u">' +
+        t('每筆 · 360 天樣本外驗證', 'per trade · 360 days out of sample') + '</span></div>' +
+        '<div class="rec-sub">' + t(
+            esc(wf.verdict_zh || '') + '。只有 <b>' + wf.folds_positive + '/' + wf.folds + '</b> 段為正（最近兩段）；' +
+              '修正倖存者偏差後 <b>' + fmtR(wf.exp_pit) + '</b>；' + esc(wf.date_2) + ' 重跑 <b>' + fmtR(wf.exp_2) + '</b>（' + wf.n_2 + ' 筆）。',
+            esc(wf.verdict || '') + '. Only <b>' + wf.folds_positive + '/' + wf.folds + '</b> folds positive (the latest two); ' +
+              'survivorship-corrected <b>' + fmtR(wf.exp_pit) + '</b>; rerun on ' + esc(wf.date_2) + ' <b>' + fmtR(wf.exp_2) + '</b> (' + wf.n_2 + ' trades).') +
+        '</div>';
+    h += '<div class="rec-h">' + t('前向紙上測試 · paper_tracker', 'Forward paper test · paper_tracker') + '</div>';
+    var best = null;
+    (r.paper || []).forEach(function (v) {
+        var z = S1_VARIANT[v.key] || [v.key, v.key, ''];
+        var lab = esc(t(z[0], z[1]));
+        if (!v.n) { h += rrow(lab, z[2], '<span class="muted">' + t('尚無平倉', 'nothing closed yet') + '</span>'); return; }
+        h += rrow(lab, z[2], '<b class="' + sgn(v.exp) + '">' + fmtR(v.exp) + '</b> · ' + v.n + t(' 筆', ' trades') + ' · WR ' + pctOf(v.wr) +
+                  (v.payoff != null ? ' · ' + t('賠率 ', 'payoff ') + Number(v.payoff).toFixed(2) : ''));
+        if (v.key === 's1_lowvol_3r') best = v;
+    });
+    var iv = r.intervention || {};
+    if (iv.total) {
+        h += '<div class="rec-h">' + t('實盤（帳本）', 'Live (ledger)') + '</div>' +
+             rrow(t('手動平倉比例', 'Closed by hand'), t('比例高時，紀錄量的是人', 'high = it measures the operator'),
+                  '<b>' + iv.manual + '/' + iv.total + '</b> (' + iv.manual_pct + '%)');
+    }
+    var ok = best && best.n >= 30 && best.exp > 0;
+    h += '<div class="rec-note">' + t(
+        '低波動變體來自 s1_regime_lab（期望值隨 ATR 天花板收緊而<b>單調</b>上升，31 檔、多空皆轉正）；' +
+          '出場變體來自 s1_exit_lab（S1 的贏單被 1.5R 封頂、輸單卻要付 1.07R）。' +
+          (ok ? '前向紀錄已有 ' + best.n + ' 筆且為正 —— 值得考慮把 <code>S1_MAX_ATR_PCT=' + r.paper_lowvol_ceiling + '</code> 打開。'
+              : '在前向紀錄累積到 30 筆以上且為正之前，<code>S1_MAX_ATR_PCT</code> 維持關閉。'),
+        'The low-vol variants come from s1_regime_lab (expectancy rises <b>monotonically</b> as the ATR ceiling tightens; 31 symbols, both sides turn positive); ' +
+          'the exit variants from s1_exit_lab (S1 caps its winners at 1.5R while its losers cost 1.07R). ' +
+          (ok ? 'The forward record has ' + best.n + ' trades and is positive — worth considering <code>S1_MAX_ATR_PCT=' + r.paper_lowvol_ceiling + '</code>.'
+              : '<code>S1_MAX_ATR_PCT</code> stays off until the forward record has 30+ trades and is positive.')) +
+        ' <a href="/reality">Reality Check →</a></div>';
+    el.innerHTML = h;
+    setVerdict('s1', 'warn', t('未證明有優勢 · 樣本外淨負', 'no proven edge · negative out of sample'));
+}
+
+function renderRec2(r) {
+    var el = document.getElementById('rec-s2'); if (!el) return;
+    if (!r || r.error) { recUnavailable(el); setVerdict('s2', '', t('無紀錄', 'no record')); return; }
+    var b = r.hold;
+    if (!b || !b.n) {
+        el.innerHTML = '<div class="empty">' + t('還沒有訊號完成 48 小時的評估視窗。每一筆訊號都會在 48 小時後對真實 K 線重播、記分。',
+            'No signal has finished its 48-hour window yet. Every signal is replayed against real candles 48 hours later and scored.') + '</div>';
+        setVerdict('s2', '', t('尚無紀錄', 'no record yet')); return;
+    }
+    var n = Number(b.n).toLocaleString();
+    var h = '<div class="rec-big"><span class="v ' + sgn(b.exp) + '">' + fmtR(b.exp) + '</span><span class="u">' +
+        t('每筆 · ' + n + ' 筆訊號 · 抱到底規則', 'per trade · ' + n + ' signals · hold-to-end rule') + '</span></div>' +
+        '<div class="rec-sub">' + (b.ci ? t('信賴區間 ', 'Interval ') + '<b>' + fmtR(b.ci[0]) + ' … ' + fmtR(b.ci[1]) + '</b>' +
+            (b.straddles_zero ? t('（含 0）', ' (includes 0)') : t('（不含 0）', ' (clear of 0)')) : '') + ' ' + tagPill(b.tag) + '</div>';
+    h += '<div class="rec-tiles">' +
+        tile(t('淨損益', 'Net'), fmtR(b.net, 0), sgn(b.net)) +
+        tile(t('勝率', 'Win rate'), pctOf(b.wr, 1)) +
+        tile(t('獲利因子', 'Profit factor'), b.pf == null ? '—' : Number(b.pf).toFixed(2), b.pf != null && b.pf < 1 ? 'neg' : '') +
+        '</div>';
+    h += '<div class="rec-h">' + t('分群 · 同一條出場規則', 'Cohorts · same exit rule') + '</div>';
+    [['premium', '⭐ 精選', '⭐ Premium', t('唯一會推播的一層', 'the only tier that alerts')],
+     ['long', '做多', 'Long', ''], ['short', '做空', 'Short', '']].forEach(function (c) {
+        var x = r[c[0]]; if (!x || !x.n) return;
+        h += rrow(t(c[1], c[2]), c[3], '<b class="' + sgn(x.exp) + '">' + fmtR(x.exp) + '</b> · ' + Number(x.n).toLocaleString() +
+                  t(' 筆', '') + ' · WR ' + pctOf(x.wr) + ' ' + tagPill(x.tag));
+    });
+    h += '<div class="rec-note">' + t(
+        '六種出場規則全部為負（抱到底、保本、減半、TP1 全出、移動停利…）—— 這就是 S2 沒有下單路徑的原因。' +
+          '「很可能」是有意義的：舊帳只存總和，區間是最窄的可能值。',
+        'All six replayed exit rules are negative (hold, breakeven, half-off, all-out at TP1, trailing…) — which is why S2 has no order path. ' +
+          '"Probably" is deliberate: the old ledger kept only totals, so this interval is the narrowest it could be.') +
+        ' <a href="/reality">' + t('看完整記分板 →', 'Full scoreboard →') + '</a></div>';
+    el.innerHTML = h;
+    var v = tagOf(b.tag);
+    setVerdict('s2', v[0], v[1] + ' · ' + fmtR(b.exp) + t('/筆', '/trade'));
+}
+
+function renderRec3(r) {
+    var el = document.getElementById('rec-s3'); if (!el) return;
+    if (!r || r.error) { recUnavailable(el); return; }
+    var iv = r.intervention || {};
+    var h = '<div class="rec-sub">' + t(
+        'S3 的損益在 Bybit 的<b>已平倉紀錄</b>裡，由帳本按「誰開的倉」歸屬（S1 鏡單、S3、手動共用一個子帳戶，交易所不知道是誰下的）。',
+        'S3\'s P&amp;L lives in Bybit\'s <b>closed-P&amp;L feed</b>, attributed by the ledger to whoever opened the position — S1\'s mirror, S3 and manual trades share one sub-account and the exchange cannot tell them apart.') + '</div>';
+    h += '<div class="rec-tiles">' +
+        tile(t('帳本紀錄', 'Ledger rows'), fmt(r.ledger_rows)) +
+        tile(t('持有中', 'Open'), fmt(r.open_rows)) +
+        tile(t('手動平倉', 'Closed by hand'), iv.total ? iv.manual + '/' + iv.total : '—') +
+        '</div>';
+    h += '<div id="rec-s3-ledger"><div class="empty">' + (IS_ADMIN
+        ? t('正在讀 Bybit 已平倉紀錄…', 'Reading Bybit closed P&amp;L…')
+        : t('實盤損益只有管理員看得到。', 'Live P&amp;L is visible to the admin only.')) + '</div></div>';
+    h += '<div class="rec-note">' + t(
+        '每週一的日報用真實獲利因子判定每個引擎：10 筆以上且 PF &lt; 1 會印「不值得它承擔的風險」。手動平倉比例高時，這個數字量的是人、不是策略。',
+        'Monday\'s report judges each engine on its real profit factor: 10+ trades with PF &lt; 1 prints "not worth the risk it takes". When many closes are manual, the number measures the operator, not the strategy.') + '</div>';
+    el.innerHTML = h;
+    if (LEDGER) renderLedger(LEDGER);
+    else if (!IS_ADMIN) setVerdict('s3', '', t('實盤紀錄僅管理員可見', 'live record: admin only'));
+}
+
+/* the owner's realised P&L per engine — admin only */
+var LEDGER_LABEL = { S3: ['S3 翻轉引擎', 'S3 flip engine'], S1: ['S1 鏡單', 'S1 mirror'],
+                     S5: ['S5 順勢回檔', 'S5 trend pullback'], S6: ['S6 美股回檔', 'S6 US pullback'],
+                     S7: ['S7 大幣波段', 'S7 large-cap swing'], ZONE: ['區間掛單', 'Zone orders'],
+                     S4: ['S4（已刪除）', 'S4 (deleted)'], manual: ['手動交易', 'Manual'] };
+function ledgerLine(by, key) {
+    var s = by[key], z = LEDGER_LABEL[key] || [key, key], lab = t(z[0], z[1]);
+    if (!s) return rrow(lab, '', '<span class="muted">' + t('尚無已平倉', 'nothing closed') + '</span>');
+    var pf = s.profit_factor == null ? '—' : Number(s.profit_factor).toFixed(2);
+    return rrow(lab, s.n < 30 ? t('樣本太少', 'too few to judge') : '',
+        '<b class="' + sgn(s.net) + '">' + (s.net > 0 ? '+' : '') + Number(s.net).toFixed(2) + ' USDT</b> · ' +
+        s.n + t(' 筆', '') + ' · WR ' + pctOf(s.win_rate) + ' · PF ' + pf);
+}
+function renderLedger(L) {
+    var box = document.getElementById('rec-s3-ledger');
+    if (!L || !L.ok) {
+        if (box) box.innerHTML = '<div class="empty">' + esc((L && L.error) || t('Bybit 紀錄暫時無法讀取', 'Bybit record unavailable')) + '</div>';
+        setVerdict('s3', '', t('實盤紀錄無法讀取', 'live record unavailable')); return;
+    }
+    var by = L.by_strategy || {};
+    // S3, S1 and manual always; any other engine only once it has closed trades
+    var keys = ['S3', 'S1'].concat(['S5', 'S6', 'S7', 'ZONE', 'S4'].filter(function (k) { return by[k]; }), ['manual']);
+    if (box) box.innerHTML = '<div class="rec-h">' + t('Bybit 實盤 · 依帳本歸屬', 'Bybit live · attributed by the ledger') + '</div>' +
+        keys.map(function (k) { return ledgerLine(by, k); }).join('');
+    var s3 = by.S3, n3 = s3 ? s3.n : 0;
+    if (!s3 || s3.n < 10) setVerdict('s3', '', t('樣本太少（' + n3 + ' 筆）', 'too few (' + n3 + ' trades)'));
+    else if (s3.profit_factor != null && s3.profit_factor < 1) setVerdict('s3', 'neg', 'PF ' + Number(s3.profit_factor).toFixed(2) + t(' · 不值得它的風險', ' · not worth its risk'));
+    else setVerdict('s3', s3.n >= 30 ? 'pos' : 'warn', 'PF ' + (s3.profit_factor == null ? '—' : Number(s3.profit_factor).toFixed(2)) + ' · ' + s3.n + t(' 筆', ' trades'));
+    // S1's mirror line, in S1's own card
+    var s1box = document.getElementById('rec-s1');
+    if (s1box && by.S1 && !document.getElementById('rec-s1-live')) {
+        var div = document.createElement('div'); div.id = 'rec-s1-live';
+        div.innerHTML = '<div class="rec-h">' + t('Bybit 實盤 · 鏡單（帳本歸屬）', 'Bybit live · mirror (ledger)') + '</div>' + ledgerLine(by, 'S1');
+        var note = s1box.querySelector('.rec-note');
+        if (note) s1box.insertBefore(div, note); else s1box.appendChild(div);
+    }
+}
+function loadLedger() {
+    if (!IS_ADMIN) return;
+    fetch('/api/strategies/ledger').then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) { LEDGER = d || { ok: false, error: 'unavailable' }; renderLedger(LEDGER); })
+        .catch(function () { LEDGER = { ok: false, error: 'unavailable' }; renderLedger(LEDGER); });
+}
+(function () { var rl = document.getElementById('rlist'); if (rl && EN) rl.classList.add('en'); })();
+
+function renderAll(x) {
+    renderS1(x.s1); renderS2(x.s2); renderS3(x.s3);
+    renderRec1(x.s1 && x.s1.record); renderRec2(x.s2 && x.s2.record); renderRec3(x.s3 && x.s3.record);
+}
 renderLineup();
 renderAll(S);
+loadLedger();
 
 function load(btn) {
     if (btn) { btn.disabled = true; }
     fetch('/api/strategies').then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (d) { if (d) renderAll(d); })
+        .then(function (d) { if (d) { renderAll(d); loadLedger(); } })
         .catch(function () {})
         .finally(function () { if (btn) btn.disabled = false; });
 }

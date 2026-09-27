@@ -541,6 +541,23 @@
         /* 🐋 OI 異常 — one strip per side. */
         .oi-side + .oi-side { margin-top: 12px; padding-top: 10px;
                               border-top: 1px solid var(--wolf-border); }
+        /* 建倉/平倉 filter + 📓 事後驗證 table — ported 2026-09-27 from the
+           branch that built crowd_outcomes. Sized at the 10.8px floor. */
+        .oi-tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end; margin-left:auto; }
+        .seg-btns { display:inline-flex; gap:2px; padding:2px; border:1px solid var(--wolf-border);
+            border-radius:999px; background:rgba(255,255,255,.03); }
+        .seg-btns button { border:0; background:transparent; color:var(--wolf-muted); font:inherit;
+            font-size:.7rem; font-weight:800; letter-spacing:.04em; padding:4px 10px; border-radius:999px; cursor:pointer; }
+        .seg-btns button.on { background:rgba(255,255,255,.1); color:var(--wolf-text); }
+        .oi-record { margin-top:10px; }
+        .rec-wrap { overflow-x:auto; }
+        .rec-t { width:100%; border-collapse:collapse; font-size:.72rem; margin-top:6px; }
+        .rec-t th, .rec-t td { padding:4px 6px; text-align:right; border-top:1px solid var(--wolf-border); white-space:nowrap; }
+        .rec-t th { color:var(--wolf-muted); font-weight:700; font-size:.68rem; letter-spacing:.04em; }
+        .rec-t td:first-child, .rec-t th:first-child { text-align:left; }
+        .rec-t small { opacity:.6; font-size:.68rem; margin-left:3px; }
+        .rec-t .up { color:var(--long); } .rec-t .dn { color:var(--short); } .rec-t .dim { opacity:.5; }
+        .rec-t .oc-sub { font-size:.68rem; color:var(--wolf-muted); line-height:1.5; }
         .oi-side-h { display: flex; align-items: baseline; gap: 7px;
                      font-size: .72rem; font-weight: 900; letter-spacing: .03em;
                      color: var(--long); margin: 0 0 6px 2px; }
@@ -1216,8 +1233,8 @@
             transition: width .3s ease;
         }
         .fill-blue { background: linear-gradient(90deg, #0ea5e9, #67e8f9); }
-        .fill-green { background: linear-gradient(90deg, var(--long), var(--long)); }
-        .fill-red { background: linear-gradient(90deg, var(--short), var(--short)); }
+        .fill-green { background: linear-gradient(90deg, var(--long), var(--up-soft)); }
+        .fill-red { background: linear-gradient(90deg, var(--short), var(--down-soft)); }
         .fill-gold { background: linear-gradient(90deg, #d97706, #facc15); }
         .progress-value {
             font-size: 0.72rem;
@@ -2415,6 +2432,10 @@
 
             /* Tiles were 138-150px wide with 11px type inside; give the text
                room rather than letting it wrap to four lines. */
+            .oc-sub, .oi-meta, .rec-t, .seg-btns button { font-size: .74rem; }
+            .zn-chip { width: 172px; } .oi-chip { width: 206px; } .oc-h { font-size: .7rem; }
+            #oi-panel .analytics-head, #zone-panel .analytics-head { flex-wrap: wrap; }
+            .oi-tools, #zone-filter { margin-left: auto; }
             .analytics-panel a[style*="min-width:138px"],
             .analytics-panel a[style*="min-width:142px"],
             .analytics-panel a[style*="min-width:150px"] { min-width: 160px !important; }
@@ -3601,19 +3622,6 @@
                         </a>
                     </div>
                 </div>
-                <!-- Live strategy switcher — what the bot trades with REAL money -->
-                <div class="ls-row">
-                    <span style="font-size:.7rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--wolf-muted, var(--wolf-muted));">⚙ Live strategy</span>
-                    <span style="font-size:.78rem;color:var(--wolf-muted, var(--wolf-muted));">Now: <b style="color:var(--wolf-text, #f3f5f8);" id="ds-ls-running">{{ live_strategy.running_name or '—' }}</b></span>
-                    {% if not live_strategy.live_master %}<span class="ls-paper" title="LIVE_TRADING=false in .env — every executor refuses before an order exists">⏸ Paper mode · no orders</span>{% endif %}
-                    {% if live_strategy.diverged %}<span style="font-size:0.68rem;color:var(--wolf-gold, #ffd257);font-weight:700;">⚠ saved “{{ live_strategy.saved_name }}” — restart bot to apply</span>{% endif %}
-                    <select id="ds-ls-select" style="background:rgba(255,255,255,.04);border:1px solid var(--wolf-border,#262c3d);color:var(--wolf-text, #f3f5f8);font-size:.76rem;font-weight:600;padding:6px 9px;border-radius:var(--r-sm);cursor:pointer;margin-left:auto;min-width:0;max-width:60%;">
-                        {% for s in live_strategy.strategies %}
-                        <option value="{{ s.key }}" {% if s.key == live_strategy.saved %}selected{% endif %}>{{ s.name }}</option>
-                        {% endfor %}
-                    </select>
-                    <button class="btn btn-wolf" id="ds-ls-save" onclick="dsSaveStrategy()">Save</button>
-                </div>
             </div>
             {% endif %}
         </div>
@@ -3874,7 +3882,7 @@
                         var hot = movers.filter(function (m) { return m.hot; }).length;
                         document.getElementById('radar-sub').textContent =
                             'Coins moving right now — 1h change with volume confirmation · ' +
-                            (hot ? hot + ' HOT (alerted on Telegram)' : 'no alert-grade movers at the moment');
+                            (hot ? hot + ' HOT (alerted on Telegram)' : 'no alert-grade pumps at the moment · dumps are shown, never alerted');
                     })
                     .catch(function () {});
             }
@@ -5987,6 +5995,10 @@
                          honest answer is that it is a dial: a nearer target
                          buys win rate and gives it straight back per trade. -->
                     <div class="zone-dial" id="zone-dial"></div>
+                    <!-- 📓 the live record on the replay's own cuts — merged
+                         2026-09-27 from the branch that split the zone tally
+                         by trend and 5m agreement. Empty until a cut has a row. -->
+                    <div id="zone-cuts"></div>
                 </div>
             </div>
             <div id="zone-row" style="display:flex; gap:8px; overflow-x:auto; padding:2px 0 6px; -webkit-overflow-scrolling:touch;">
@@ -6143,6 +6155,31 @@
                     '<b class="' + (hi.net < 0 ? 'neg' : 'pos') + '">' + esc(wolfFig(hi.net, {unit: 'R'})) + '</b>' +
                     ' <span class="zd-n">' + wolfT('（近 ', '(last ') + fr.n +
                     wolfT(' 筆紙上紀錄，扣成本後）', ' paper trades, after costs)') + '</span>';
+
+                // ── 📓 the replay's own cuts, live beside replay ──
+                // The replay's headline is with-trend vs against; the forward
+                // book tallies both in its lifetime tally, so a live n of 4
+                // sits beside a replay of thousands and is read as n=4.
+                var cuts = document.getElementById('zone-cuts');
+                if (cuts) {
+                    var m9 = (d && d.measured) || {}, s9 = (d && d.stats) || {};
+                    var zR = function (v) { v = Number(v); return isFinite(v) ? ((v >= 0 ? '+' : '') + v.toFixed(2) + 'R') : '—'; };
+                    var cut = function (x) {
+                        return x && x.n ? '<span class="' + (x.exp > 0 ? 'up' : x.exp < 0 ? 'dn' : '') + '">' + zR(x.exp) +
+                               '</span><small>n=' + x.n + '</small>' : '<span class="dim">—</span>';
+                    };
+                    var segs = [['整體', 'all', m9, s9.all], ['順勢', 'with', m9.with_trend, s9['trend:with']],
+                                ['逆勢', 'against', m9.against, s9['trend:against']],
+                                ['5m 也在區間', '5m agree', null, s9['tf5:agree']],
+                                ['去掉最賺 5 檔', 'minus top 5', m9.minus_top5, null]];
+                    var anyLive = s9['trend:with'] || s9['trend:against'] || s9['tf5:agree'];
+                    cuts.innerHTML = !anyLive ? '' :
+                        '<div class="rec-wrap"><table class="rec-t"><thead><tr><th>' + wolfT('切面', 'cut') + '</th><th>📐 ' +
+                        wolfT('回放', 'replay') + '<small>n=' + (m9.n || 0) + '</small></th><th>📓 ' + wolfT('實盤累積', 'live book') + '</th></tr></thead><tbody>' +
+                        segs.map(function (g) {
+                            return '<tr><td>' + wolfT(g[0], g[1]) + '</td><td>' + cut(g[2]) + '</td><td>' + cut(g[3]) + '</td></tr>';
+                        }).join('') + '</tbody></table></div>';
+                }
 
                 // ── 剛結束: the book's result, never a live verdict ──
                 var doneBox = document.getElementById('zone-done');
@@ -6587,11 +6624,21 @@
                     <div class="analytics-title">🐋 OI 異常 <span style="text-transform:none;letter-spacing:0;font-weight:600;opacity:.7;">未平倉異常堆積</span></div>
                     <div class="analytics-subtitle" id="oi-sub">開倉／平倉的異常量 —— 跟每個幣自己過去 10 天比</div>
                 </div>
-                <a href="{{ url_for('market') }}" class="analytics-link">Market →</a>
+                <div class="oi-tools">
+                    <div class="seg-btns" id="oi-filter" aria-label="篩選">
+                        <button type="button" class="on" data-f="">全部</button>
+                        <button type="button" data-f="build">建倉</button>
+                        <button type="button" data-f="unwind">平倉</button>
+                    </div>
+                    <a href="{{ url_for('market') }}" class="analytics-link">Market →</a>
+                </div>
             </div>
             <div id="oi-row">
                 <div class="analytics-subtitle">等待下一次掃描…</div>
             </div>
+            <!-- 📓 事後驗證 — the radar grading itself (crowd_outcomes, merged
+                 from the 2026-09-27 branch that built it). -->
+            <div id="oi-record" class="oi-record"></div>
         </section>
         <script>
         (function () {
@@ -6838,14 +6885,78 @@
                         (tv == null ? 0 : Math.min(100, tv * 100)).toFixed(0) + '%';
                 });
             }
+            /* 建倉 / 平倉 — ACROSS both side strips: the strips split by what
+               the move means for PRICE, this splits by whether money is ARRIVING
+               (a build) or LEAVING (an unwind). Two different questions, so the
+               filter does not replace the strips. Remembered per browser. */
+            var KEY = 'wolf.oi.filter', filter = '', last = null;
+            try { filter = localStorage.getItem(KEY) || ''; } catch (e) { }
+            function sgn(v, dp) { v = Number(v) || 0; return (v >= 0 ? '+' : '') + v.toFixed(dp == null ? 1 : dp); }
+            var ORDER = ['longs_opening', 'shorts_opening', 'shorts_closing', 'longs_closing'];
+            function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) {
+                return ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]); }); }
+            /* 📓 事後驗證 — every pile-up the board showed, scored against real
+               15m candles 1h / 4h / 24h later (crowd_outcomes). A build is
+               judged by how often price then went AGAINST the crowd (the
+               squeeze the alert promises), an unwind by continuation. Below
+               30 events a cell is dimmed and no verdict is drawn. */
+            function cell(st, c) {
+                if (!c || !c.n) return '<td class="dim">—</td>';
+                var build = READ[st] && READ[st].build;
+                var share = build ? c.rev_pct : c.cont_pct;
+                var cls = c.n < 30 ? 'dim' : (share > 50 ? (build ? 'dn' : 'up') : '');
+                return '<td class="' + cls + '">' + Number(share).toFixed(0) + '%<small>n=' + c.n + '</small>' +
+                    '<div class="oc-sub">' + T('中位 ', 'median ') + sgn(c.median, 2) + '%</div></td>';
+            }
+            function record(d) {
+                var el = document.getElementById('oi-record'), bk = d && d.book;
+                if (!el) return;
+                if (!bk) { el.innerHTML = ''; return; }
+                var hs = bk.horizons || [1, 4, 24], any = false;
+                var rows = ORDER.map(function (st) {
+                    var s = bk.states && bk.states[st]; if (!s) return '';
+                    var m = READ[st];
+                    hs.forEach(function (h) { if (s.h[String(h)] && s.h[String(h)].n) any = true; });
+                    return '<tr><td>' + m.ico + ' <span>' + m.zh + '</span><small>' + (m.build ? T('反向', 'against') : T('延續', 'continues')) + '</small></td>' +
+                        hs.map(function (h) { return cell(st, s.h[String(h)]); }).join('') + '</tr>';
+                }).join('');
+                var verdicts = ['longs_opening', 'shorts_opening'].map(function (st) {
+                    var s = bk.states && bk.states[st]; if (!s || !s.verdict_zh) return '';
+                    return '<div class="analytics-subtitle">' + READ[st].ico + ' <span>' + READ[st].zh + '</span> → <span>' + T('4h 後', 'after 4h') + '</span>：<span>' + esc(s.verdict_zh) + '</span></div>';
+                }).join('');
+                el.innerHTML =
+                    '<div class="analytics-subtitle">📓 <b>' + T('事後驗證', 'Scored afterwards') + '</b> —— ' +
+                    T('每筆上板的堆積都拿真實 K 線在 1h / 4h / 24h 後對答案。建倉看<b>反向率</b>（價格轉頭 = 擁擠的一方被軋），平倉看<b>延續率</b>。',
+                      'every pile-up on the board is checked against real candles 1h / 4h / 24h later. Builds: how often price turned <b>against</b> the crowd; unwinds: how often it <b>continued</b>.') + '</div>' +
+                    '<div class="analytics-subtitle">' + T('累積 ', '') + '<b>' + (bk.n_lifetime || 0) + '</b>' + T(' 筆結案、', ' settled, ') + '<b>' + (bk.pending || 0) +
+                    '</b>' + T(' 筆等待中；不到 ', ' pending; no verdict below ') + '<b>' + (bk.min_n || 30) + '</b>' + T(' 筆不下結論。', ' events.') + '</div>' +
+                    (any ? '<div class="rec-wrap"><table class="rec-t"><thead><tr><th>' + T('判讀', 'read') + '</th>' +
+                        hs.map(function (h) { return '<th>' + h + '<span>' + T('h 後', 'h') + '</span></th>'; }).join('') + '</tr></thead><tbody>' +
+                        rows + '</tbody></table></div>' + verdicts +
+                        (bk.squeeze_n ? '<div class="analytics-subtitle" style="opacity:.75">📏 ' +
+                            T('建倉後 24h 內對堆積方向最大反向幅度中位數 ', 'median largest move against the build within 24h: ') +
+                            Number(bk.squeeze_median_pct).toFixed(2) + '%（n=' + bk.squeeze_n + '）' +
+                            T(' —— 這就是「燃料」實際燒了多少。', ' — how much of the fuel actually burned.') + '</div>' : '')
+                     : '<div class="analytics-subtitle" style="opacity:.7">' +
+                        T('還沒有結案的樣本 —— 第一批 1h 結果會在下一次堆積後一小時出現。', 'Nothing settled yet — the first 1h results arrive an hour after the next pile-up.') + '</div>');
+            }
             function load() {
                 fetch('/api/crowd_radar')
                     .then(function (r) { return r.ok ? r.json() : null; })
-                    .then(function (d) {
-                        if (!d) return;
+                    .then(function (d) { if (d) { last = d; paint(); } })
+                    .catch(function () {});
+            }
+            function paint() {
+                var d = last;
+                if (!d) return;
+                (function () {
                         if (d.min_oi_pct != null) FLOOR = Number(d.min_oi_pct);
                         var row = document.getElementById('oi-row');
-                        var rows = d.recent || [];
+                        var rows = (d.recent || []).filter(function (r) {
+                            var m = READ[r.state];
+                            if (!filter || !m) return true;
+                            return filter === 'build' ? m.build : !m.build;
+                        });
                         var sub = document.getElementById('oi-sub');
                         if (!rows.length) {
                             row.innerHTML = '<div class="analytics-subtitle">目前沒有異常堆積 —— ' +
@@ -6913,11 +7024,28 @@
                             var mix = (d.bull_n == null || d.bear_n == null) ? ''
                                 : zh ? ' · 多 ' + d.bull_n + ' 空 ' + d.bear_n
                                      : ' · ' + d.bull_n + ' long / ' + d.bear_n + ' short';
+                            var ls = d.last_scan || {};
                             sub.textContent = '開倉／平倉的異常量 —— 跟每個幣自己過去 10 天比' +
-                                mix + (d.ran_ts ? ' · 掃描於 ' + ago(d.ran_ts) : '');
+                                mix + (ls.checked ? ' · 掃描 ' + ls.checked + ' 檔' : '') +
+                                (d.ran_ts ? ' · 掃描於 ' + ago(d.ran_ts) : '');
                         }
-                    })
-                    .catch(function () {});
+                        record(d);
+                })();
+            }
+            var bar = document.getElementById('oi-filter');
+            function mark() {
+                Array.prototype.forEach.call(bar.querySelectorAll('button'), function (b) {
+                    b.classList.toggle('on', (b.getAttribute('data-f') || '') === filter);
+                });
+            }
+            if (bar) {
+                bar.addEventListener('click', function (e) {
+                    var b = e.target.closest && e.target.closest('button'); if (!b) return;
+                    filter = b.getAttribute('data-f') || '';
+                    try { filter ? localStorage.setItem(KEY, filter) : localStorage.removeItem(KEY); } catch (err) { }
+                    mark(); paint();
+                });
+                mark();
             }
             load();
             // TWO CADENCES, because two different things change at two speeds.
@@ -7786,23 +7914,6 @@
         // read loads, the pre-2026-09-27 behaviour, rather than breaking.
         const cardOff = (id) => !!(window.wolfCardOff && window.wolfCardOff(id));
         // Live strategy switcher (admin) — saves to .env; takes effect on bot restart.
-        function dsSaveStrategy() {
-            const sel = document.getElementById('ds-ls-select');
-            if (!sel) return;
-            const name = sel.options[sel.selectedIndex].textContent;
-            if (!confirm('Set the LIVE bot strategy to "' + name + '"?\n\n' +
-                'This controls what trades REAL money and takes effect only after you ' +
-                'restart the bot (./run_all.sh) — a running bot is not hot-reloaded.')) return;
-            const tok = "{{ csrf_token() }}";
-            const btn = document.getElementById('ds-ls-save'); btn.disabled = true;
-            const body = new URLSearchParams(); body.set('csrf_token', tok); body.set('strategy', sel.value);
-            fetch('/api/account/live_strategy', { method: 'POST', headers: { 'X-CSRFToken': tok }, body })
-                .then(r => r.json()).then(d => {
-                    btn.disabled = false;
-                    alert(d.ok ? 'Saved. Restart the bot (./run_all.sh) to apply.' : (d.error || 'Save failed'));
-                }).catch(() => { btn.disabled = false; alert('Save failed'); });
-        }
-
         // Strategy Modal Functions
         function openStrategyModal() {
             document.getElementById('strategyModal').classList.add('active');

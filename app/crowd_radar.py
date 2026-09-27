@@ -55,6 +55,7 @@ import time
 
 import requests
 
+import crowd_outcomes
 import tg_format as F
 import telegram_utils
 
@@ -401,6 +402,65 @@ def assess_multi(oi_series: list, px_series: list, ladder: tuple = None,
     return base
 
 
+
+
+# The horizons the card's mini table shows beside the alert span. 2h is what
+# fires; the rest say whether the build is a two-hour spike or the tail of a
+# day-long climb — the same +7% reads very differently in those two cases.
+SPANS_H = (2, 6, 12, 24)
+
+
+def span_table(oi_series: list, px_series: list, spans_h: tuple = SPANS_H,
+               min_oi_pct: float = MIN_OI_PCT) -> list:
+    """OI and price change over each horizon, each ranked against the symbol's
+    own history of that horizon — [{h, oi, px, pctile, massive}], shortest
+    first. A horizon the series cannot cover is left out rather than zeroed."""
+    out = []
+    for h in spans_h:
+        a = assess(oi_series, px_series, span=int(h * 60 / 15), min_oi_pct=min_oi_pct)
+        if "oi_pct" not in a:
+            continue
+        out.append({"h": h, "oi": a["oi_pct"], "px": a["px_pct"],
+                    "pctile": a["pctile"], "massive": bool(a["massive"])})
+    return out
+
+
+def _span_fields(row: dict) -> dict:
+    """Both span shapes on every row, whichever branch wrote it.
+
+    Two branches built the multi-horizon read independently and both stored
+    it as `spans`: a label-keyed map {"2h": {oi, px}} here, a list
+    [{h, oi, px, pctile, massive}] there. A stored row of the other shape
+    must neither crash a reader nor draw as empty, so each field is filled
+    from the other when it is missing. A derived list carries no per-horizon
+    rank (`pctile` None) — the map never had one — and says so by omission
+    rather than by a zero."""
+    sp = row.get("spans")
+    if isinstance(sp, list):                                   # the other shape
+        row.setdefault("span_rows", sp)
+        row["spans"] = {f"{r['h']:g}h": {"oi": r.get("oi"), "px": r.get("px")}
+                        for r in sp if r.get("h") is not None}
+    elif isinstance(sp, dict) and not row.get("span_rows"):
+        rows = []
+        for lbl, v in sp.items():
+            if lbl.endswith("h"):
+                try:
+                    rows.append({"h": float(lbl[:-1]), "oi": v.get("oi"),
+                                 "px": v.get("px"), "pctile": None, "massive": None})
+                except ValueError:
+                    continue
+        row["span_rows"] = sorted(rows, key=lambda r: r["h"])
+    return row
+
+
+def hottest_span(spans: list):
+    """The horizon where this symbol's move is rarest by its own standard —
+    the column the card highlights. None when nothing was computed."""
+    if not spans:
+        return None
+    return max(spans, key=lambda r: (r.get("pctile") or 0, abs(r.get("oi") or 0)))["h"]
+
+
 def ratio_extreme(ratios: list) -> dict:
     """Where the current long/short account ratio sits in its own 5-day range.
 
@@ -528,6 +588,14 @@ def with_live(oi_series: list, px_series: list, oi_now: float) -> tuple:
     return oi_series + [float(oi_now)], px_series + [px_series[-1]]
 
 
+def klines_after(symbol: str, ts: float, limit: int = 100) -> list:
+    """15m candles from the alert onward — 100 bars covers the 24h horizon
+    with room for the closing bar. Raw Binance rows, scored by
+    crowd_outcomes.score()."""
+    return _get("/fapi/v1/klines", {"symbol": symbol, "interval": PERIOD,
+                                    "startTime": int(ts * 1000), "limit": limit})
+
+
 def ls_ratio(symbol: str, period: str = PERIOD, limit: int = HIST) -> list:
     rows = _get("/futures/data/topLongShortPositionRatio",
                 {"symbol": symbol, "period": period, "limit": limit})
@@ -620,7 +688,8 @@ def _usd(v: float) -> str:
     return f"${v:.0f}"
 
 
-def build_alert(row: dict) -> str:
+def build_alert(row: dict, record: str = "") -> str:
+    row = _span_fields(dict(row))       # either branch's span shape reads the same
     base = row["symbol"][:-4]
     head = HEAD_ZH.get(row["state"], "🐋 未平倉異動")
     rows = [("未平倉", f"{F.pct(row['oi_pct'])}  ({row['span_h']:g}h)"),
@@ -647,6 +716,14 @@ def build_alert(row: dict) -> str:
     if fired > min(SPAN_LADDER):
         rows.append(("進行中", "／".join(faster) + " 仍在加速" if faster
                      else "短線已停，是慢慢堆的"))
+    # The longer horizons, so the reader can tell a spike from the tail of a
+    # day-long climb without opening the chart.
+    longer = [r for r in (row.get("span_rows") or []) if r.get("h") != row.get("span_h")]
+    if longer:
+        rows.append(("OI " + "/".join(f"{r['h']:g}h" for r in longer),
+                     " / ".join(F.pct(r["oi"]) for r in longer)))
+        rows.append(("價 " + "/".join(f"{r['h']:g}h" for r in longer),
+                     " / ".join(F.pct(r["px"]) for r in longer)))
     if row.get("ratio") is not None:
         rows.append(("多空比", f"{row['ratio']:.2f}"
                                f" · 前 {max(0.1, 100 - row['ratio_pctile']):.0f}%"))
@@ -671,7 +748,10 @@ def build_alert(row: dict) -> str:
         # likelihood and it is a ranking against this symbol's own five days.
         f"\n{tail}\n⚠️ 這是「持倉位置」，不是進場訊號 —— "
         f"本系統從未驗證過它能預測方向。\n"
-        f"罕見度 = 跟自己過去 10 天的每 {row.get('span_h', 2):g} 小時變化比的排名。",
+        f"罕見度 = 跟自己過去 10 天的每 {row.get('span_h', 2):g} 小時變化比的排名。"
+        # The forward book's own count for this read, once it can carry one.
+        # A past-tense tally of what followed, never the odds for this alert.
+        + (f"\n{record}" if record else ""),
         F.bybit_line(base),
     ])
 
@@ -750,9 +830,16 @@ def scan(symbols: list = None, now: float = None, store: dict = None,
         # span_h rides along from assess_multi — it is the window that FIRED,
         # not a module constant. Hard-coding it here is what made every alert
         # say "(2h)" regardless of which window had actually cleared.
+        # TWO shapes, TWO names. `spans` (from assess_multi) is the label-keyed
+        # map the ladder, the alert and the coin page read; `span_rows` is the
+        # per-horizon table the /market columns and the OI card's grid read,
+        # each horizon ranked against its own history (`pctile`). Both were
+        # called `spans` on two branches — see _span_fields().
+        span_rows = span_table(oi, px)
         row = {**a, "symbol": sym, "turnover": turnover,
                "tier": tier_of(turnover), "notional": round(oi[-1] * px[-1]),
-               "ts": now}
+               "ts": now,
+               "span_rows": span_rows, "hot_h": hottest_span(span_rows)}
         # Only now is the second call worth spending.
         try:
             row.update(ratio_extreme(ls_ratio(sym)))
@@ -794,6 +881,9 @@ def scan(symbols: list = None, now: float = None, store: dict = None,
                       "tier": row.get("tier")})
         except Exception as exc:  # noqa: BLE001 — bookkeeping never blocks an alert
             print(f"[crowd] followthrough note failed: {exc}")
+        # Everything the board shows is scored later, so the record is over
+        # the same events the reader saw — not a cleaner subset.
+        crowd_outcomes.note(store, row)
 
     sendable = [h for h in hits if not h.get("suppressed")]
     sendable.sort(key=lambda h: (-(h.get("pctile") or 0), -(h.get("notional") or 0)))
@@ -808,12 +898,17 @@ def scan(symbols: list = None, now: float = None, store: dict = None,
     for row in picked:
         if send:
             try:
-                send(build_alert(row))
+                send(build_alert(row, crowd_outcomes.record_line(store, row["state"])))
             except Exception as exc:  # noqa: BLE001
                 print(f"[crowd] alert failed {row['symbol']}: {exc}")
 
     store["recent"] = (store.get("recent") or [])[:KEEP_RECENT]
     store["ran_ts"] = now
+    # What the sweep covered, kept so the card can say "320 checked" instead
+    # of leaving an empty strip to mean either "quiet" or "never ran".
+    store["last_scan"] = {"ts": now, "checked": checked, "errors": errors,
+                          "live": live, "shown": len(sendable),
+                          "alerted": min(len(loud), MAX_ALERTS_PER_SWEEP)}
     # `shown` vs `alerted` are deliberately both reported: a cap that silently
     # dropped findings would read as "nothing else was happening".
     return {"checked": checked, "errors": errors, "hits": hits, "live": live,
@@ -848,6 +943,12 @@ def tick(now: float = None, force: bool = False) -> dict:
     if not force and now - (store.get("ran_ts") or 0) < RUN_EVERY_SEC:
         return {"skipped": "not due"}
     result = scan(now=now, store=store, send=_send)
+    # Score the pile-ups whose horizons have printed. Its own try: a dead
+    # klines endpoint must not cost the sweep that just ran.
+    try:
+        result["book"] = crowd_outcomes.settle(store, klines_after, now, pace=PACE_SEC)
+    except Exception as exc:  # noqa: BLE001
+        result["book"] = {"error": str(exc)}
     save(store)
     return result
 
@@ -935,7 +1036,7 @@ def episodes(rows: list, gap: float = EPISODE_GAP_SEC) -> list:
         px_row = next((r for r in reversed(run) if r.get("px") is not None), None)
         row["first_px"] = px_row.get("px") if px_row else None
         row["first_px_ts"] = px_row.get("ts") if px_row else None
-        out.append(row)
+        out.append(_span_fields(row))
     return sorted(out, key=lambda r: -(r.get("ts") or 0))
 
 
@@ -971,7 +1072,12 @@ def balanced(rows: list, limit: int, bear_share: float = 1 / 3) -> list:
     return sorted(keep, key=lambda r: order.get(id(r), 1e9))
 
 
-def web_view(store: dict = None, limit: int = None) -> dict:
+# A pile-up from three days ago is history, not a reading. The store keeps
+# it (the book scores it), the strip stops showing it.
+SHOW_MAX_AGE_H = float(os.getenv("CROWD_SHOW_MAX_AGE_H", "48"))
+
+
+def web_view(store: dict = None, limit: int = None, now: float = None) -> dict:
     """Every episode by default, newest first.
 
     ⚠️ `limit` used to default to 20 and the board showed 14 of 34 builds on
@@ -990,22 +1096,30 @@ def web_view(store: dict = None, limit: int = None) -> dict:
     Cost measured before changing it: 12.1 KB for 20 rows, 26.3 KB for all 44,
     on a board that polls every 180 s and is served gzipped.
     """
-    eps = episodes(store.get("recent") if store is not None
-                   else load().get("recent"))
-    bear_n = sum(1 for r in eps if r.get("state") in BEARISH)
     store = load() if store is None else store
+    now = time.time() if now is None else now
+    # The age limit applies to each coin's LATEST alert, after the episodes
+    # are built — filtering first would cut an ongoing build's history and
+    # move its "first alert" to whatever survived the cut.
+    eps = [r for r in episodes(store.get("recent"))
+           if now - (r.get("ts") or 0) <= SHOW_MAX_AGE_H * 3600]
+    bear_n = sum(1 for r in eps if r.get("state") in BEARISH)
     return {
         "recent": eps if limit is None else balanced(eps, limit),
         "total_n": len(eps),
         "bear_n": bear_n,
         "bull_n": len(eps) - bear_n,
         "ran_ts": store.get("ran_ts") or 0,
+        "last_scan": store.get("last_scan") or {},
+        "book": crowd_outcomes.summary(store),
+        "show_max_age_h": SHOW_MAX_AGE_H,
         "span_h": SPAN_BARS * 15 / 60,
         "span_label": "/".join(lbl for lbl, _ in SPAN_LABELS),
         "pctile_gate": PCTILE_GATE,
         "min_oi_pct": MIN_OI_PCT,
         "read_zh": READ_ZH,
         "head_zh": HEAD_ZH,
+        "spans_h": list(SPANS_H),
     }
 
 

@@ -24,6 +24,10 @@ import config as C
 import bot
 import smc as smc_mod
 from indicators import (
+    atr_pct as _ind_atr_pct,
+    volatility_ceiling_ok,
+    btc_regime_series_from_closes,
+    macd_hist_last,
     check_tsi_signal, check_macd_signal, check_volume_gate,
     check_stoch_rsi_signal,
     calculate_ema, calculate_vwap,
@@ -107,22 +111,12 @@ def ema_series_4h(ohlcv_4h, period=50):
 
 
 def btc_regime_series(btc_1h):
-    """Per-1h-bar regime (bull/bear/neutral) using EMA50 + slope, like the live bot."""
-    import pandas as pd
-    closes = [c[4] for c in btc_1h]
-    ema = pd.Series(closes).ewm(span=C.BTC_REGIME_EMA, adjust=False).mean().tolist()
-    lb = C.BTC_REGIME_SLOPE_LOOKBACK
-    out = []
-    for i in range(len(btc_1h)):
-        reg = "neutral"
-        if i >= C.BTC_REGIME_EMA + lb:
-            now, prev, price = ema[i], ema[i - lb], closes[i]
-            if price > now and now > prev:
-                reg = "bull"
-            elif price < now and now < prev:
-                reg = "bear"
-        out.append((btc_1h[i][0], reg))
-    return out
+    """Per-1h-bar regime (bull/bear/neutral) — the ONE rule in indicators.py
+    that the live bot and the S2 scanner read, so a backtest can never grade a
+    bar's regime differently from the bot that traded it."""
+    regs = btc_regime_series_from_closes([c[4] for c in btc_1h],
+                                         C.BTC_REGIME_EMA, C.BTC_REGIME_SLOPE_LOOKBACK)
+    return [(btc_1h[i][0], regs[i]) for i in range(len(btc_1h))]
 
 
 def as_of(series, ts, default):
@@ -152,16 +146,9 @@ _VOL_OVERRIDE = None
 
 
 def _atr_pct(oh, period=14):
-    """Last-bar ATR as a % of close (mean true range). None on short history."""
-    if len(oh) < period + 1:
-        return None
-    trs = []
-    for i in range(1, len(oh)):
-        h, l, pc = oh[i][2], oh[i][3], oh[i - 1][4]
-        trs.append(max(h - l, abs(h - pc), abs(l - pc)))
-    atr = sum(trs[-period:]) / period
-    close = oh[-1][4]
-    return (atr / close * 100.0) if close else None
+    """Last-bar ATR as a % of close — the ONE implementation in indicators.py,
+    shared with the live bot's S1_MAX_ATR_PCT gate. None on short history."""
+    return _ind_atr_pct(oh, period)
 
 
 def evaluate(oh, ema50_4h, btc_regime):
@@ -283,16 +270,28 @@ def evaluate(oh, ema50_4h, btc_regime):
         # Can't compute ADX (short history) → leave adx_ok True (don't block on
         # degraded data) — mirrors the live bot's behaviour exactly.
 
-    # Backtest-only volatility-regime gate (experiment; off unless run_backtest(vol=...)).
+    # Volatility gate. run_backtest(vol=...) is the A/B experiment override;
+    # otherwise the SAME config knob the live bot reads (S1_MAX_ATR_PCT, 0 =
+    # off) applies here, so a backtest previews exactly what the bot would do.
     vol_ok = True
     if _VOL_OVERRIDE is not None:
         _atrp = _atr_pct(oh)
         if _atrp is not None:
             vol_ok = (_atrp >= _VOL_OVERRIDE.get("min", 0.0)) and (_atrp <= _VOL_OVERRIDE.get("max", 1e9))
+    else:
+        vol_ok = volatility_ceiling_ok(oh, getattr(C, "S1_MAX_ATR_PCT", 0) or 0)
+
+    # MACD-against gate — the SAME flag and helper as bot.py (S1_MACD_GATE).
+    macd_ok = True
+    if getattr(C, "S1_MACD_GATE", False):
+        _hist = macd_hist_last(prices)
+        if _hist is not None and ((_hist < 0) if is_long else (_hist > 0)):
+            macd_ok = False
 
     qualified = (eff_lights >= required and base_ok and trend_aligned and macro_ok and momentum_ok
                  and score_edge >= 2 and not smc_blocked and rsi_ok and btc_ok and not_extended
-                 and volume_ok and trend_4h_aligned and adx_ok and vol_ok and entry is not None)
+                 and volume_ok and trend_4h_aligned and adx_ok and vol_ok and macd_ok
+                 and entry is not None)
     if not qualified:
         return None
     return (is_long, entry, sl, tp1, tp2, eff_lights)

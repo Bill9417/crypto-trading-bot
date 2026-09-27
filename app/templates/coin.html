@@ -196,6 +196,18 @@ details[open] > .fold-h::before { content: '▾ '; }
 .tag.long { background: color-mix(in srgb, var(--long) 16%, transparent); color: var(--up-soft); }
 .tag.short { background: color-mix(in srgb, var(--short) 16%, transparent); color: var(--down-soft); }
 .tag.neutral { background: rgba(255,255,255,.07); color: var(--wolf-muted); }
+/* precision panel: quality flags + the ⭐ gate checklist */
+.card-t { font-size: .74rem; font-weight: 800; opacity: .75; letter-spacing: .06em; margin-bottom: 6px; }
+.gate { margin-top: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--wolf-border);
+        background: rgba(255,255,255,.025); }
+.gate.ok { border-color: color-mix(in srgb, var(--wolf-gold) 45%, transparent); background: color-mix(in srgb, var(--wolf-gold) 7%, transparent); }
+.gate-h { font-size: .82rem; font-weight: 800; margin-bottom: 7px; }
+.gate-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.gchip { font-size: .68rem; font-weight: 700; padding: 4px 9px; border-radius: 999px;
+         border: 1px solid var(--wolf-border); color: var(--wolf-muted); background: rgba(255,255,255,.03); }
+.gchip b { color: var(--wolf-text); margin-left: 3px; }
+.gchip.ok { color: var(--up-soft); border-color: color-mix(in srgb, var(--long) 35%, transparent); background: color-mix(in srgb, var(--long) 9%, transparent); }
+.gchip.no { color: var(--down-soft); border-color: color-mix(in srgb, var(--short) 30%, transparent); background: color-mix(in srgb, var(--short) 8%, transparent); }
 
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px,1fr)); gap: 8px; }
 /* in a desktop column four tiles wrapped 3 + 1 */
@@ -512,7 +524,7 @@ details[open] > .fold-h::before { content: '▾ '; }
              '<div class="lean-tx"><div style="font-size:.9rem;font-weight:800;">綜合傾向 · ' +
                 esc(leanWord(d)) + '</div>' +
              '<div class="lean-l">' +
-                esc(tier === 'strong' ? '八項因子的方向統計 —— 不是加權分數，也不是預測'
+                esc(tier === 'strong' ? (d.factor_count || (d.factors || []).length) + ' 項因子的方向統計 —— 不是加權分數，也不是預測'
                                       : leanNote(d, tier)) +
                 '</div>' + bar + '</div>' +
              '<div class="lean-counts">' +
@@ -710,6 +722,30 @@ details[open] > .fold-h::before { content: '▾ '; }
                       + ' The detected direction is not an entry suggestion — it was measured, '
                       + 'and direction alone carries no predictive power.') +
                  '</p></div>';
+        }
+
+        // 🎯 Precision: the conditions the engines were MEASURED under, and
+        // the ⭐ tier's three gates on this coin right now. Flags do not vote.
+        if ((d.quality || []).length || d.premium_gate) {
+            h += '<div class="card"><div class="card-t">🎯 精準度 · 品質旗標與 ⭐ 精選門檻</div>';
+            (d.quality || []).forEach(function (q) {
+                var ok = q.ok === true ? 'up' : q.ok === false ? 'dn' : 'muted';
+                h += '<div class="f"><div class="f-mark ' + ok + '">' + (q.ok === true ? '✓' : q.ok === false ? '✗' : '·') + '</div>' +
+                     '<div class="f-body"><div class="f-top"><span>' + esc(q.label) + '</span>' +
+                     '<span class="num">' + esc(q.value) + '</span></div>' +
+                     '<div class="f-note">' + esc(q.note) + '</div></div></div>';
+            });
+            var g = d.premium_gate;
+            if (g) {
+                h += '<div class="gate' + (g.ok ? ' ok' : '') + '"><div class="gate-h">⭐ 精選門檻' +
+                     (g.direction ? ' · ' + (g.direction === 'long' ? '做多' : '做空') : '') +
+                     (g.conviction != null ? ' <span class="muted" style="font-weight:600">信心 ' + Math.round(g.conviction) + '</span>' : '') + '</div>' +
+                     '<div class="gate-row">' + (g.gates || []).map(function (x) {
+                         return '<span class="gchip ' + (x.ok ? 'ok' : 'no') + '">' + (x.ok ? '✓ ' : '✗ ') + esc(x.label) + '<b>' + esc(x.value) + '</b></span>';
+                     }).join('') + '</div>' +
+                     '<div class="f-note">' + esc(g.note) + '</div></div>';
+            }
+            h += '</div>';
         }
 
         h += '<div class="card"><div class="stats">' +

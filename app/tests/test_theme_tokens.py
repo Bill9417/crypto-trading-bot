@@ -186,7 +186,7 @@ BUDGET = {
     "desk.html": 1, "flow.html": 4, "funnel.html": 1, "health.html": 3,
     "index.html": 21, "login.html": 1, "market.html": 1, "performance.html": 7,
     "reality.html": 2, "register.html": 1, "strategies.html": 1,
-    "strategy2.html": 1,
+    "strategy2.html": 0,
 }
 NEAR = 70          # RGB distance below which a raw hex is almost certainly
                    # meant to be the token it sits next to

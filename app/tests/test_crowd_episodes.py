@@ -154,7 +154,9 @@ def test_assess_records_the_detection_price():
 def test_web_view_rows_carry_the_episode_fields():
     store = {"recent": [_row("AAA", 3 * HOUR, px=2.0), _row("AAA", 1 * HOUR, px=1.0)],
              "ran_ts": 3 * HOUR}
-    row = CR.web_view(store)["recent"][0]
+    # `now` at the fixture's own clock: the view hides pile-ups older than
+    # SHOW_MAX_AGE_H, and these rows are stamped in the first hours of 1970.
+    row = CR.web_view(store, now=3 * HOUR)["recent"][0]
     for k in ("hits", "first_ts", "first_px"):
         assert k in row, f"web_view dropped {k}"
 

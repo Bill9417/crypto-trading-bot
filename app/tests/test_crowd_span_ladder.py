@@ -235,7 +235,7 @@ def test_the_view_reports_the_TRUE_split_not_the_displayed_one():
     store["recent"] += [
         {"symbol": f"B{i}USDT", "state": C.SHORTS_OPENING, "ts": 1 + i}
         for i in range(2)]
-    v = C.web_view(store=store, limit=12)
+    v = C.web_view(store=store, limit=12, now=200)     # the fixture's own clock
     assert v["bull_n"] == 30 and v["bear_n"] == 2
     shown_bear = sum(1 for r in v["recent"] if r["state"] in C.BEARISH)
     assert shown_bear == 2
