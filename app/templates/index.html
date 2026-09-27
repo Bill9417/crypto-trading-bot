@@ -547,7 +547,8 @@
         .seg-btns { display:inline-flex; gap:2px; padding:2px; border:1px solid var(--wolf-border);
             border-radius:999px; background:rgba(255,255,255,.03); }
         .seg-btns button { border:0; background:transparent; color:var(--wolf-muted); font:inherit;
-            font-size:.7rem; font-weight:800; letter-spacing:.04em; padding:4px 10px; border-radius:999px; cursor:pointer; }
+            font-size:.7rem; font-weight:800; letter-spacing:.04em; padding:4px 10px; border-radius:999px; cursor:pointer;
+            min-height:32px; display:inline-flex; align-items:center; }
         .seg-btns button.on { background:rgba(255,255,255,.1); color:var(--wolf-text); }
         .oi-record { margin-top:10px; }
         .rec-wrap { overflow-x:auto; }
@@ -4065,10 +4066,11 @@
                   color:var(--wolf-muted); background:rgba(255,255,255,.04); border:1px dashed var(--wolf-border); }
         .ws-all:hover { color:var(--wolf-text); border-style:solid; }
         .ws-more { margin-top:4px; }
-        .ws-more summary { cursor:pointer; font-size:.78rem; color:var(--wolf-muted); padding:4px 2px; list-style:none; }
+        .ws-more summary { cursor:pointer; font-size:.78rem; color:var(--wolf-muted); padding:4px 2px; list-style:none;
+                            min-height:32px; display:flex; align-items:center; }
         .ws-more summary::-webkit-details-marker { display:none; }
         .ws-rest { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:5px; margin-top:4px; }
-        .ws-rest a { display:flex; justify-content:space-between; gap:6px; font-size:.76rem; padding:5px 8px;
+        .ws-rest a { display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:.76rem; padding:5px 8px; min-height:32px;
                      border-radius:8px; background:rgba(255,255,255,.03); color:var(--wolf-muted); text-decoration:none; }
         .ws-rest a b { color:var(--wolf-text); }
         .ws-held { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 12px; }
@@ -4443,11 +4445,11 @@
                 [1, 2, 5, 10, 20].forEach(function (v) {
                     if (Math.log(v) < lo || Math.log(v) > hi) return;
                     g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#fff" stroke-opacity=".06"/>' +
-                         '<text x="' + (L - 4) + '" y="' + (Y(v) + 3) + '" font-size="9" text-anchor="end" fill="' + WOLF.dim + '">' + v + 'x</text>';
+                         '<text x="' + (L - 4) + '" y="' + (Y(v) + 3) + '" font-size="12" text-anchor="end" fill="' + WOLF.dim + '">' + v + 'x</text>';
                 });
                 var y0 = new Date(t0).getUTCFullYear(), y1 = new Date(t1).getUTCFullYear();
                 for (var y = y0 + 1; y <= y1; y += 2) {
-                    g += '<text x="' + X(Date.UTC(y, 0, 1)) + '" y="' + (H - 5) + '" font-size="9" text-anchor="middle" fill="' + WOLF.dim + '">' + y + '</text>';
+                    g += '<text x="' + X(Date.UTC(y, 0, 1)) + '" y="' + (H - 5) + '" font-size="12" text-anchor="middle" fill="' + WOLF.dim + '">' + y + '</text>';
                 }
                 g += line(curve.bh, WOLF.muted, 1.2) + line(curve.s9, WOLF.gold, 1.8);
                 return '<svg viewBox="0 0 ' + W + ' ' + H.toFixed(1) + '" role="img" aria-label="S9">' + g + '</svg>';

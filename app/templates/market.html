@@ -399,7 +399,7 @@
                     {% set sp = by_h.get(h) %}
                     <td style="padding:6px 8px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;{% if sp and r.hot_h == h %}background:rgba(255,255,255,.07);border-radius:6px;{% endif %}">
                         {% if sp %}<span style="color:{{ 'var(--up-soft)' if sp.oi > 0 else 'var(--down-soft)' }};">{{ '%+.1f'|format(sp.oi) }}%</span>
-                        <span style="opacity:.55;font-size:.66rem;">/ {{ '%+.1f'|format(sp.px) }}%</span>{% else %}—{% endif %}</td>
+                        <span style="opacity:.55;font-size:.68rem;">/ {{ '%+.1f'|format(sp.px) }}%</span>{% else %}—{% endif %}</td>
                     {% endfor %}
                     <td style="padding:6px 8px;text-align:right;font-variant-numeric:tabular-nums;opacity:.7;"><span>前</span> {{ '%.1f'|format([0.1, 100 - r.pctile]|max) }}%</td>
                     <td style="padding:6px 8px;text-align:right;font-variant-numeric:tabular-nums;opacity:.7;">{% if r.ratio %}{{ '%.2f'|format(r.ratio) }}{% else %}—{% endif %}</td>
