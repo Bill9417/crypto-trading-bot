@@ -20,7 +20,41 @@
 body { background: var(--wolf-slate); background-image: var(--page-bg-glow);
        color: var(--wolf-text); font-family: 'Inter', -apple-system, sans-serif;
        -webkit-font-smoothing: antialiased; min-height: 100vh; }
-.wrap { max-width: 760px; margin: 0 auto; padding: 12px 14px 40px; }
+/* Wide on a desktop (2026-09-27): the page was a 760px column in the middle
+   of ~1200px of screen, so the chart and every level sat below the fold. It
+   now takes the ONE shared content width (--page-max, app.css) with two
+   columns from 1100px; one column below that and in narrow pop-outs. */
+.wrap { max-width: var(--page-max, 1180px); margin: 0 auto; padding: 12px 14px 40px; }
+@media (max-width: 1099px) { .wrap { max-width: 760px; } }
+.cgrid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 0 14px; align-items: start; }
+@media (max-width: 1099px) { .cgrid { grid-template-columns: minmax(0, 1fr); } }
+.ccol { min-width: 0; }
+/* 📐 策略位置 — the levels the rules with evidence act on, on one ladder */
+.lvc { border-color: color-mix(in srgb, var(--wolf-gold) 34%, transparent);
+       background: radial-gradient(130% 120% at 0% 0%, color-mix(in srgb, var(--wolf-gold) 9%, transparent), transparent 55%), var(--wolf-card); }
+.lvc-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.lvc-h b { font-size: .92rem; color: var(--wolf-gold); }
+.lvc-h span { font-size: .72rem; color: var(--wolf-muted); }
+.ladder { position: relative; height: 74px; margin: 6px 4px 12px; }
+.ladder .rail { position: absolute; left: 0; right: 0; top: 36px; height: 3px; border-radius: 3px;
+                background: rgba(255,255,255,.08); }
+.ladder .band { position: absolute; top: 31px; height: 13px; border-radius: 4px;
+                background: color-mix(in srgb, var(--long) 30%, transparent); border: 1px solid color-mix(in srgb, var(--long) 55%, transparent); }
+.ladder .mk { position: absolute; top: 28px; width: 2px; height: 19px; margin-left: -1px; }
+.ladder .lb { position: absolute; transform: translateX(-50%); white-space: nowrap; font-size: .7rem;
+              font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; text-align: center; }
+.ladder .lb.up { top: 0; } .ladder .lb.dn { top: 50px; }
+.ladder .px { position: absolute; top: 29px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%;
+              background: var(--wolf-text); box-shadow: 0 0 0 4px color-mix(in srgb, var(--wolf-text) 18%, transparent); }
+.lvb { border-top: 1px solid var(--wolf-border); padding: 9px 0 2px; }
+.lvb-t { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.lvb-t span { font-size: .8rem; font-weight: 800; }
+.lvb-t b { font-size: .86rem; font-variant-numeric: tabular-nums; }
+.lvb-n { font-size: .74rem; color: var(--wolf-muted); line-height: 1.55; margin-top: 3px; }
+.lvb-n b { color: var(--wolf-text); }
+.lvb .ref { font-size: .68rem; font-weight: 800; padding: 1px 7px; border-radius: 99px; margin-left: 6px;
+            color: var(--wolf-muted); border: 1px solid var(--wolf-border); }
+.lvb .ok { color: var(--wolf-gold); border-color: color-mix(in srgb, var(--wolf-gold) 45%, transparent); }
 .num { font-variant-numeric: tabular-nums; }
 
 /* search */
@@ -164,6 +198,8 @@ details[open] > .fold-h::before { content: '▾ '; }
 .tag.neutral { background: rgba(255,255,255,.07); color: var(--wolf-muted); }
 
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px,1fr)); gap: 8px; }
+/* in a desktop column four tiles wrapped 3 + 1 */
+.ccol .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .stat { background: rgba(255,255,255,.03); border: 1px solid var(--wolf-border);
         border-radius: var(--r-md); padding: 10px 12px; }
 .stat b { display: block; font-size: 1.02rem; margin-top: 3px; }
@@ -322,6 +358,91 @@ details[open] > .fold-h::before { content: '▾ '; }
                '<polyline fill="none" stroke="' + col + '" stroke-width="2" points="' + pts + '"/></svg>';
     }
 
+    /* 📐 策略位置 · 日線 — the only levels on this page that a rule with
+       evidence acts on. A LADDER first (every level and the price on one
+       axis, so "how far is the next thing that matters" is read, not
+       computed), then one block per rule, each carrying its own honest
+       evidence label. */
+    function levelsCard(lv) {
+        var zh = !(window.wolfLang && window.wolfLang() === 'en');
+        var T = function (a, b) { return zh ? a : b; };
+        var head = '<div class="lvc-h"><b>📐 ' + T('策略位置 · 日線', 'Strategy levels · daily') + '</b>' +
+                   '<span>' + T('有證據的規則在看的價位', 'the prices the rules with evidence act on') + '</span></div>';
+        if (!lv || lv.short) return '<div class="card lvc">' + head + '<div class="muted" style="font-size:.8rem">' +
+            T('日線歷史不足，還沒有這些價位。', 'Not enough daily history for these levels yet.') + '</div></div>';
+        var P = lv.px, b = lv.breakout || {}, dp = lv.dip || {}, tr = lv.trend || {};
+        var sgn = function (v) { return v == null ? '—' : (v > 0 ? '+' : '') + Number(v).toFixed(1) + '%'; };
+        var marks = [];
+        if (tr.sma200) marks.push({v: tr.sma200, c: WOLF.muted, t: T('200 日均', '200-day')});
+        if (b.low_out) marks.push({v: b.low_out, c: WOLF.short, t: T('20 日低', '20d low')});
+        if (b.high_in) marks.push({v: b.high_in, c: WOLF.gold, t: T('55 日高', '55d high')});
+        var band = (dp.reachable && dp.floor && dp.fire_below) ? [dp.floor, dp.fire_below] : null;
+        var vals = marks.map(function (m) { return m.v; }).concat([P]).concat(band || []);
+        var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+        var pad = (hi - lo) * 0.06 || hi * 0.02; lo -= pad; hi += pad;
+        var X = function (v) { return ((v - lo) / (hi - lo) * 100).toFixed(2) + '%'; };
+        var lad = '<div class="ladder"><div class="rail"></div>';
+        if (band) lad += '<div class="band" style="left:' + X(band[0]) + ';width:calc(' + X(band[1]) + ' - ' + X(band[0]) + ')" title="' +
+                         T('S7 觸發區：日收盤落在這裡就觸發', 'S7 fire band: a daily close in here fires') + '"></div>';
+        // The price is labelled too, and sorted in with the levels so the
+        // above/below alternation keeps neighbouring labels apart.
+        marks.push({v: P, c: WOLF.text, t: T('現價', 'now'), px: true});
+        marks.sort(function (a, b2) { return a.v - b2.v; }).forEach(function (m, i) {
+            if (!m.px) lad += '<div class="mk" style="left:' + X(m.v) + ';background:' + m.c + '"></div>';
+            // Anchored inward at the ends, so a label never hangs off the card.
+            var at = (m.v - lo) / (hi - lo);
+            var tf = at < 0.1 ? 'transform:none;' : at > 0.9 ? 'transform:translateX(-100%);' : '';
+            lad += '<div class="lb ' + (i % 2 ? 'up' : 'dn') + '" style="left:' + X(m.v) + ';color:' + m.c + ';' + tf + '">' +
+                   esc(m.t) + '<br>' + px(m.v) + '</div>';
+        });
+        lad += '<div class="px" style="left:' + X(P) + '" title="' + T('現價', 'price') + '"></div></div>';
+
+        var blocks = '';
+        if (tr.sma200) blocks += '<div class="lvb"><div class="lvb-t"><span>' + T('長期趨勢', 'Long-term trend') + '</span>' +
+            '<b class="' + (tr.above_pct >= 0 ? 'up' : 'dn') + '">' + (tr.above_pct >= 0 ? T('站上 200 日均 ', 'above 200-day ') : T('跌破 200 日均 ', 'below 200-day ')) + sgn(tr.above_pct) + '</b></div>' +
+            '<div class="lvb-n">' + T('兩條有證據的規則都只在它之上做多。', 'Both rules with evidence only buy above it.') + '</div></div>';
+        if (b.high_in) {
+            var tag = b.validated ? '<span class="ref ok">' + T('已驗證 · S9 引擎', 'validated · S9 engine') + '</span>'
+                                  : '<span class="ref">' + T('僅參考', 'reference only') + '</span>';
+            var st = b.long
+                ? T('持有中', 'LONG') + (b.pnl_pct != null ? ' ' + sgn(b.pnl_pct) : '')
+                : T('空手', 'FLAT');
+            var since = b.since_ts ? new Date(b.since_ts) : null;
+            blocks += '<div class="lvb"><div class="lvb-t"><span>S9 ' + T('趨勢突破', 'trend breakout') + tag + '</span>' +
+                '<b class="' + (b.long ? 'up' : 'muted') + '">' + st + '</b></div><div class="lvb-n">' +
+                (b.long
+                    ? T('出場：日收盤跌破 ', 'exit: a daily close below ') + '<b>' + px(b.low_out) + '</b>（' + sgn(b.to_exit_pct) + '）' +
+                      (since ? T(' · ', ' · ') + (since.getMonth() + 1) + '/' + since.getDate() + T(' 進場 ', ' entry ') + px(b.signal_close) : '')
+                    : T('進場：日收盤站上 ', 'entry: a daily close above ') + '<b>' + px(b.high_in) + '</b>（' + sgn(b.to_entry_pct) + '）') +
+                '<br>' + T('波動 ', 'vol ') + (b.vol != null ? Math.round(b.vol * 100) + '%' : '—') +
+                T(' · 建議倉位 ', ' · suggested size ') + '<b>' + (b.size || 1) + 'x</b>' +
+                (b.validated
+                    ? T(' · 回測 2018–2026 年化 +36%、回撤 −37%（1x）', ' · backtest 2018–2026 +36%/yr, −37% drawdown (1x)')
+                    : T(' · 這條規則在其他幣上做無後見之明測試是虧的，只在 BTC/ETH 使用', ' · on other coins this rule lost money in the no-hindsight test — BTC/ETH only')) +
+                '</div></div>';
+        }
+        if (dp.too_young) {
+            blocks += '<div class="lvb"><div class="lvb-t"><span>S7 ' + T('大幣波段', 'large-cap dip') + '</span><b class="muted">' +
+                T('上市未滿 230 天', 'listed < 230 days') + '</b></div></div>';
+        } else if (dp.fire_below != null || dp.trend === false) {
+            var dv = dp.in_band ? T('觸發區內', 'in the fire band')
+                   : !dp.trend ? T('跌破趨勢，不買', 'below trend — no buy')
+                   : dp.reachable ? T('還差 ', 'needs ') + sgn(dp.need_pct)
+                   : T('今天不會觸發', 'cannot fire today');
+            var path = (dp.path || []).filter(function (q) { return q.days > 1; }).slice(0, 3).map(function (q) {
+                return q.days + T(' 天各 ', 'd of ') + sgn(q.daily_pct);
+            }).join(' · ');
+            blocks += '<div class="lvb"><div class="lvb-t"><span>S7 ' + T('大幣波段', 'large-cap dip') + '<span class="ref">' + T('紙上', 'paper') + '</span></span>' +
+                '<b class="' + (dp.in_band ? 'up' : 'muted') + '">' + dv + '</b></div><div class="lvb-n">' +
+                'RSI(2) <b>' + (dp.rsi2 == null ? '—' : dp.rsi2) + '</b>' +
+                (dp.reachable && !dp.in_band ? T(' · 日收盤在 ', ' · a daily close between ') + px(dp.floor) + '–<b>' + px(dp.fire_below) + '</b>' + T(' 之間觸發', ' fires') : '') +
+                (path ? '<br>' + T('連跌情境：', 'even-slide scenario: ') + path : '') +
+                '<br>' + T('今日前 40 大回測 +3.1%/筆；改用當時的前 40 大只剩 +1.27%，區間含 0。', 'Today’s-top-40 backtest +3.1%/trade; with each day’s own top 40, +1.27% and an interval that includes 0.') +
+                '</div></div>';
+        }
+        return '<div class="card lvc">' + head + lad + blocks + '</div>';
+    }
+
     function render(d) {
         if (!d || !d.ok) {
             OUT.innerHTML = '<div class="card"><div class="muted">' +
@@ -411,6 +532,9 @@ details[open] > .fold-h::before { content: '▾ '; }
                  '<div class="f-note">' + esc(fnote(d, f)) + '</div></div></div>';
         });
         h += '</div>';
+        // Two columns on a desktop: the READ (price, verdict, factors, OI) on
+        // the left, what to DO with it (levels, chart, rules) on the right.
+        var segMain = h; h = '';
 
         // 📈 The chart, in the page. Same engine as /strategy2
         // (static/wolf_chart.js), same EMA periods, same meter-score pane — so
@@ -428,6 +552,7 @@ details[open] > .fold-h::before { content: '▾ '; }
              '<div class="lwc-box"><div id="coin-lwc"></div></div>' +
              '<div class="lwc-legend" id="coin-legend"></div>' +
              '</details>';
+        var segChart = h; h = '';
 
         // 🔗 相關幣種 — who else in this coin's group is moving.
         // Two axes, because they disagree usefully: the ecosystem is which
@@ -515,6 +640,7 @@ details[open] > .fold-h::before { content: '▾ '; }
                  '這面板是看資金往哪裡跑，不是說落後的那檔會補漲。</p></div>';
             h += '</details>';
         }
+        var segRel = h; h = '';
 
         /* ── OI 異常: when, at what price, and what since ───────────────
            The eight-factor row already says OI is "+5.67% (1h)" — a rate with
@@ -595,6 +721,7 @@ details[open] > .fold-h::before { content: '▾ '; }
              '<div class="stat"><span>24h 成交額</span><b class="num">' + usd(d.turnover) + '</b></div>' +
              '</div></div>';
 
+        var segOI = h; h = '';
         if ((d.strategies||[]).length) {
             h += '<div class="card"><div style="font-size:.74rem;font-weight:800;opacity:.7;letter-spacing:.06em;margin-bottom:6px;">本系統的策略怎麼看</div>';
             d.strategies.forEach(function (s) {
@@ -606,6 +733,7 @@ details[open] > .fold-h::before { content: '▾ '; }
             });
             h += '</div>';
         }
+        var segStrat = h; h = '';
         // 💥 爆倉地圖 — a LEVELS picture, never a direction. The container is
         // written here and filled after the page lands, because the heatmap is
         // its own request and must not hold up the analysis.
@@ -615,7 +743,9 @@ details[open] > .fold-h::before { content: '▾ '; }
              '<div class="lqm-wrap"><canvas id="lqm-cv"></canvas></div>' +
              '<div class="lqm-legend" id="lqm-legend"></div>' +
              '<div class="note" id="lqm-note">載入中…</div></details>';
-        OUT.innerHTML = h;
+        OUT.innerHTML = '<div class="cgrid"><div class="ccol">' + segMain + segOI + '</div>' +
+                        '<div class="ccol">' + levelsCard(d.levels) + segChart + segStrat + '</div></div>' +
+                        segRel + h;
         if (d.disclaimer) document.getElementById('disc').textContent = d.disclaimer;
         // MOUNT WHEN VISIBLE, not on render. A canvas and a chart library
         // both size themselves from their container, and a container inside a

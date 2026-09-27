@@ -40,7 +40,7 @@ def _sweep_calls():
 # named *_outcomes exists and is not listed.
 BOOKS = ["flip_outcomes", "zone_outcomes", "vegas_outcomes", "thrust_outcomes",
          "strategy5_outcomes", "strategy6_outcomes", "strategy7_outcomes",
-         "strategy8_outcomes"]
+         "strategy8_outcomes", "strategy9_outcomes"]
 
 
 def _writes_to(book):

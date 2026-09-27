@@ -3931,6 +3931,32 @@
                     background:color-mix(in srgb, var(--wolf-gold) 8%, transparent); }
         .ws-clock .l { display:block; font-size:.7rem; color:var(--wolf-muted); }
         .ws-clock b { font-size:1.05rem; color:var(--wolf-gold); letter-spacing:.02em; }
+        /* 📈 S9 — the one rule that survived the point-in-time test gets the top
+           of the card: what it holds right now and the close that ends it. */
+        .s9 { border-radius:14px; padding:12px 14px 10px; margin:2px 0 14px;
+              border:1px solid color-mix(in srgb, var(--wolf-gold) 38%, transparent);
+              background:radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--wolf-gold) 13%, transparent), transparent 60%),
+                         rgba(255,255,255,.02); }
+        .s9-h { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:9px; }
+        .s9-h b { font-size:.92rem; color:var(--wolf-gold); letter-spacing:.01em; }
+        .s9-h .tag { font-size:.72rem; font-weight:800; padding:2px 8px; border-radius:99px;
+                     color:var(--wolf-gold); background:color-mix(in srgb, var(--wolf-gold) 14%, transparent); }
+        .s9-h .sub { font-size:.74rem; color:var(--wolf-muted); }
+        .s9-grid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px; }
+        .s9-c { --c: var(--wolf-muted); display:block; text-decoration:none; color:inherit; border-radius:11px; padding:10px 12px;
+                border:1px solid color-mix(in srgb, var(--c) 30%, transparent);
+                background:linear-gradient(160deg, color-mix(in srgb, var(--c) 11%, transparent), transparent 70%); }
+        .s9-c:hover { border-color:color-mix(in srgb, var(--c) 60%, transparent); }
+        .s9-top { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
+        .s9-top b { font-size:1.05rem; }
+        .s9-st { font-size:.74rem; font-weight:800; color:var(--c); }
+        .s9-pnl { margin-left:auto; font-size:1.15rem; font-weight:900; font-variant-numeric:tabular-nums; }
+        .s9-l { display:flex; justify-content:space-between; gap:8px; margin-top:5px; font-size:.76rem;
+                color:var(--wolf-muted); font-variant-numeric:tabular-nums; }
+        .s9-l b { color:var(--wolf-text); }
+        .s9-f { margin-top:8px; font-size:.72rem; color:var(--wolf-muted); line-height:1.55; }
+        .s9-f b { color:var(--wolf-text); }
+        @media (max-width: 560px) { .s9-grid { grid-template-columns:minmax(0,1fr); } }
         .ws-hero { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; margin:4px 0 12px; }
         .ws-stat { --c: var(--wolf-muted); position:relative; overflow:hidden;
                    border-radius:12px; padding:10px 12px 9px;
@@ -4258,6 +4284,48 @@
                     ' ' + T('機率講的是「會不會觸發」，不是「會不會賺」—— 觸發後值多少，看左邊的回測與紙上紀錄。', 'The odds are about FIRING, not profit — what a fire is worth is the record on the left.') +
                     '</div>';
             }
+            /* 📈 S9 strip. The rule's CURRENT state (replayed from the bars) and
+               the paper book's own count are both shown and both labelled —
+               "the rule is long" must never read as "the book made this". */
+            function s9strip(s9) {
+                if (!s9 || !s9.coins || !s9.coins.length) return '';
+                var ms = s9.measured || {}, bk = s9.book || {}, rl = s9.rule || {};
+                var tiles = s9.coins.map(function (c) {
+                    var on = c.long, col = on ? WOLF.long : WOLF.muted, sz = c.size || 1;
+                    var since = c.since_ts ? new Date(c.since_ts) : null;
+                    var sinceTxt = since ? (since.getMonth() + 1) + '/' + since.getDate() : '—';
+                    var pnl = c.pnl_pct;
+                    var head = '<div class="s9-top"><b>' + esc(c.base) + '</b>' +
+                        '<span class="s9-st">' + (on ? T('● 持有中 · ' + sinceTxt + ' 起', '● LONG since ' + sinceTxt)
+                                                     : T('○ 空手', '○ FLAT')) + '</span>' +
+                        (on && pnl != null ? '<span class="s9-pnl" style="color:' + WOLF.dir(pnl) + '">' + pc(pnl, 1) + '%</span>' : '') +
+                        '</div>';
+                    var l1 = on
+                        ? '<div class="s9-l"><span>' + T('進場 ', 'entry ') + '<b>' + px(c.signal_close) + '</b> → ' + T('現價 ', 'now ') + '<b>' + px(c.live || c.close) + '</b></span>' +
+                          '<span>' + (pnl != null ? T('以 ', 'at ') + sz + 'x ' + '<b style="color:' + WOLF.dir(pnl) + '">' + pc(pnl * sz, 1) + '%</b>' : '') + '</span></div>'
+                        : '<div class="s9-l"><span>' + T('現價 ', 'now ') + '<b>' + px(c.live || c.close) + '</b></span></div>';
+                    var l2 = on
+                        ? '<div class="s9-l"><span>' + T('出場：日收盤 < ', 'exit: daily close < ') + '<b>' + px(c.low_out) + '</b></span>' +
+                          '<span style="color:' + WOLF.short + '">' + pc(c.to_exit_pct, 1) + '%</span></div>'
+                        : '<div class="s9-l"><span>' + T('進場：日收盤 > ', 'entry: daily close > ') + '<b>' + px(c.high_in) + '</b></span>' +
+                          '<span>' + pc(c.to_entry_pct, 1) + '%</span></div>';
+                    var l3 = '<div class="s9-l"><span>' + T('建議倉位 ', 'suggested size ') + '<b>' + sz + 'x</b></span>' +
+                             '<span>' + T('波動 ', 'vol ') + (c.vol != null ? Math.round(c.vol * 100) + '%' : '—') + '</span></div>';
+                    return '<a class="s9-c" style="--c:' + col + '" href="/coin/' + encodeURIComponent(c.base) + '">' + head + l1 + l2 + l3 + '</a>';
+                }).join('');
+                var rec = bk.n
+                    ? T('紙上紀錄 ', 'paper record ') + '<b>' + bk.n + '</b>' + T(' 筆 · 每筆 ', ' trades · ') + '<b>' + pc(bk.mean, 2) + '%</b>'
+                    : T('紙上紀錄：還沒有新的突破 —— 第一筆會在下一次進場時記錄。', 'paper record: no new breakout yet — the first trade is recorded at the next entry.');
+                return '<div class="s9"><div class="s9-h"><b>📈 S9 ' + T('趨勢突破', 'Trend breakout') + '</b>' +
+                    '<span class="tag">' + T('唯一通過無後見之明測試', 'the one rule that passed the no-hindsight test') + '</span>' +
+                    '<span class="sub">BTC / ETH ' + T('永續 · 紙上 · 收盤 > ', 'perps · paper · close > ') + (rl.n_in || 55) + T(' 日高進場、< ', 'd high in, < ') + (rl.n_out || 20) + T(' 日低出場', 'd low out') + '</span></div>' +
+                    '<div class="s9-grid">' + tiles + '</div>' +
+                    '<div class="s9-f">' + T('回測 2018–2026（現貨、1x）：年化 ', 'Backtest 2018–2026 (spot, 1x): ') + '<b>+' + (ms.spot_cagr || 36.3) + '%</b>' +
+                    T('、最大回撤 ', ', max drawdown ') + '<b>' + (ms.spot_mdd || -37.4) + '%</b>' + T('（持有不動 ', ' (buy & hold ') + (ms.bh_mdd || -81.9) + '%）' +
+                    T(' · 永續以建議倉位（波動目標 ', ' · perps at the suggested size (vol target ') + Math.round((rl.vol_target || .75) * 100) + '%）' +
+                    T('：年化 ', ': ') + '<b>+' + (ms.perp_vol75_cagr || 48.6) + '%</b>' + T('、回撤 ', ', drawdown ') + '<b>' + (ms.perp_vol75_mdd || -53.3) + '%</b>' +
+                    T(' · 不保證未來。', ' · no guarantee of the future.') + '<br>' + rec + '</div></div>';
+            }
             function paint(d) {
                 data = d; tick();
                 if (!d || !d.rows || !d.rows.length) {
@@ -4296,7 +4364,7 @@
                         }).join('') + '</div></details>' : '') +
                     '</div>';
                 var stale = d.readings_ts && (Date.now() / 1000 - d.readings_ts > 36 * 3600);
-                BODY.innerHTML = hero + held(d.held) +
+                BODY.innerHTML = s9strip(d.s9) + hero + held(d.held) +
                     '<div class="ws-grid">' + radar(rows) + list + '</div>' +
                     evidence(d.record, d.odds) +
                     (stale ? '<div class="ws-note" style="color:' + WOLF.amber + '">⚠ ' + T('S7 掃描資料超過 36 小時沒更新。', 'The S7 sweep has not updated in over 36 hours.') + '</div>' : '') +

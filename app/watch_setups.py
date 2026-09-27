@@ -238,12 +238,66 @@ def _record() -> dict:
     return out
 
 
+S9_STATE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "s9_scan_state.json")
+
+
+def s9_block(prices: dict) -> dict:
+    """📈 S9 趨勢突破 — where the rule stands on BTC and ETH, live.
+
+    The rule's STATE comes from the sweep's own replay of the daily bars
+    (strategy9.replay) — what the backtest would hold today — and the paper
+    book beside it holds only the trades recorded since S9 existed. Both are
+    shown, labelled, so "the rule is long" is never read as "the book made
+    this"."""
+    try:
+        import strategy9 as S9
+        import strategy9_outcomes as S9O
+        with open(S9_STATE, encoding="utf-8") as f:
+            st = json.load(f) or {}
+    except Exception:  # noqa: BLE001 — no sweep yet is a state, not an error
+        st = {}
+    coins = []
+    for r in st.get("readings") or []:
+        live = prices.get(r.get("sym"))
+        state = r.get("state") or {}
+        row = {"base": r.get("base"), "sym": r.get("sym"), "close": r.get("close"),
+               "live": live, "long": bool(state.get("long")),
+               "since_ts": state.get("since_ts"), "signal_close": state.get("signal_close"),
+               "high_in": r.get("high_in"), "low_out": r.get("low_out"),
+               "size": r.get("size"), "vol": r.get("vol"),
+               "pnl_pct": None, "to_exit_pct": None, "to_entry_pct": None}
+        px = live or r.get("close")
+        row["px_live"] = bool(live)
+        if px:
+            if row["long"] and row["signal_close"]:
+                row["pnl_pct"] = round((px / row["signal_close"] - 1) * 100, 2)
+            if row["long"] and row["low_out"]:
+                row["to_exit_pct"] = round((row["low_out"] / px - 1) * 100, 2)
+            if not row["long"] and row["high_in"]:
+                row["to_entry_pct"] = round((row["high_in"] / px - 1) * 100, 2)
+        coins.append(row)
+    try:
+        book = S9O.web_view(limit=5)
+    except Exception:  # noqa: BLE001
+        book = {}
+    return {"coins": coins, "readings_ts": st.get("readings_ts"),
+            "book": book.get("stats") or {}, "measured": book.get("measured") or {},
+            "rule": {"n_in": S9.N_IN, "n_out": S9.N_OUT, "vol_target": S9.VOL_TARGET,
+                     "max_lev": S9.MAX_LEV} if coins or book else {}}
+
+
 def board(prices: dict = None) -> dict:
     st = _load_state()
     readings = [r for r in (st.get("readings") or []) if r.get("base")]
     by_base = {r["base"]: r for r in readings}
     if prices is None:
-        prices = bybit_prices([r["sym"] for r in readings if r.get("sym")])
+        syms = [r["sym"] for r in readings if r.get("sym")]
+        # S9's two symbols ride the same single cached ticker call
+        for extra in ("BTC/USDT:USDT", "ETH/USDT:USDT"):
+            if extra not in syms:
+                syms.append(extra)
+        prices = bybit_prices(syms)
     odds = _odds()
     rows = []
     for r in readings:
@@ -275,4 +329,5 @@ def board(prices: dict = None) -> dict:
         "odds": {k: odds.get(k) for k in ("measured", "trend_days", "base_f1", "base_f4")},
         "record": _record(),
         "px_live": bool(prices),
+        "s9": s9_block(prices),
     }

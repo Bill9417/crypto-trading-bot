@@ -211,7 +211,8 @@ def _no_live_side_effects(request, monkeypatch, tmp_path):
     # module constant leaves the Book still pointing at the real file, which
     # is exactly how this got through.
     for _name in ("strategy5_outcomes", "strategy6_outcomes",
-                  "strategy7_outcomes", "strategy8_outcomes"):
+                  "strategy7_outcomes", "strategy8_outcomes",
+                  "strategy9_outcomes"):
         try:
             _mod = importlib.import_module(_name)
         except Exception:                       # noqa: BLE001 — absent is fine

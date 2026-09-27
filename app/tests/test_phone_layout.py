@@ -69,14 +69,29 @@ def _setups_payload():
         else:
             prices[r["sym"]] = cl[-1]
     d = tempfile.mkdtemp()
-    old = WS.STATE
+    # 📈 S9: one coin holding (with an exit level) and one flat (with an entry
+    # level) — the two tile shapes, built by the real detector.
+    import strategy9 as S9
+    s9r = []
+    for base, drift in (("BTC", .004), ("ETH", -.002)):
+        cl = closes(3, drift, .01)
+        r = S9.reading([[1_700_000_000_000 + i * 86_400_000, c, c, c, c, 1]
+                        for i, c in enumerate(cl)])
+        r["base"], r["sym"] = base, f"{base}/USDT:USDT"
+        s9r.append(r)
+        # no price set: BTC's S7 row above is priced INSIDE its fire band on
+        # purpose, and S9's tile falls back to its own reading's close
+    old, old9 = WS.STATE, WS.S9_STATE
     try:
         WS.STATE = d + "/s7.json"
+        WS.S9_STATE = d + "/s9.json"
         with open(WS.STATE, "w") as f:
             json.dump({"readings": reads, "readings_ts": time.time()}, f)
+        with open(WS.S9_STATE, "w") as f:
+            json.dump({"readings": s9r, "readings_ts": time.time()}, f)
         return json.dumps(WS.board(prices=prices), ensure_ascii=False)
     finally:
-        WS.STATE = old
+        WS.STATE, WS.S9_STATE = old, old9
 
 
 @pytest.fixture(scope="module")
@@ -199,6 +214,19 @@ def test_the_watchlist_actually_has_rows_to_measure(page):
     assert page.eval_on_selector_all(".ws-row.fire", "e => e.length") >= 1, \
         "no row inside the fire band — the loudest state on the card is unmeasured"
     assert page.eval_on_selector_all(".ws-map circle", "e => e.length") >= 5
+
+
+def test_the_s9_strip_renders_both_tile_shapes(page):
+    """The strip is the top of the card; a holding coin and a flat coin have
+    different lines, and both must fit a phone."""
+    tiles = page.eval_on_selector_all(".s9-c", "e => e.map(x => x.textContent)")
+    assert len(tiles) == 2, f"expected BTC and ETH tiles, got {tiles}"
+    joined = " ".join(tiles)
+    assert ("出場" in joined or "exit" in joined) and ("進場" in joined or "entry" in joined)
+    over = page.evaluate("""() => [...document.querySelectorAll('.s9-c, .s9-c *')]
+        .filter(e => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== 'visible')
+        .map(e => e.className).slice(0, 5)""")
+    assert not over, over
 
 
 def test_nothing_in_a_watchlist_row_overlaps_anything_else(page):

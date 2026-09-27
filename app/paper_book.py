@@ -113,7 +113,9 @@ class Book:
         # Whatever the detector measured, kept verbatim. A record holding only
         # the outcome cannot answer "did it lose on the trades where KD was
         # already high?", which is the first question any of these provoke.
-        for f in ("rsi", "k", "hist", "above_pct", "sma_trend", "symbol"):
+        # (size/vol/high_in/low_out: S9's sizing and channel at the signal.)
+        for f in ("rsi", "k", "hist", "above_pct", "sma_trend", "symbol",
+                  "size", "vol", "high_in", "low_out"):
             if sig.get(f) is not None:
                 row[f] = sig[f]
         store["rows"].append(row)

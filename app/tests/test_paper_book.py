@@ -218,7 +218,8 @@ def test_no_shipped_book_carries_an_impossible_stamp():
 # ── no test may write the forward record ────────────────────────────────────
 
 @pytest.mark.parametrize("name", ["strategy5_outcomes", "strategy6_outcomes",
-                                  "strategy7_outcomes", "strategy8_outcomes"])
+                                  "strategy7_outcomes", "strategy8_outcomes",
+                                  "strategy9_outcomes"])
 def test_the_production_book_is_unreachable_from_a_test(name):
     """The forward record IS the deliverable here — every engine is paper by
     decision, so the book is the only thing that can ever settle whether a rule

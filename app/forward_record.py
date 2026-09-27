@@ -38,6 +38,9 @@ import time
 
 # key, 中文, English, module, unit. Order is the order they appear.
 ENGINES = (
+    # S9 first: the only rule here whose backtest survived the point-in-time
+    # test (2026-09-27) — see strategy9.py.
+    ("s9", "趨勢突破", "Trend breakout", "strategy9_outcomes", "pct"),
     ("s7", "大幣波段", "Large-cap swing", "strategy7_outcomes", "pct"),
     ("s6", "美股回檔", "US pullback", "strategy6_outcomes", "pct"),
     ("s5", "順勢回檔", "Trend pullback", "strategy5_outcomes", "pct"),

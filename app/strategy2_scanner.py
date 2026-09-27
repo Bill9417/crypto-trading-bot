@@ -1289,6 +1289,24 @@ def main() -> None:
                 print(f"[s8] settled {_s8o['settled']} · {_s8o['open']} open")
         except Exception as exc:  # noqa: BLE001
             print(f"[s8] outcomes error: {exc}")
+        # 📈 S9 趨勢突破 — BTC/ETH 55/20 breakout, paper. Same once-a-day sweep
+        # gate as S7/S8; the book settles hourly and charges real funding.
+        try:
+            import strategy9_scan
+            _s9 = strategy9_scan.tick()
+            if _s9.get("fired"):
+                print(f"[s9] swept {_s9['scanned']} · fired {_s9['fired']} · "
+                      f"holding {_s9['held']} · errors {_s9['errors']}")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[s9] scan error: {exc}")
+        try:
+            import strategy9_outcomes
+            _s9o = strategy9_outcomes.tick()
+            if _s9o.get("settled") or _s9o.get("funded"):
+                print(f"[s9] settled {_s9o['settled']} · {_s9o['open']} open · "
+                      f"funded {_s9o.get('funded', 0)}")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[s9] outcomes error: {exc}")
         # 💧 The 資金流向 board: ~260 OI/OHLC calls, rate-gated to once every
         # 30 minutes inside tick(). It lives here rather than in the /flow
         # route for the reason the 板塊 card had to learn the hard way — a

@@ -424,6 +424,12 @@ def _build(sym: str) -> dict:
     base = sym[:-4]
     k1h = _get("/fapi/v1/klines", symbol=sym, interval="1h", limit=48)
     k15 = _get("/fapi/v1/klines", symbol=sym, interval="15m", limit=K15_CANDLES)
+    # 📐 Daily bars for the strategy levels. One request, failure-tolerant:
+    # a page without levels is still a page, and says so.
+    try:
+        kd = _get("/fapi/v1/klines", symbol=sym, interval="1d", limit=300)
+    except Exception:  # noqa: BLE001
+        kd = []
     tick = _get("/fapi/v1/ticker/24hr", symbol=sym)
     prem = _get("/fapi/v1/premiumIndex", symbol=sym)
     frh = _get("/fapi/v1/fundingRate", symbol=sym, limit=30)
@@ -624,24 +630,160 @@ def _build(sym: str) -> dict:
         "lean": lean, "lean_en": lean_en,
         "lean_tier": lean_tier, "lean_margin": margin,
         "spark": [float(c[4]) for c in k15[-48:]],
-        "strategies": _strategies(k15),
+        "levels": (lv := levels(base, kd, price)),
+        "strategies": _strategies(k15, base, lv),
         "ts": time.time(),
     }
 
 
-def _strategies(k15: list) -> list:
-    """What this repo's own scanners say about the symbol right now, with each
-    one's honest status attached — a verdict from an unvalidated strategy is
-    information about the chart, not about the future."""
+# The two coins S9's backtest can be believed on — see strategy9.py. Every
+# other coin gets the same levels labelled as reference: on the point-in-time
+# universe this breakout LOST money (labs/search_20260927_pit.py).
+S9_COINS = ("BTC", "ETH")
+
+
+def _s9_engine_state(base: str) -> dict:
+    """The S9 ENGINE's own reading for BTC/ETH (Bybit bars), so the coin page
+    and the dashboard strip can never disagree about what the rule holds."""
+    try:
+        import json as _j
+
+        import watch_setups
+        with open(watch_setups.S9_STATE, encoding="utf-8") as f:
+            for r in (_j.load(f) or {}).get("readings") or []:
+                if r.get("base") == base:
+                    return r
+    except Exception:  # noqa: BLE001 — no sweep yet: fall back to Binance bars
+        pass
+    return {}
+
+
+def _s7_engine_state(base: str) -> dict:
+    """The S7 sweep's own reading (Bybit bars) when the coin is in its
+    universe — the same band the dashboard's watchlist shows."""
+    try:
+        import json as _j
+
+        import watch_setups
+        with open(watch_setups.STATE, encoding="utf-8") as f:
+            for r in (_j.load(f) or {}).get("readings") or []:
+                if r.get("base") == base and r.get("fire_below") is not None:
+                    return r
+    except Exception:  # noqa: BLE001
+        pass
+    return {}
+
+
+def levels(base: str, kd: list, price: float = None, now_ms: int = None) -> dict:
+    """📐 Where the coin sits against the rules that have evidence, on DAILY
+    bars: the 200-day trend, S9's 55/20 breakout channel, S7's RSI(2) band,
+    and a volatility-based size. {} when the history is too short to say.
+
+    Honest labels travel with every block: S9 is validated on BTC/ETH only,
+    and S7's headline was measured on a survivor list (point-in-time it is
+    +1.27%/trade with an interval containing zero)."""
+    import strategy7 as S7
+    import strategy9 as S9
+    now_ms = now_ms or int(time.time() * 1000)
+    daily = []
+    for r in kd or []:
+        try:
+            if int(r[6]) < now_ms:                      # completed days only
+                daily.append([int(r[0]), float(r[1]), float(r[2]), float(r[3]),
+                              float(r[4]), float(r[5])])
+        except Exception:  # noqa: BLE001
+            continue
+    if len(daily) < S9.MIN_BARS:
+        return {"bars": len(daily), "short": True}
+    closes = [r[4] for r in daily]
+    px = float(price or closes[-1])
+    out = {"bars": len(daily), "px": px}
+    if len(closes) >= 200:
+        s200 = sum(closes[-200:]) / 200
+        out["trend"] = {"sma200": s200, "above_pct": round((px / s200 - 1) * 100, 2)}
+    # S9 breakout — the engine's own state for BTC/ETH, else Binance bars
+    eng = _s9_engine_state(base) if base in S9_COINS else {}
+    r9 = eng or S9.reading(daily)
+    if r9:
+        st = r9.get("state") or {}
+        on = bool(st.get("long"))
+        sc = st.get("signal_close")
+        out["breakout"] = {
+            "validated": base in S9_COINS, "source": "engine" if eng else "binance",
+            "long": on, "since_ts": st.get("since_ts"), "signal_close": sc,
+            "high_in": r9.get("high_in"), "low_out": r9.get("low_out"),
+            "to_entry_pct": round((r9["high_in"] / px - 1) * 100, 2) if r9.get("high_in") else None,
+            "to_exit_pct": round((r9["low_out"] / px - 1) * 100, 2) if r9.get("low_out") else None,
+            "pnl_pct": round((px / sc - 1) * 100, 2) if on and sc else None,
+            "size": r9.get("size"), "vol": r9.get("vol"),
+            "n_in": S9.N_IN, "n_out": S9.N_OUT}
+    # S7 band
+    eng7 = _s7_engine_state(base)
+    if eng7 or len(daily) >= S7.MIN_BARS:
+        # the ENGINE's band when S7 tracks this coin (one source of truth with
+        # the dashboard), else the same algebra on Binance's daily bars
+        r7 = eng7 or S7.reading(daily)
+        if eng7:
+            closes = closes[:-1] + [float(eng7.get("close") or closes[-1])]
+        fb, fl = r7.get("fire_below"), r7.get("floor")
+        rsi_now = (S7.live_rsi(closes[-1], r7["au"], r7["ad"], px)
+                   if r7.get("au") is not None else None)
+        sma_now = (fl * (S7.SMA_TREND - 1) + px) / S7.SMA_TREND if fl else None
+        out["dip"] = {
+            "rsi2": round(rsi_now, 1) if rsi_now is not None else r7.get("rsi"),
+            "trend": bool(sma_now and px > sma_now),
+            "reachable": bool(r7.get("reachable")), "fire_below": fb, "floor": fl,
+            "in_band": bool(fb and fl and fl < px < fb),
+            "need_pct": (round((fb / px - 1) * 100, 2) if fb and px >= fb else 0.0)
+            if r7.get("reachable") else None,
+            "path": r7.get("path") or [], "source": "engine" if eng7 else "binance"}
+    else:
+        out["dip"] = {"too_young": True, "need_bars": S7.MIN_BARS}
+    return out
+
+
+def _strategies(k15: list, base: str = "", lv: dict = None) -> list:
+    """What this repo's rules say about the symbol right now, BEST EVIDENCE
+    FIRST, each with its honest status. S2 used to lead with a green arrow at
+    89/100 — a rule measured NET NEGATIVE — while the two rules with real
+    evidence were not on the page at all."""
     out = []
+    lv = lv or {}
+    bo = lv.get("breakout")
+    if bo:
+        on = bo.get("long")
+        if bo.get("validated"):
+            out.append({"name": "S9 趨勢突破", "value":
+                        (f"持有中 {bo['pnl_pct']:+.1f}%" if on and bo.get("pnl_pct") is not None
+                         else "持有中" if on else "空手"),
+                        "read": LONG if on else NEUTRAL,
+                        "note": "唯一通過無後見之明測試的規則：BTC/ETH 2018–2026 年化 +36%、"
+                                "最大回撤 −37%（現貨 1x）· 紙上追蹤中"})
+        else:
+            out.append({"name": "S9 突破通道（僅參考）", "value":
+                        "在通道上方" if on else "未突破",
+                        "read": NEUTRAL,
+                        "note": "這條規則只在 BTC/ETH 驗證過；放到其他幣做無後見之明測試是虧的"
+                                "（5 檔組合年化 −15%）"})
+    dp = lv.get("dip") or {}
+    if dp and not dp.get("too_young"):
+        val = ("觸發區內" if dp.get("in_band") else
+               f"還差 {dp['need_pct']:+.1f}%" if dp.get("need_pct") is not None else
+               "今天不會觸發" if dp.get("trend") else "跌破趨勢")
+        out.append({"name": "S7 大幣波段", "value": val,
+                    "read": LONG if dp.get("in_band") else NEUTRAL,
+                    "note": "今日前 40 大回測 +3.1%/筆，但改用當時的前 40 大只剩 +1.27%，"
+                            "區間含 0 —— 紙上"})
     try:
         m = S2.compute_signal(k15)
         score = m.get("score")
+        lean = ("偏多" if (score or 50) >= 60 else "偏空" if (score or 50) <= 40 else "中性")
         out.append({"name": "S2 儀表", "value":
-                    f"{score:.0f}/100" if score is not None else "—",
-                    "read": LONG if (score or 50) >= 60 else
-                            SHORT if (score or 50) <= 40 else NEUTRAL,
-                    "note": "多空儀表分數（>60 偏多 / <40 偏空）"})
+                    f"{score:.0f}/100 · {lean}" if score is not None else "—",
+                    # Drawn as a dot, never an arrow: the meter measured NET
+                    # NEGATIVE, and an arrow on this card reads as a call.
+                    "read": NEUTRAL,
+                    "note": "實測扣成本後為負（毛利 +0.164 ATR < 成本 0.772 ATR）—— 只當參考"})
     except Exception:  # noqa: BLE001
         pass
     try:
