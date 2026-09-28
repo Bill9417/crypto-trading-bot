@@ -881,6 +881,10 @@ def scan(symbols: list = None, now: float = None, store: dict = None,
                       "tier": row.get("tier")})
         except Exception as exc:  # noqa: BLE001 — bookkeeping never blocks an alert
             print(f"[crowd] followthrough note failed: {exc}")
+        # The tier AS IT WAS when the alert fired — the run so far, the
+        # size and rank at that moment — so the book can score ⭐/✦ apart
+        # from the rest without re-grading history with hindsight.
+        row["quality"] = quality(row, hits=run_length(store["recent"], row["symbol"]), now=now)
         # Everything the board shows is scored later, so the record is over
         # the same events the reader saw — not a cleaner subset.
         crowd_outcomes.note(store, row)
@@ -1076,6 +1080,69 @@ def balanced(rows: list, limit: int, bear_share: float = 1 / 3) -> list:
 # it (the book scores it), the strip stops showing it.
 SHOW_MAX_AGE_H = float(os.getenv("CROWD_SHOW_MAX_AGE_H", "48"))
 
+# ── 🏅 QUALITY — which pile-ups to read first ────────────────────────────
+# Owner, 2026-09-28: 「there are so many coin but i wanna if it is a high
+# quality one then it should be special … like high confidence」. A 98th-
+# percentile gate over ~320 symbols fires on ~1% of them every sweep BY
+# CONSTRUCTION, so an ordinary day puts ~50 coins on the board. The tier is
+# three facts a reader can check on the tile:
+#
+#   rare        top 0.5% of the coin's OWN history (the board's gate is 2%)
+#   big         ≥ $10M of open interest — below it one account can BE the crowd
+#   persistent  the radar fired on it again in a later sweep. Independent in
+#               TIME, which counting horizons is not: a 24h window contains the
+#               2h spike, so "four windows agree" is one event seen four times.
+#
+# ⭐ top = all three, ✦ good = two, and both need the latest alert inside
+# QUALITY_FRESH_H. None of the three was chosen because it predicts price —
+# nothing on this board has been shown to. So the tier is stamped on the row
+# AT ALERT TIME and carried into crowd_outcomes, which scores each tier on its
+# own: the tile says 高品質 (the facts) and never 高信心 (a claim) until that
+# record exists. Measured on the live board 2026-09-28: 2 top, 12 good, 46
+# neither, out of 60.
+QUALITY_RARE_PCTILE = float(os.getenv("CROWD_Q_RARE", "99.5"))
+QUALITY_MIN_NOTIONAL = float(os.getenv("CROWD_Q_NOTIONAL", "10000000"))
+QUALITY_MIN_HITS = int(os.getenv("CROWD_Q_HITS", "2"))
+QUALITY_FRESH_H = float(os.getenv("CROWD_Q_FRESH_H", "6"))
+
+
+def quality(row: dict, hits: int = None, now: float = None) -> dict:
+    """{"tier": "top" | "good" | None, "rare", "big", "persistent", "fresh"}.
+
+    Each flag is a fact about the row, and None when the reading behind it is
+    missing — a coin whose notional was never recorded is unmeasured, not
+    small, and must not be graded as if it were."""
+    pct, notional = row.get("pctile"), row.get("notional")
+    hits = row.get("hits") if hits is None else hits
+    ts = row.get("ts")
+    flags = {
+        "rare": None if pct is None else pct >= QUALITY_RARE_PCTILE,
+        "big": None if notional is None else notional >= QUALITY_MIN_NOTIONAL,
+        "persistent": None if hits is None else hits >= QUALITY_MIN_HITS,
+        "fresh": None if not ts or now is None else (now - ts) <= QUALITY_FRESH_H * 3600,
+    }
+    met = sum(1 for k in ("rare", "big", "persistent") if flags[k])
+    tier = None
+    if flags["fresh"]:
+        tier = "top" if met == 3 else ("good" if met == 2 else None)
+    return {"tier": tier, **flags}
+
+
+def run_length(rows: list, symbol: str, gap: float = None) -> int:
+    """How many alerts are in `symbol`'s current run — the chaining
+    episodes() uses, for one symbol, at alert time."""
+    gap = EPISODE_GAP_SEC if gap is None else gap
+    ts = sorted((r.get("ts") or 0 for r in rows or [] if r.get("symbol") == symbol),
+                reverse=True)
+    if not ts:
+        return 0
+    n = 1
+    for newer, older in zip(ts, ts[1:], strict=False):   # pairs, one shorter by design
+        if newer - older > gap:
+            break
+        n += 1
+    return n
+
 
 def web_view(store: dict = None, limit: int = None, now: float = None) -> dict:
     """Every episode by default, newest first.
@@ -1103,6 +1170,10 @@ def web_view(store: dict = None, limit: int = None, now: float = None) -> dict:
     # move its "first alert" to whatever survived the cut.
     eps = [r for r in episodes(store.get("recent"))
            if now - (r.get("ts") or 0) <= SHOW_MAX_AGE_H * 3600]
+    for r in eps:
+        # As it stands NOW (the run so far, the latest alert's age) — the
+        # stamp inside the row is the at-alert tier the book scores.
+        r["quality"] = quality(r, now=now)
     bear_n = sum(1 for r in eps if r.get("state") in BEARISH)
     return {
         "recent": eps if limit is None else balanced(eps, limit),
@@ -1120,6 +1191,12 @@ def web_view(store: dict = None, limit: int = None, now: float = None) -> dict:
         "read_zh": READ_ZH,
         "head_zh": HEAD_ZH,
         "spans_h": list(SPANS_H),
+        # The rule, from here and nowhere else: the tile prints these numbers
+        # rather than carrying its own copy of the thresholds.
+        "quality_rule": {"rare_pctile": QUALITY_RARE_PCTILE,
+                         "min_notional": QUALITY_MIN_NOTIONAL,
+                         "min_hits": QUALITY_MIN_HITS,
+                         "fresh_h": QUALITY_FRESH_H},
     }
 
 

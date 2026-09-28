@@ -757,6 +757,30 @@
         .oi-chip.bull, .zn-chip.long { border-color: color-mix(in srgb, var(--long) 42%, transparent); }
         .oi-chip.bear, .zn-chip.sell { border-color: color-mix(in srgb, var(--short) 42%, transparent); }
         .oi-chip.stale { opacity: .55; }
+        /* ⭐ 高品質 — pile-ups that meet all three of the radar's quality facts
+           (crowd_radar.quality): a featured row above the strip, in gold, with
+           the facts that earned the place printed on the tile itself. ✦ marks
+           the ones meeting two. The border keeps the read's colour on ✦
+           tiles; only ⭐ trades it for gold. */
+        .oi-top { margin: 0 0 10px; }
+        .oi-top-h { display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; margin: 0 0 6px 2px;
+            font-size: .76rem; font-weight: 900; color: var(--wolf-gold); letter-spacing: .02em; }
+        .oi-top-h small { font-size: .68rem; font-weight: 600; color: var(--wolf-muted); letter-spacing: 0; }
+        .oi-chip.q-top { width: 264px; border: 1.5px solid color-mix(in srgb, var(--wolf-gold) 75%, transparent);
+            background: linear-gradient(160deg, color-mix(in srgb, var(--wolf-gold) 11%, transparent), rgba(255,255,255,.03) 62%);
+            box-shadow: 0 0 24px -10px var(--wolf-gold); }
+        .q-ribbon { display: flex; align-items: center; gap: 6px; margin: -9px -11px 8px; padding: 5px 11px;
+            border-bottom: 1px solid color-mix(in srgb, var(--wolf-gold) 35%, transparent);
+            background: color-mix(in srgb, var(--wolf-gold) 14%, transparent); border-radius: 11px 11px 0 0;
+            font-size: .72rem; font-weight: 900; color: var(--wolf-gold); letter-spacing: .03em;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .q-facts { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 2px; }
+        .q-fact { font-size: .68rem; font-weight: 800; padding: 1px 7px; border-radius: 999px; white-space: nowrap;
+            color: var(--wolf-gold); border: 1px solid color-mix(in srgb, var(--wolf-gold) 40%, transparent);
+            background: color-mix(in srgb, var(--wolf-gold) 8%, transparent); }
+        .q-mark { color: var(--wolf-gold); font-weight: 900; }
+        .q-line { font-size: .68rem; font-weight: 800; color: var(--wolf-gold); margin-top: 2px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .oc-top { display: flex; align-items: center; gap: 5px; font-size: .82rem; font-weight: 800; min-width: 0; }
         /* The coin's name never gives way to the pill beside it. */
         .oc-top b { flex: 0 1 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -6696,6 +6720,7 @@
                 <div class="oi-tools">
                     <div class="seg-btns" id="oi-filter" aria-label="篩選">
                         <button type="button" class="on" data-f="">全部</button>
+                        <button type="button" data-f="q">⭐ 精選</button>
                         <button type="button" data-f="build">建倉</button>
                         <button type="button" data-f="unwind">平倉</button>
                     </div>
@@ -6703,6 +6728,8 @@
                 </div>
             </div>
             <div class="oi-meta" id="oi-meta"></div>
+            <!-- ⭐ 高品質 — all three of the radar's quality facts. -->
+            <div id="oi-top" class="oi-top"></div>
             <div id="oi-row" class="chip-strip">
                 <div class="card-foot">等待下一次掃描…</div>
             </div>
@@ -6789,8 +6816,17 @@
                 }
                 return T('多空比 ', 'L/S ') + Number(r.ratio).toFixed(2) + where;
             }
+            // The facts that earned a tier, as the tile prints them.
+            function qFacts(r) {
+                var q = r.quality || {}, out = [];
+                if (q.rare) out.push('🔥 ' + T('前 ', 'top ') + Math.max(0.1, 100 - (r.pctile || 0)).toFixed(1) + '%');
+                if (q.big) out.push('💰 ' + usd(r.notional) + ' OI');
+                if (q.persistent) out.push('🔁 ' + T('觸發 ', 'fired ') + r.hits + T(' 次', '×'));
+                return out;
+            }
             function chip(r, gate) {
                 var m = READ[r.state] || {zh: r.state, en: r.state, ico: '•', bull: true, build: true};
+                var qt = (r.quality || {}).tier, facts = qt ? qFacts(r) : [];
                 var base = (r.symbol || '').replace(/USDT$/, '');
                 var rare = Math.max(0.1, 100 - (r.pctile || 0));
                 // The meter is the RANK inside the shown band: just over the
@@ -6826,11 +6862,19 @@
                         '</div>';
                 }
                 return '<a href="/coin/' + encodeURIComponent(base) + '" class="oi-chip ' +
-                    (m.bull ? 'bull' : 'bear') + (stale ? ' stale' : '') + '" data-state="' + esc(r.state) + '"' + attrs + '>' +
-                    '<div class="oc-top"><b>' + esc(base) + '</b><span>' + m.ico + '</span>' +
+                    (m.bull ? 'bull' : 'bear') + (stale ? ' stale' : '') +
+                    (qt === 'top' ? ' q-top' : qt === 'good' ? ' q-good' : '') + '" data-state="' + esc(r.state) + '"' + attrs + '>' +
+                    // THE FACTS, never a grade: 高品質 names what the tile met
+                    // (crowd_radar.quality). 高信心 would claim an outcome the
+                    // forward book has not measured yet.
+                    (qt === 'top' ? '<div class="q-ribbon">⭐ ' + T('高品質', 'High quality') + ' · ' + esc(lab(m)) + '</div>' : '') +
+                    '<div class="oc-top">' + (qt === 'good' ? '<span class="q-mark">✦</span>' : '') +
+                        '<b>' + esc(base) + '</b><span>' + m.ico + '</span>' +
                         (r.tier ? '<span class="oc-tier">' + esc(r.tier) + '</span>' : '') + '</div>' +
                     '<div class="oc-oi">' + pct(r.oi_pct) + '<small>OI · ' + win(r) + '</small></div>' +
                     '<div class="oc-read">' + esc(lab(m)) + '</div>' +
+                    (qt === 'top' ? '<div class="q-facts">' + facts.map(function (f) { return '<span class="q-fact">' + esc(f) + '</span>'; }).join('') + '</div>' : '') +
+                    (qt === 'good' ? '<div class="q-line">✦ ' + esc(facts.join(' · ')) + '</div>' : '') +
                     horizons(r) +
                     '<div class="oc-meter" title="' + esc(T('罕見度：跟自己近 10 天比的排名', 'rarity: rank against its own last 10 days')) +
                         '"><i style="width:' + w.toFixed(0) + '%"></i></div>' +
@@ -6891,7 +6935,29 @@
                             Number(bk.squeeze_median_pct).toFixed(2) + '%（n=' + bk.squeeze_n + '）' +
                             T(' —— 這就是「燃料」實際燒了多少。', ' — how much of the fuel actually burned.') + '</div>' : '')
                      : '<div class="card-foot" style="opacity:.8">' +
-                        T('還沒有結案的樣本 —— 第一批 1h 結果會在下一次堆積後一小時出現。', 'Nothing settled yet — the first 1h results arrive an hour after the next pile-up.') + '</div>');
+                        T('還沒有結案的樣本 —— 第一批 1h 結果會在下一次堆積後一小時出現。', 'Nothing settled yet — the first 1h results arrive an hour after the next pile-up.') + '</div>') +
+                    tierRecord(bk);
+            }
+            /* ⭐ / ✦ scored apart. The only road from 高品質 (the facts) to a
+               stronger word is this table showing the tier did better than
+               the rest, at the same horizon, past the same sample floor. */
+            function tierRecord(bk) {
+                var q = bk.quality;
+                if (!q) return '';
+                var h = (q.top || q.good || q.none || {}).h || 4, min = bk.min_n || 30;
+                var seen = ['top', 'good'].some(function (t) { return q[t] && q[t].n; });
+                if (!seen) return '<div class="card-foot">⭐ ' +
+                    T('高品質與 ✦ 從今天起分開記分；滿 ', 'High quality and ✦ are scored apart from today; below ') + min +
+                    T(' 筆之前不下結論 —— 它們是不是比其他堆積好，要等紀錄說。', ' events there is no verdict — whether they beat the rest is for the record to say.') + '</div>';
+                var TIER = [['top', '⭐ ' + T('高品質', 'High quality')], ['good', '✦ ' + T('符合兩項', 'two of three')], ['none', T('其他', 'the rest')]];
+                return '<div class="card-foot" style="margin-top:8px">⭐ <b>' + T('分級的成績', 'By tier') + '</b> · ' + h + T('h 後', 'h after') + '</div>' +
+                    '<div class="rec-wrap"><table class="rec-t"><thead><tr><th>' + T('等級', 'tier') + '</th>' +
+                    ORDER.map(function (st) { return '<th>' + READ[st].ico + ' <span>' + esc(lab(READ[st])) + '</span></th>'; }).join('') +
+                    '</tr></thead><tbody>' +
+                    TIER.map(function (t) {
+                        var row = q[t[0]] || {states: {}};
+                        return '<tr><td>' + t[1] + '</td>' + ORDER.map(function (st) { return cell(st, row.states[st]); }).join('') + '</tr>';
+                    }).join('') + '</tbody></table></div>';
             }
             // BOTH SIDES AT THE FRONT. Long builds outnumber short ones about 5
             // to 1, so a strip in time order buries every short build behind
@@ -6907,21 +6973,49 @@
                 }
                 return out;
             }
+            /* The ⭐ row. Its header states the rule — the thresholds come from
+               the server (crowd_radar.QUALITY_*), never a copy here — and says
+               in so many words that it is a filter, not a win rate. */
+            function featured(d, tops, gate) {
+                var box = document.getElementById('oi-top'); if (!box) return;
+                var q = d.quality_rule;
+                if (!q) { box.innerHTML = ''; return; }    // a server without tiers: say nothing
+                var rule = T('罕見（前 ', 'rare (top ') + (100 - q.rare_pctile).toFixed(1) + '%）+ ' +
+                    T('規模（≥ ', 'size (≥ ') + usd(q.min_notional) + ' OI）+ ' +
+                    T('持續（觸發 ≥ ', 'persistent (fired ≥ ') + q.min_hits + T(' 次）', '×)') +
+                    T('，最新一次在 ', ', last alert within ') + q.fresh_h + T(' 小時內', 'h');
+                box.innerHTML = '<div class="oi-top-h">⭐ ' + T('高品質', 'High quality') + ' <small>= ' + esc(rule) +
+                    T(' —— 是篩選條件，不是勝率', ' — a filter, not a win rate') + '</small></div>' +
+                    (tops.length
+                        ? '<div class="chip-strip">' + tops.map(function (r) { return chip(r, gate); }).join('') + '</div>'
+                        : '<div class="card-foot">' + T('目前沒有同時符合三項的堆積 —— 符合兩項的在下面標 ✦。',
+                                                      'Nothing meets all three right now — the ones meeting two are marked ✦ below.') + '</div>');
+            }
             function paint() {
                 var d = last; if (!d) return;
                 var row = document.getElementById('oi-row'), meta = document.getElementById('oi-meta');
                 var rows = d.recent || [], gate = Number(d.pctile_gate) || 98;
-                var shown = interleave(rows.filter(function (r) {
-                    var m = READ[r.state]; if (!filter || !m) return true;
+                function tierOf(r) { return (r.quality || {}).tier || null; }
+                function passes(r) {
+                    var m = READ[r.state]; if (!filter || filter === 'q' || !m) return true;
                     return filter === 'build' ? m.build : !m.build;
-                }));
+                }
+                // ⭐ gets its own row; the strip leads with ✦, then the rest,
+                // each group alternating sides.
+                var tops = interleave(rows.filter(function (r) { return tierOf(r) === 'top' && passes(r); }));
+                var goods = rows.filter(function (r) { return tierOf(r) === 'good' && passes(r); });
+                var others = filter === 'q' ? [] : rows.filter(function (r) { return !tierOf(r) && passes(r); });
+                var shown = interleave(goods).concat(interleave(others));
+                featured(d, tops, gate);
                 if (!rows.length) {
                     row.innerHTML = '<div class="card-foot">' +
                         T('目前沒有異常堆積 —— 只有排進自己近 10 天前 ', 'No unusual build right now — only moves in the top ') +
                         (100 - gate).toFixed(0) + T('%、且幅度 ≥', '% of their own last 10 days and ≥') + (d.min_oi_pct || 5) +
                         T('% 才會列出。空的是常態。', '% are listed. Empty is normal.') + '</div>';
                 } else if (!shown.length) {
-                    row.innerHTML = '<div class="card-foot">' + T('這一類目前沒有 —— 換個篩選看看。', 'None of this kind right now — try another filter.') + '</div>';
+                    row.innerHTML = '<div class="card-foot">' + (filter === 'q'
+                        ? T('目前沒有符合兩項的堆積（✦）。', 'Nothing meets two of the three right now (✦).')
+                        : T('這一類目前沒有 —— 換個篩選看看。', 'None of this kind right now — try another filter.')) + '</div>';
                 } else {
                     row.innerHTML = wolfCapped(shown.map(function (r) { return chip(r, gate); }), OI_CAP, 'oi-row');
                     // The strip was rebuilt from a poll that can be minutes old;
@@ -6930,7 +7024,10 @@
                 }
                 var counts = {}; rows.forEach(function (r) { counts[r.state] = (counts[r.state] || 0) + 1; });
                 var ls = d.last_scan || {};
-                meta.innerHTML = ORDER.map(function (st) {
+                var nTop = rows.filter(function (r) { return tierOf(r) === 'top'; }).length,
+                    nGood = rows.filter(function (r) { return tierOf(r) === 'good'; }).length;
+                meta.innerHTML = (d.quality_rule ? '<span class="q-mark">⭐ <b>' + nTop + '</b> · ✦ <b>' + nGood + '</b></span>' : '') +
+                    ORDER.map(function (st) {
                     return '<span>' + READ[st].ico + ' <b>' + (counts[st] || 0) + '</b> ' + esc(lab(READ[st])) + '</span>';
                 }).join('') +
                     (ls.checked ? '<span>' + T('掃描 ', 'scanned ') + '<b>' + ls.checked + '</b>' + T(' 檔', '') + '</span><span>' + ago(ls.ts) + '</span>' : '') +
@@ -6951,6 +7048,10 @@
                     .catch(function (e) { console.error('[oi] paint failed', e); });
             }
             var bar = document.getElementById('oi-filter');
+            // Built here, in both languages: the phrase table has no entry for
+            // a label that was coined on 2026-09-28.
+            var qb = bar && bar.querySelector('[data-f="q"]');
+            if (qb) qb.textContent = '⭐ ' + T('精選', 'Top picks');
             function mark() {
                 Array.prototype.forEach.call(bar.querySelectorAll('button'), function (b) {
                     b.classList.toggle('on', (b.getAttribute('data-f') || '') === filter);

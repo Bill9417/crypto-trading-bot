@@ -52,6 +52,8 @@ FOLLOW_UP = {
     "longs_closing": False,
 }
 BUILDS = ("longs_opening", "shorts_opening")
+# crowd_radar.quality() tiers, scored apart (see summary()).
+QUALITY_TIERS = ("top", "good", "none")
 
 
 def _blank() -> dict:
@@ -82,6 +84,10 @@ def note(store: dict, row: dict) -> bool:
         "ts": float(row["ts"]), "oi_pct": row.get("oi_pct"),
         "px_pct": row.get("px_pct"), "pctile": row.get("pctile"),
         "tier": row.get("tier"), "notional": row.get("notional"),
+        # ⭐ "top" / ✦ "good" / "none" as stamped when the alert fired; None
+        # for a row recorded before tiers existed — unrated, not "none".
+        "quality": (((row.get("quality") or {}).get("tier") or "none")
+                    if "quality" in row else None),
         "ret": {},
     }
     return True
@@ -242,6 +248,21 @@ def summary(store: dict, horizon_for_verdict: int = 4) -> dict:
         cells = {h: _cell(s, v) for h, v in hs.items()}
         states[s] = {"h": cells,
                      "verdict_zh": verdict_zh(s, cells[str(horizon_for_verdict)])}
+    # The same cells, per quality tier — the only way 高品質 can ever earn a
+    # stronger word than a list of facts. Rows recorded before tiers existed
+    # carry quality None and sit in no tier rather than inflating "none".
+    tiers = {}
+    for q in QUALITY_TIERS:
+        tq = {s: [] for s in FOLLOW_UP}
+        for e in rows:
+            if e.get("quality") != q or e.get("state") not in tq:
+                continue
+            v = (e.get("ret") or {}).get(str(horizon_for_verdict))
+            if isinstance(v, (int, float)):
+                tq[e["state"]].append(float(v))
+        tiers[q] = {"h": horizon_for_verdict,
+                    "n": sum(len(v) for v in tq.values()),
+                    "states": {s: _cell(s, v) for s, v in tq.items()}}
     squeezes = [e for e in book["closed"] if e.get("state") in BUILDS
                 and isinstance(e.get("max_up"), (int, float))]
     return {
@@ -258,6 +279,7 @@ def summary(store: dict, horizon_for_verdict: int = 4) -> dict:
                 [-e["max_dn"] if e["state"] == "longs_opening" else e["max_up"]
                  for e in squeezes]), 2) if squeezes else None),
         "squeeze_n": len(squeezes),
+        "quality": tiers,
     }
 
 
