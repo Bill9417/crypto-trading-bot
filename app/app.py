@@ -1959,6 +1959,25 @@ def _record_login_fail(ip: str) -> None:
     _login_fails.setdefault(ip, []).append(datetime.now().timestamp())
 
 
+def _mask_user(name) -> str:
+    """Enough of a username to tell accounts apart in a log, not to reuse."""
+    n = str(name or "")
+    return (n[:2] + "***") if n else "(blank)"
+
+
+def _log_login(outcome: str, username, ip: str, reason: str = "") -> None:
+    """One line per login attempt, to app.log.
+
+    2026-09-28, owner: 「why can't I login with my account」. The login route
+    wrote nothing anywhere, so a lockout, a wrong password, an account that
+    only exists on the OTHER copy's user DB and a signed-out device all looked
+    the same from here. The password is never logged; the username is masked;
+    the IP is the one the limiter counts, so the log also shows whether the
+    Funnel's clients arrive as themselves or all as 127.0.0.1."""
+    print(f"[login] {outcome} user={_mask_user(username)} ip={ip}" + (f" ({reason})" if reason else ""),
+          flush=True)
+
+
 # ── public landing page (the promo surface — NO login) ──────────────────────
 # Everything else on this site is behind auth, so a shared link used to dump
 # visitors on a bare login form. /welcome is the shareable front door: what
@@ -2047,6 +2066,8 @@ def login():
     if request.method == 'POST':
         ip = request.remote_addr or "unknown"
         if _login_blocked(ip):
+            _log_login("BLOCKED", request.form.get('username'), ip,
+                       f"{LOGIN_MAX_FAILS}+ failures in {LOGIN_WINDOW_SEC // 60} min")
             flash('Too many failed attempts. Try again in a few minutes.', 'danger')
             return render_template("login.html", registration_enabled=ALLOW_PUBLIC_REGISTRATION,
                                    invite_url=_invite_url()), 429
@@ -2068,9 +2089,11 @@ def login():
             user.last_login_ip = ip
             db.session.commit()
             login_user(user)
+            _log_login("ok", username, ip)
             return redirect(url_for('index'))
         else:
             _record_login_fail(ip)
+            _log_login("FAILED", username, ip, "no such user" if user is None else "wrong password")
             flash('Login failed. Check your username and password.', 'danger')
 
     return render_template("login.html", registration_enabled=ALLOW_PUBLIC_REGISTRATION,
