@@ -192,11 +192,11 @@ def basis() -> dict:
     MIN/MAX_STOP_PCT means no trade at all rather than an invented one."""
     import zones
     return F.basis({
-        "entry": "訊號那根 K 的收盤價（實際成交會有價差，已用滑價估算）",
+        "entry": F.S4O.FIRE_ENTRY_ZH,
         "sl": "區間另一側再加緩衝（結構性停損；距離不在 "
               f"{zones.MIN_STOP_PCT * 100:.1f}%–{zones.MAX_STOP_PCT * 100:.1f}% "
               "之間就不進場）",
-        "tp": f"停損距離 × {zones.TP_R:g}",
+        "tp": f"訊號價 ± 停損距離 × {zones.TP_R:g}（價位固定；R 從發出價重算）",
         # Which of the indicator's two signals is recorded, and since when —
         # the lifetime tally before this date holds both kinds.
         "kinds": ("只記錄「反彈守住」；突破訊號自 " + zones.KINDS_SINCE +

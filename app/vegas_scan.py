@@ -72,6 +72,7 @@ def scan(client, symbols: list, state: dict = None, now: float = None,
     # gate in turn distinguishes a quiet market from a broken pipeline, which
     # is the entire reason this breakdown exists.
     funnel = {"reclaim": 0, "turn": 0, "buyer": 0, "surge": 0, "atr": 0}
+    t0 = time.monotonic()
     for sym in syms:
         try:
             rows = client.call("fetch_ohlcv", sym, V.TIMEFRAME, None, CANDLES)
@@ -83,6 +84,24 @@ def scan(client, symbols: list, state: dict = None, now: float = None,
         checked += 1
         sig = V.consider(sym, rows, state, now)
         if sig:
+            # WHEN THE ALERT EXISTED, and at what price. The signal is a CLOSED
+            # 1h candle but the alert is published when this pass reaches it;
+            # owner, 2026-09-28, on MARSCOIN 「警報後 +11.89%」 fired 49 min after
+            # its candle: "it a lil bit cheat". A move in that gap was never
+            # available to anyone, so the card and the book measure from here.
+            # rows[-1] is the forming candle — its close is the price now.
+            try:
+                sig["fire_px"] = float(rows[-1][4])
+            except (TypeError, ValueError, IndexError):
+                sig["fire_px"] = None
+            # …and WHEN: this symbol's own moment, not the pass's start. A
+            # pass reads 180 symbols in about a minute, so `now` was up to a
+            # minute early — XLM, 2026-09-28, was stamped 21:03:51 and went
+            # out at 21:04:48, and 「晚 N 分」 read a minute short.
+            t_fire = now + (time.monotonic() - t0)
+            sig["fired_ts"] = t_fire
+            bar_close = (sig.get("ts") or 0) / 1000.0 + _tf_seconds(V.TIMEFRAME)
+            sig["fire_lag_s"] = round(t_fire - bar_close) if sig.get("ts") else None
             for g in funnel:
                 funnel[g] += 1
             fired.append(sig)
@@ -118,19 +137,34 @@ def scan(client, symbols: list, state: dict = None, now: float = None,
             "errors": errors, "signals": fired, "funnel": funnel}
 
 
+def _tf_seconds(tf: str) -> int:
+    return int(tf[:-1]) * {"m": 60, "h": 3600, "d": 86400}[tf[-1]]
+
+
+def _due(last: float, now: float) -> bool:
+    """Once per CLOSED candle: the first sweep of each RUN_EVERY_SEC bucket.
+
+    It was "RUN_EVERY_SEC since the last run", which drifts to any phase of the
+    hour — measured 2026-09-28, the live signals fired 34-49 min after their
+    candle closed (median 41), and every card counted that gap as the alert's
+    gain. Buckets are epoch-aligned, and so are the exchange's 1h candles, so
+    the first sweep after each close (~4 min past the hour) is the one that
+    runs."""
+    return int(now // RUN_EVERY_SEC) > int((last or 0) // RUN_EVERY_SEC)
+
+
 def is_due(now: float = None) -> bool:
     """Whether a pass is owed. Exposed so the caller can avoid BUILDING the
-    universe (a fetch_tickers call) on the eleven sweeps an hour that would
-    only discard it."""
+    universe (a fetch_tickers call) on the sweeps that would only discard it."""
     now = now if now is not None else time.time()
-    return now - (load().get("ran_ts") or 0) >= RUN_EVERY_SEC
+    return _due(load().get("ran_ts") or 0, now)
 
 
 def tick(client, symbols: list, now: float = None, force: bool = False) -> dict:
     """Called from the S2 sweep. Self-paces to RUN_EVERY_SEC."""
     now = now if now is not None else time.time()
     state = load()
-    if not force and now - (state.get("ran_ts") or 0) < RUN_EVERY_SEC:
+    if not force and not _due(state.get("ran_ts") or 0, now):
         return {"skipped": "not due"}
     result = scan(client, symbols, state, now, on_fire=O.note)
     save(state)
@@ -154,6 +188,20 @@ def web_view(state: dict = None, limit: int = 20) -> dict:
     # A silent key collision between two dicts that both mean "recent" is not
     # visible at either call site, so the fields are named explicitly instead.
     ov = O.web_view(limit=limit)
+
+    def _anchored(rs):
+        # The fire price when the row has one; rows recorded before it existed
+        # fall back to the candle close, and `anchor_basis` says which.
+        out = []
+        for r in rs or []:
+            r = dict(r)
+            fp = r.get("fire_px")
+            r["anchor_px"] = fp if fp else r.get("close")
+            r["anchor_basis"] = "fire" if fp else "close"
+            out.append(r)
+        return out
+    rows = _anchored(rows)
+    ov = dict(ov, open=_anchored(ov.get("open")))
     return {
         # The DISPLAY list is the scan's, because it is the one that holds a
         # signal from the moment it fires.

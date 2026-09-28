@@ -2,7 +2,7 @@
 📓 隧道上方爆量 forward record — what actually happened after each alert.
 
 A THIN WRAPPER over vegas_outcomes, not a copy. That module already owns the
-settle logic — next-bar entry, forward % at fixed horizons, mean AND median —
+settle logic — alert-time entry, forward % at fixed horizons, mean AND median —
 and every function there takes an explicit store path and horizon tuple. A
 second implementation of "walk the candles and see what happened" is how two
 books start disagreeing about what a win is.

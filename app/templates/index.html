@@ -2939,6 +2939,21 @@
         });
         return best && best[1] > 0 ? best : null;
     };
+    /* The move BEFORE the alert existed (owner, 2026-09-28, on a tile reading
+       警報後 +11.89% for a signal published 49 min after its candle: 「It a lil
+       bit cheat」). `from` is the price the setup was read at, `fire` the price
+       when the alert went out. Every since-alert figure starts at `fire`; this
+       is the gap nobody following could have traded, shown on its own. Signed
+       by side (+ = the signal's way). '' when either price is missing. */
+    window.wolfPreAlert = function (from, fire, side, lagS) {
+        var a = Number(from), b = Number(fire);
+        if (!(a > 0) || !(b > 0)) return '';
+        var T = window.wolfT || function (zh) { return zh; };
+        var pre = (b - a) / a * 100 * (side === 'short' ? -1 : 1);
+        var lag = lagS == null || !isFinite(Number(lagS)) ? null : Math.round(Number(lagS) / 60);
+        return T('發出前已走 ', 'before the alert ') + (pre >= 0 ? '+' : '') + pre.toFixed(2) + '%' +
+            (lag == null ? '' : ' · ' + T('晚 ' + lag + ' 分', lag + ' min late'));
+    };
     window.wolfSigCard = function (c) {
         function esc(t) { return window.wolfEsc(t); }
         // `sinceInvert` is for DOWNSIDE shapes: a fall is the thing working,
@@ -5392,8 +5407,13 @@
                     read: (loud?'🔥 爆量':'⚡ 隧道上方') + (r.tracked?' 🔖':''),
                     age: ago(r.fired_ts),
                     meta: '<span class="sig-dim">15m 位置 · 5m 確認' +
-                          (r.age_s!=null?(' · 延遲 '+r.age_s+'s'):'') + '</span>',
-                    anchorLabel: '確認價', anchorPx: r.price, livePx: r.live_px,
+                          (r.age_s!=null?(' · 延遲 '+r.age_s+'s'):'') + '</span>' +
+                          (r.anchor_basis === 'fire' && wolfPreAlert(r.price, r.fire_px, r.side, r.fire_lag_s)
+                              ? '<span class="sig-hits sig-last">' + esc(wolfPreAlert(r.price, r.fire_px, r.side, r.fire_lag_s)) + '</span>' : ''),
+                    // From when the alert existed (anchor_px = the price at the 5m
+                    // confirmation), not the 15m close it was read at.
+                    anchorLabel: r.anchor_basis === 'fire' ? wolfT('發出時', 'at alert') : '確認價',
+                    anchorPx: r.anchor_px || r.price, livePx: r.live_px,
                     since: r.since_pct == null ? null : r.since_pct,
                     side: r.side,
                     rows: [
@@ -5754,8 +5774,10 @@
                     // stayed Chinese for an English reader.
                     read: T(long ? '三買' : '三賣', long ? '3rd buy' : '3rd sell'),
                     age: wolfAgo(r.fired_ts),
-                    anchorLabel: T('訊號日收盤','signal close'),
-                    anchorPx: r.price, livePx: r.live_px,
+                    // From the price as the daily sweep published it (≥00:25
+                    // UTC); rows from before that fall back to the day's close.
+                    anchorLabel: r.anchor_basis === 'fire' ? T('發出時', 'at alert') : T('訊號日收盤','signal close'),
+                    anchorPx: r.anchor_px || r.price, livePx: r.live_px,
                     anchorNone: T('沒有記錄價','no recorded price'),
                     since: r.since_pct,
                     // THE REAL SIDE. A hardcoded 'long' here is the exact bug
@@ -5897,14 +5919,24 @@
                 // the same fields a trade idea would and deliberately withholds
                 // the ones that would make it look like one. The live price is
                 // here to show DECAY — how stale the read is — not opportunity.
+                // FROM WHEN THE ALERT EXISTED (anchor_px = the price at fire).
+                // The candle closes on the hour; the alert is published when the
+                // scan reaches it, and a move in that gap was never available to
+                // anyone following — it is shown as its own chip, never counted
+                // as 警報後. Rows from before fire_px fall back to the close and
+                // are labelled that way.
+                var fired = r.anchor_basis === 'fire';
+                var pre = fired ? wolfPreAlert(r.close, r.fire_px, r.side, r.fire_lag_s) : '';
                 return wolfSigCard({ star: r._star || null,
                     id: r.symbol || r.base, base: esc(r.base||''),
                     href: '/coin/'+encodeURIComponent(r.base||''),
                     colour: col, glow: loud ? 'rgba(229,181,103,.12)' : 'rgba(74,222,128,.11)',
                     read: (loud?'🔥 爆量':'🌊 隧道翻多'),
                     age: ago(r.fired_ts),
-                    meta: '<span class="sig-dim">1 小時線 · EMA200 翻正</span>',
-                    anchorLabel: '訊號收盤', anchorPx: r.close, livePx: r.live_px,
+                    meta: '<span class="sig-dim">1 小時線 · EMA200 翻正</span>' +
+                        (pre ? '<span class="sig-hits sig-last">' + esc(pre) + '</span>' : ''),
+                    anchorLabel: fired ? wolfT('發出時', 'at alert') : '訊號收盤',
+                    anchorPx: r.anchor_px || r.close, livePx: r.live_px,
                     since: r.since_pct == null ? null : r.since_pct,
                     side: r.side,
                     rows: [
@@ -6183,6 +6215,11 @@
             }
             function chip(z, closed, featured) {
                 var sell = z.side === 'short', open = z.state === 'open', top = isTop(z);
+                // `entry` is the price when the alert went out on rows recorded
+                // since 2026-09-28 (entry_basis 'fire_px'); older rows entered at
+                // the candle close and say nothing extra.
+                var fired = z.entry_basis === 'fire_px';
+                var pre = fired ? wolfPreAlert(z.plan_entry, z.fire_px || z.entry, z.side, z.fire_lag_s) : '';
                 var stop = z.stop_pct == null ? null : Number(z.stop_pct);
                 // null = the slope could not be fitted: says nothing, never 逆勢.
                 var trend = z.with_trend == null ? '' : (z.with_trend ? '<b>' + T('順勢', 'with trend') + '</b>' : '<span>' + T('逆勢', 'against trend') + '</span>');
@@ -6218,7 +6255,8 @@
                         status(z, closed) + '</div>' +
                     band(z) +
                     '<div class="oc-sub">' + T('區間 ', 'zone ') + px(z.zone_bottom) + '–' + px(z.zone_top) + '</div>' +
-                    '<div class="oc-sub">' + T('進 ', 'in ') + '<b>' + px(z.entry) + '</b> · ' + T('損 ', 'stop ') + px(z.sl) + '</div>' +
+                    '<div class="oc-sub">' + (fired ? T('發出價 ', 'at alert ') : T('進 ', 'in ')) + '<b>' + px(z.entry) + '</b> · ' + T('損 ', 'stop ') + px(z.sl) + '</div>' +
+                    (pre ? '<div class="oc-sub" title="' + esc(T('訊號收盤 ', 'signal close ') + px(z.plan_entry)) + '">' + esc(pre) + '</div>' : '') +
                     (risk ? '<div class="oc-sub">' + risk + '</div>' : '') +
                     '<div class="oc-sub">' + T('停利 ', 'target ') + px(z.tp) + (tail ? ' · ' + tail : '') + '</div>' +
                     live + '</a>';
@@ -6314,7 +6352,8 @@
                         ? T('反彈守住', 'level held only') : null],
                     ['已扣成本', d.costs],
                     ['同時最多', d.max_concurrent],
-                    ['沒空位略過', d.skipped_no_slot]
+                    ['沒空位略過', d.skipped_no_slot],
+                    ['發出時已失效', d.skipped_at_fire || null]
                 ]);
                 // The full evidence, folded: every replay cut with its
                 // interval, the target frontier and the entry-precision test.
@@ -6562,8 +6601,11 @@
                           // MIN_TOUCHES = 2 is a hard filter in breakout_flip's detect(),
                                   // so 「0 次測試」 describes a row that cannot exist —
                                   // it means the field did not arrive.
-                                  (f.touches == null ? '' : ' · ' + f.touches + ' 次測試') + '</span>',
-                    anchorLabel: '進場價', anchorPx: f.entry, livePx: f.live_px,
+                                  (f.touches == null ? '' : ' · ' + f.touches + ' 次測試') + '</span>' +
+                          (f.entry_basis === 'fire_px' && wolfPreAlert(f.plan_entry, f.fire_px || f.entry, f.side, f.fire_lag_s)
+                              ? '<span class="sig-hits sig-last">' + wolfEsc(wolfPreAlert(f.plan_entry, f.fire_px || f.entry, f.side, f.fire_lag_s)) + '</span>' : ''),
+                    anchorLabel: f.entry_basis === 'fire_px' ? wolfT('發出時', 'at alert') : '進場價',
+                    anchorPx: f.entry, livePx: f.live_px,
                     since: since(f), verdict: verdictFor(f), progress: tpProgress(f),
                     side: f.side, tp: f.tp,
                     rows: tradeRows(f),
@@ -6656,6 +6698,7 @@
                 var chips = wolfChips([
                     ['同時最多', d.max_concurrent],
                     ['沒空位略過', d.skipped_no_slot],
+                    ['發出時已失效', d.skipped_at_fire || null],
                     ['累計', wolfFig(st && st.net, {d: 1, unit: 'R'})]
                 ]);
                 var segGrid = wolfGrid(['分段', '樣本', '期望值', '信賴區間', '判定'],

@@ -311,7 +311,8 @@ def note(sig: dict, state: dict = None, now: float = None) -> dict:
     rows = [r for r in (state.get("recent") or [])
             if now - (r.get("fired_ts") or 0) <= RETAIN_HOURS * 3600]
     row = {k: sig.get(k) for k in ("symbol", "base", "side", "kind", "ts",
-                                   "price", "zg", "zd", "hub_n", "push")}
+                                   "price", "zg", "zd", "hub_n", "push",
+                                   "fire_px")}
     row["fired_ts"] = now
     # One row per symbol: a coin that fires again replaces its own row rather
     # than appearing twice on a board that shows one card per coin.
@@ -365,6 +366,12 @@ def web_view(state: dict = None, now: float = None) -> dict:
     for r in reads:
         if r.get("pos") in tally:
             tally[r["pos"]] += 1
+    # 警報後 starts when the alert existed: the price the sweep saw as it
+    # published (fire_px), not the daily close ~25+ min earlier. Rows from
+    # before fire_px fall back to that close, and anchor_basis says which.
+    rows = [dict(r, anchor_px=r.get("fire_px") or r.get("price"),
+                 anchor_basis="fire" if r.get("fire_px") else "close")
+            for r in rows]
     return {
         "rows": rows,
         "readings": sorted(reads, key=lambda r: -(r.get("dist") or 0)),

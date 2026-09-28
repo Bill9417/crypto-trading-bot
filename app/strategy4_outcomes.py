@@ -155,6 +155,72 @@ def record(signals: list, store: dict = None, now_ts: float = None) -> int:
     return added
 
 
+# ── the follower's plan ──────────────────────────────────────────────────────
+# From this date the flip and zone books enter at the alert-time price. Older
+# rows keep the candle-close entry they were recorded with (entry_basis None),
+# so the lifetime tally mixes the two until they age out — the page says so.
+FIRE_SINCE = "2026-09-28"
+FIRE_ENTRY_ZH = (f"發出警報那一刻的價格（{FIRE_SINCE} 起；之前的紀錄用訊號那根 K 的收盤價，"
+                 "平均樂觀約 0.1R）。發出時已失效的訊號（已過停損／停利，或停損距離不符規則）"
+                 "不發警報、不計分，只計數")
+
+
+def at_fire(plan: dict, fire_px, side: str = None,
+            stop_bounds: tuple = None) -> tuple:
+    """The trade someone following the alert actually gets: entered at the
+    price when the alert was PUBLISHED, with the plan's own stop and target.
+
+    Owner, 2026-09-28: "all data make sure is correct that if I follow the
+    signal and will get the same result". A plan's `entry` is the close of the
+    candle the detector read, and the S2 sweep publishes a median 222 s later.
+    Every tick in that gap was booked as if someone already held the trade —
+    measured +0.098R/trade optimistic on 1m candles (2026-08) and left as "a
+    different strategy". It is the strategy the owner follows.
+
+    The LEVELS stay where the structure put them. What moves is the entry, so
+    the risk, the stop % the cost model charges on, and the R:R are recomputed
+    from it. Returns (plan, void):
+      void None            the follower's plan (entry_basis "fire_px"), or the
+                           plan untouched and labelled "signal_close" when no
+                           usable fire price exists. Nothing is guessed.
+      void "past_stop"     price was already through a level when the alert
+      void "past_target"   went out. There is no trade to follow, so the book
+                           COUNTS it and scores nothing.
+      void "stop_range"    `stop_bounds` = the detector's own (min %, max %)
+                           stop rule, applied to the stop a follower actually
+                           has. Measured on the first 25 live zone alerts
+                           (2026-09-28): re-priced, 4 fell under zones' 0.5%
+                           floor — a rule the plan itself never breaks — and
+                           paid 1.21R each in costs. The strategy refuses those
+                           trades, so the alert and the book refuse them too.
+    """
+    plan = dict(plan or {})
+    entry, sl, tp = plan.get("entry"), plan.get("sl"), plan.get("tp")
+    side = side or plan.get("side") or "long"
+    try:
+        fp = float(fire_px)
+    except (TypeError, ValueError):
+        fp = 0.0
+    if not (fp > 0 and entry and sl and tp):
+        return {**plan, "entry_basis": "signal_close"}, None
+    is_long = side != "short"
+    if (fp <= sl) if is_long else (fp >= sl):
+        return plan, "past_stop"
+    if (fp >= tp) if is_long else (fp <= tp):
+        return plan, "past_target"
+    risk = (fp - sl) if is_long else (sl - fp)
+    reward = (tp - fp) if is_long else (fp - tp)
+    if stop_bounds:
+        lo, hi = stop_bounds
+        pct = risk / fp * 100
+        if (lo is not None and pct < lo) or (hi is not None and pct > hi):
+            return plan, "stop_range"
+    return {**plan, "entry": fp, "plan_entry": entry,
+            "stop_pct": round(risk / fp * 100, 3),
+            "rr": round(reward / risk, 2),
+            "entry_basis": "fire_px"}, None
+
+
 # ── settlement (pure — this is the part worth testing) ──────────────────────
 def settle(trade: dict, candles: list, now_ts: float = None,
            track_hours: float = TRACK_HOURS,

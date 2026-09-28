@@ -48,6 +48,10 @@ class DailySweep:
         self.max_names = max_names
         self.after_min_utc = after_min_utc
         self._universe = {"ts": 0.0, "syms": []}
+        # sym -> the live price seen on this sweep's fetch (today's forming
+        # bar). Signals read CLOSED days, but they are published now — a board
+        # that shows "since alert" must measure from here, not from midnight.
+        self._live_px: dict = {}
 
     # ── universe ────────────────────────────────────────────────────────────
     def client(self):
@@ -85,6 +89,11 @@ class DailySweep:
             return []
         day_ms = 86400000
         today = int(now_ts * 1000) // day_ms * day_ms
+        try:
+            if int(rows[-1][0]) >= today:
+                self._live_px[sym] = float(rows[-1][4]) or None
+        except (TypeError, ValueError, IndexError):
+            pass
         return [r for r in rows if int(r[0]) < today]
 
     # ── scheduling ──────────────────────────────────────────────────────────
@@ -144,6 +153,9 @@ class DailySweep:
             if not sig:
                 continue
             sig["symbol"] = sym
+            # The price as this sweep publishes the signal. Books that enter
+            # later (paper_book: the next session's close) ignore it.
+            sig.setdefault("fire_px", self._live_px.get(sym))
             if not self.book.note(sig, base, store=store, now_ts=now_ts):
                 continue
             out["fired"] += 1

@@ -694,6 +694,20 @@ def live_line() -> str:
         return ""
 
 
+def _fire_rows(pl: dict, sig: dict) -> list:
+    """The candle close the setup was read at, when 進場 is the price at alert
+    time instead (strategy4_outcomes.at_fire) — so the gap a follower could
+    never trade is printed, not hidden inside the entry."""
+    import tg_format as F
+    pe = pl.get("plan_entry")
+    if pl.get("entry_basis") != "fire_px" or not pe:
+        return []
+    pre = (pl["entry"] - pe) / pe * 100 * (-1 if pl.get("side") == "short" else 1)
+    lag = sig.get("fire_lag_s")
+    return [("訊號收盤", f"{F.fmt_price(pe)}  發出前已走 {pre:+.2f}%"
+                         + (f"・晚 {round(lag / 60)} 分" if isinstance(lag, (int, float)) else ""))]
+
+
 def format_alert(sym: str, sig: dict, pl: dict) -> str:
     """House style — see tg_format. HTML, so the sender MUST pass
     parse_mode='HTML' (strategy4 shipped without it and Telegram printed the
@@ -707,6 +721,7 @@ def format_alert(sym: str, sig: dict, pl: dict) -> str:
     rows = [("進場", F.fmt_price(pl["entry"])),
             ("停損", f"{F.fmt_price(pl['sl'])}  −{pl['stop_pct']:.2f}%"),
             ("目標", f"{F.fmt_price(pl['tp'])}  {pl['rr']:g}R"),
+            *_fire_rows(pl, sig),
             ("翻轉區", f"{F.fmt_price(sig['zone_bottom'])}–"
                        f"{F.fmt_price(sig['zone_top'])}"),
             ("測試次數", f"{sig['touches']} 次"),

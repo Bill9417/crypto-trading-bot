@@ -271,12 +271,22 @@ def consider(sym: str, ohlcv15: list, state: dict, now: float,
     if not is_surge(s):
         return {}
     state.setdefault("last", {})[sym] = now
+    # WHEN THE ALERT EXISTED. `price` is the last CLOSED 15m candle's close;
+    # the alert is published at this 5m confirmation, later. rows5[-1] is the
+    # forming 5m candle, so its close is the price now — the one a follower
+    # could actually get, and the one the card and the book measure from.
+    try:
+        fire_px = float(rows5[-1][4])
+    except (TypeError, ValueError, IndexError):
+        fire_px = None
     return {
         "symbol": sym, "base": sym.split("/")[0], "side": "long",
         "timeframe": TIMEFRAME, "fired_ts": now,
         "ts": t["bar_ts"],
         "loud": bool((s.get("vol_mult") or 0) >= VOL_LOUD),
         **t, **s,
+        "fire_px": fire_px,
+        "fire_lag_s": round(now - (t["bar_ts"] / 1000.0 + _tf_sec(TIMEFRAME))),
     }
 
 
@@ -374,7 +384,7 @@ def note(sig: dict, state: dict = None, now: float = None) -> dict:
     rows.insert(0, {k: sig.get(k) for k in (
         "symbol", "base", "side", "ts", "fired_ts", "vol_mult", "buy_mult",
         "buy_share", "above_pct", "atr_pct", "age_s", "loud", "price",
-        "tunnel_top", "tunnel_bottom", "confirm_tf", "bars")})
+        "tunnel_top", "tunnel_bottom", "confirm_tf", "bars", "fire_px", "fire_lag_s")})
     state["recent"] = rows[:MAX_KEEP]
     state["hits_today"] = int(state.get("hits_today") or 0) + 1
     return state
@@ -469,6 +479,18 @@ def web_view(state: dict = None, now: float = None) -> dict:
     shown = rows[:TOP_N]
     ages = [r.get("age_s") for r in live
             if isinstance(r.get("age_s"), (int, float))]
+    def _anchored(rs):
+        # The fire price when the row has one; older rows fall back to the
+        # 15m close they were read at, and `anchor_basis` says which.
+        out = []
+        for r in rs or []:
+            r = dict(r)
+            fp = r.get("fire_px")
+            r["anchor_px"] = fp if fp else r.get("price")
+            r["anchor_basis"] = "fire" if fp else "close"
+            out.append(r)
+        return out
+    shown, rows = _anchored(shown), _anchored(rows)
     return {
         "top": shown,
         # The remainder, so the card can list them on request instead of only

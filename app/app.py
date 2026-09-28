@@ -4515,7 +4515,7 @@ def api_vegas():
         # live overlay is not a trade aid here: it says how stale the signal is,
         # which for an observe-only shape is the only thing worth knowing.
         return jsonify(attach_live(_json_safe(vegas_scan.web_view()),
-                                   ("open", "recent"), anchor="close"))
+                                   ("open", "recent"), anchor="anchor_px"))
     except Exception as e:  # noqa: BLE001
         print(f"[vegas] view failed: {e}")
         return jsonify({"recent": [], "open": [], "live": {}, "measured": {},
@@ -4694,7 +4694,7 @@ def api_thrust():
         # `top` and `rest` are the signal lists. NOT `live` — that is a nested
         # forward-record board, and NOT `confirmed`, which is a count.
         return jsonify(attach_live(_json_safe(vol_thrust.web_view()),
-                                   ("top", "rest"), anchor="price"))
+                                   ("top", "rest"), anchor="anchor_px"))
     except Exception as e:  # noqa: BLE001
         print(f"[thrust] view failed: {e}")
         return jsonify({"top": [], "measured": {}, "error": str(e)[:150]}), 200
@@ -4724,7 +4724,7 @@ def api_czsc():
         # carries no entry — a live overlay there would invent an "alert
         # price" for a coin that never alerted.
         return jsonify(attach_live(_json_safe(czsc_crypto.web_view()),
-                                   ("rows",), anchor="price"))
+                                   ("rows",), anchor="anchor_px"))
     except Exception as e:  # noqa: BLE001
         print(f"[czsc] view failed: {e}")
         return jsonify({"rows": [], "readings": [], "measured": {},

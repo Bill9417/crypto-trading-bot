@@ -92,6 +92,12 @@ def sweep(client=None, now_ts: float = None) -> dict:
             continue
         if not sig:
             continue
+        # rows[-1] is the forming bar: its close is the price as this sweep
+        # records the signal, which is where the book enters (S5O.note).
+        try:
+            sig["fire_px"] = float(rows[-1][4]) or None
+        except (TypeError, ValueError, IndexError):
+            sig["fire_px"] = None
         base = sym.split("/")[0]
         if S5O.note(sig, sym, base, store=store, now_ts=now_ts):
             out["fired"] += 1

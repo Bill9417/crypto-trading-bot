@@ -135,6 +135,11 @@ def record(sig: dict, source: str, store: dict = None,
     entry, sl, tp = pl.get("entry"), pl.get("sl"), pl.get("tp")
     if not entry or not sl or not tp:
         return False
+    # Already through a level when the alert went out: not a trade anyone could
+    # take (strategy4_outcomes.at_fire). The scanner does not send these here;
+    # this is the guard for any other caller that does.
+    if sig.get("void"):
+        return False
     k = key_of(sig, source)
     if any(r.get("key") == k for r in store["rows"]):
         return False
@@ -181,6 +186,11 @@ def record(sig: dict, source: str, store: dict = None,
                     else ("blue" if sig["blue_sky"] else "ceiling")),
         "full_setup": sig.get("full_setup"),
         "touches": sig.get("touches"),
+        # "fire_px" = `entry` is the price when the alert went out (what a
+        # follower could get); None = the candle close, recorded before
+        # strategy4_outcomes.FIRE_SINCE or by a caller that had no fire price.
+        "entry_basis": pl.get("entry_basis"), "plan_entry": pl.get("plan_entry"),
+        "fire_px": sig.get("fire_px"), "fire_lag_s": sig.get("fire_lag_s"),
         "bar_ts": int(sig.get("ts") or 0), "fired_ts": now_ts,
         # settle() fills these; present as None so a row's shape never changes.
         "outcome": None, "exit_price": None, "exit_ts": None,

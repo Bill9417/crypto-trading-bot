@@ -454,6 +454,37 @@ def _get_ohlcv(client, sym: str, tickers: dict, now: float = None):
     return rows, False
 
 
+def _at_fire(client, sym: str, ohlcv: list, sig: dict, stop_bounds: tuple = None):
+    """Re-plan a fired flip or zone from the price when its alert goes out.
+
+    The detector reads the last CLOSED 15m candle and plans from its close;
+    this sweep reaches the symbol a median 222 s later and publishes then, and
+    a follower can only trade from here — so the alert, the card and the book
+    all enter at this price (strategy4_outcomes.at_fire). A fresh ticker read,
+    not ohlcv[-1]: on a cached bucket that close is the sweep-start ticker, up
+    to a whole sweep old. `stop_bounds` is the detector's own stop-% rule,
+    checked on the stop a follower actually has. Returns the void reason, or
+    None."""
+    import strategy4_outcomes as S4O
+    now = time.time()
+    px = None
+    try:
+        px = float((client.call("fetch_ticker", sym) or {}).get("last") or 0) or None
+    except Exception:  # noqa: BLE001 — a failed read falls back, never costs the signal
+        px = None
+    if px is None:
+        try:
+            px = float(ohlcv[-1][4]) or None
+        except (TypeError, ValueError, IndexError):
+            px = None
+    plan, void = S4O.at_fire(sig.get("plan") or {}, px, sig.get("side"),
+                             stop_bounds=stop_bounds)
+    bar_ts = int(sig.get("ts") or 0)
+    sig.update(plan=plan, fire_px=px, void=void,
+               fire_lag_s=round(now - (bar_ts / 1000.0 + _TF_SEC)) if bar_ts else None)
+    return void
+
+
 def scan_once(client, recent: list, last_alert: dict, pending: list) -> list:
     btc_regime = _btc_regime(client)              # once per sweep, for the ⭐ gate
     premium_alerts_sent = 0                        # burst cap (per-sweep)
@@ -535,7 +566,16 @@ def scan_once(client, recent: list, last_alert: dict, pending: list) -> list:
                        default=None)
             _bf = breakout_flip.consider(sym, ohlcv, _BFLIP_STATE, _now,
                                          recent_long_ts=_tri)
-            if _bf:
+            # Planned from the price when the alert goes out. One that was
+            # already through its stop or target by then is counted by the
+            # book and goes no further: nobody could have followed it.
+            _void = _at_fire(client, sym, ohlcv, _bf) if _bf else None
+            if _bf and _void:
+                import flip_outcomes
+                flip_outcomes.note(_bf)
+                print(f"[flip] {sym} void at alert time: {_void} "
+                      f"(signal {_bf['plan'].get('entry')}, now {_bf.get('fire_px')})")
+            elif _bf:
                 LATEST_FLIPS[sym] = {**_bf, "tv_url": _tv_url(sym)}
                 # Written to disk BEFORE the alert: a Telegram failure must not
                 # cost the record. The track record is the only thing that can
@@ -573,7 +613,17 @@ def scan_once(client, recent: list, last_alert: dict, pending: list) -> list:
             _zs = zones.consider(
                 sym, ohlcv, _ZONE_STATE, _now,
                 fetch_tf=lambda _s, _tf, _n: client.call("fetch_ohlcv", _s, _tf, None, _n))
-            if _zs:
+            # Same as the flip above: planned from the price at alert time,
+            # and a void one is counted by the book and shown nowhere.
+            _zvoid = (_at_fire(client, sym, ohlcv, _zs,
+                               stop_bounds=(zones.MIN_STOP_PCT * 100,
+                                            zones.MAX_STOP_PCT * 100))
+                      if _zs else None)
+            if _zs and _zvoid:
+                import zone_outcomes
+                zone_outcomes.note(_zs)
+                print(f"[zone] {sym} void at alert time: {_zvoid}")
+            elif _zs:
                 LATEST_ZONES[sym] = {**_zs, "tv_url": _tv_url(sym)}
                 import zone_outcomes
                 zone_outcomes.note(_zs)

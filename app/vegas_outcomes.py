@@ -139,6 +139,12 @@ def record(sig: dict, store: dict = None, now_ts: float = None,
         "ema200": sig.get("ema200"),
         "loud": sig.get("loud"),
         "side": "long",
+        # The price and delay when the alert was PUBLISHED — settle() enters
+        # here, so the record is what someone following the alert could get.
+        # (Without these two lines the entry fix would silently do nothing:
+        # this row is built from a fixed list, not from the whole signal.)
+        "fire_px": sig.get("fire_px"),
+        "fire_lag_s": sig.get("fire_lag_s"),
     }
     store["open"][k] = row
     store.setdefault("recent", []).insert(0, row)
@@ -163,9 +169,11 @@ def settle(row: dict, candles: list, now_ts: float,
            horizons: tuple = None, per_hour: int = 1) -> dict:
     """Forward % at each horizon, or None while the longest one is unreached.
 
-    Entry is the OPEN OF THE NEXT BAR. The signal is read at a bar's close, so
-    that bar cannot fill its own trade — the same rule strategy4_outcomes.settle
-    uses, and the difference between a measurement and a flattering one.
+    Entry is the price when the alert went out (`fire_px`), and each horizon
+    is the first candle to close at least that long after it. Rows recorded
+    before strategy4_outcomes.FIRE_SINCE carry no fire price and enter at the
+    OPEN OF THE NEXT BAR as they always did: the signal is read at a bar's
+    close, so that bar cannot fill its own trade.
 
     `per_hour` is how many candles make an hour, because HORIZONS are in HOURS
     and the candles need not be hourly. It defaults to 1 so the vegas book is
@@ -184,17 +192,37 @@ def settle(row: dict, candles: list, now_ts: float,
                   key=lambda c: c[0])
     if len(rows) < 2 or int(rows[0][0]) != bar:
         return None
-    entry = rows[1][1]
+    # THE PRICE WHEN THE ALERT EXISTED. The open of the candle after the signal
+    # is the price at the signal's CLOSE — up to an hour before the alert was
+    # published (median 41 min until 2026-09-28), so it booked moves nobody
+    # could trade. A row that recorded fire_px enters there; older rows keep
+    # the old entry and say so in entry_basis.
+    fire_px = row.get("fire_px")
+    ft = row.get("fired_ts")
+    from_fire = (isinstance(fire_px, (int, float)) and fire_px > 0
+                 and isinstance(ft, (int, float)) and ft > 0)
+    entry = fire_px if from_fire else rows[1][1]
     if not entry:
         return None
     step = max(1, int(per_hour))
+    bar_ms = 3_600_000 // step
     out = {}
     for h in (horizons or HORIZONS):
-        # rows[0] is the signal bar; the candle h hours after ENTRY is index
-        # h*step + 1.
-        idx = h * step + 1
-        if len(rows) <= idx:
-            return None
+        if from_fire:
+            # The first candle that has CLOSED at least h hours after the
+            # alert, so "6h" is never less than six hours of holding and never
+            # a still-forming candle's price.
+            due = ft * 1000 + h * 3_600_000
+            idx = next((i for i in range(1, len(rows))
+                        if rows[i][0] + bar_ms >= due), None)
+            if idx is None or rows[idx][0] + bar_ms > now_ts * 1000:
+                return None
+        else:
+            # Rows from before the alert-time entry: rows[0] is the signal
+            # bar, and this index is the one they were always settled on.
+            idx = h * step + 1
+            if len(rows) <= idx:
+                return None
         out[f"fwd_{h}h"] = round((rows[idx][4] - entry) / entry * 100, 4)
 
     # …and the same trade as a BRACKET, so the row is a trade and not just a
@@ -218,7 +246,6 @@ def settle(row: dict, candles: list, now_ts: float,
         # existence and cannot fill it. Without this the flip book has the
         # same phantom exits the trade log had: 22 of 157 there, all losses,
         # carrying 99% of the negative R.
-        ft = row.get("fired_ts")
         done = S4O.settle(
             trade, rows, now_ts, track_hours=TRACK_HOURS,
             not_before_ms=(int(ft * 1000)
@@ -233,7 +260,9 @@ def settle(row: dict, candles: list, now_ts: float,
             # complete and auditable even before it resolves.
             bracket = {"sl": sl, "tp": tp, "stop_pct": trade["stop_pct"],
                        "outcome": "open"}
-    return {**row, "entry": entry, "entry_ts": rows[1][0] / 1000.0,
+    return {**row, "entry": entry,
+            "entry_ts": ft if from_fire else rows[1][0] / 1000.0,
+            "entry_basis": "fire_px" if from_fire else "next_open",
             "settled_ts": now_ts, **bracket, **out}
 
 
@@ -370,7 +399,8 @@ def web_view(store: dict = None, limit: int = 20) -> dict:
         # on the page rather than left in a docstring. A number without its
         # assumptions cannot be checked against a real fill.
         "basis": {
-            "entry": "下一根 K 的開盤價（市價單）",
+            "entry": ("發出警報那一刻的價格（" + __import__("strategy4_outcomes").FIRE_SINCE +
+                      " 起；之前的紀錄用下一根 K 的開盤價）。N 小時 = 警報後至少 N 小時收盤的那根 K"),
             "sl": f"進場價 − {SL_ATR_MULT}×ATR",
             "tp": f"停損距離 × {TP_R}",
             "cap": f"最多同時 {MAX_CONCURRENT} 筆（滿了就跳過並計數）",

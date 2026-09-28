@@ -101,6 +101,14 @@ def record(sig: dict, store: dict = None, now_ts: float = None,
     k = key_of(sig)
     if k in store["open"] or any(c.get("key") == k for c in store["closed"]):
         return False
+    if sig.get("void"):
+        # Price was already through the stop or the target when the alert went
+        # out (strategy4_outcomes.at_fire): there was nothing to follow, so
+        # nothing is scored — but it is counted, like every other decline.
+        store["skipped_at_fire"] = int(store.get("skipped_at_fire") or 0) + 1
+        why = store.setdefault("skipped_at_fire_by", {})
+        why[sig["void"]] = int(why.get(sig["void"]) or 0) + 1
+        return False
     if cap > 0 and len(store["open"]) >= cap:
         # Counted, not silently dropped: a book that quietly ignores 90% of
         # its own signals looks identical to one that never saw them.
@@ -164,6 +172,13 @@ def record(sig: dict, store: dict = None, now_ts: float = None,
         "role": sig.get("role"),
         "strength": sig.get("strength"),
         "tunnel": sig.get("tunnel"),
+        # WHERE THE ENTRY CAME FROM. `entry` above is the price when the alert
+        # was published ("fire_px") when the scanner supplied one, so settle()
+        # scores what a follower could get; plan_entry keeps the candle close
+        # the setup was read at, and the gap between them is on the card.
+        # None = recorded before 2026-09-28, entered at the candle close.
+        "entry_basis": pl.get("entry_basis"), "plan_entry": pl.get("plan_entry"),
+        "fire_px": sig.get("fire_px"), "fire_lag_s": sig.get("fire_lag_s"),
         # settle() measures from the bar AFTER this one.
         "bar_ts": int(sig.get("ts") or 0), "fired_ts": now_ts,
     }
@@ -244,9 +259,13 @@ def note(sig: dict, now_ts: float = None, path: str = None) -> bool:
     never written is a count that does not exist.
     """
     store = load(path)
-    before = int(store.get("skipped_no_slot") or 0)
+    counters = ("skipped_no_slot", "skipped_at_fire", "skipped_bad_plan")
+
+    def _counts():
+        return [int(store.get(c) or 0) for c in counters]
+    before = _counts()
     added = record(sig, store, now_ts)
-    if added or int(store.get("skipped_no_slot") or 0) != before:
+    if added or _counts() != before:
         save(store, path)
     return added
 
@@ -279,12 +298,12 @@ def basis(plan_desc: dict = None) -> dict:
     """
     import trade_costs
     out = {
-        # The optimistic one, and the reason slippage is charged: the trade is
-        # scored as filled AT the signal bar's close. A real market order
-        # sent on that close gets the next tick, not that price.
-        "entry": "訊號那根 K 的收盤價（實際成交會有價差，已用滑價估算）",
+        # The price a follower could get: the market when the alert went out
+        # (strategy4_outcomes.at_fire). It used to be the signal bar's close,
+        # a median 222 s before anyone was told — ~0.1R/trade optimistic.
+        "entry": S4O.FIRE_ENTRY_ZH,
         "sl": "翻轉區下緣再往下 0.15%（結構性停損，不是固定百分比）",
-        "tp": "停損距離 × 2（RR 2）",
+        "tp": "訊號價 + 停損距離 × 2（價位固定；R 從發出價重算，所以不一定是 2）",
         "cap": f"最多同時 {MAX_CONCURRENT} 筆（滿了就跳過並計數）",
         "tie": "同一根 K 同時碰到停損和停利 → 算停損",
         "hold": f"{TRACK_HOURS:.0f} 小時內沒觸發就用最後收盤價結算",
@@ -371,6 +390,11 @@ def web_view(store: dict = None, limit: int = 20) -> dict:
         "basis": basis(),
         "max_concurrent": MAX_CONCURRENT,
         "skipped_no_slot": int(store.get("skipped_no_slot") or 0),
+        # Already through the stop or the target when the alert went out — a
+        # signal nobody could follow. Counted since FIRE_SINCE only.
+        "skipped_at_fire": int(store.get("skipped_at_fire") or 0),
+        "skipped_at_fire_by": store.get("skipped_at_fire_by") or {},
+        "fire_since": S4O.FIRE_SINCE,
         "stats": {s: stats(store, s) for s in segs},
         "segment_zh": SEGMENT_ZH,
         "track_hours": TRACK_HOURS,

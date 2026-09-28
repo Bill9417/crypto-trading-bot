@@ -62,6 +62,16 @@ def note(sig: dict, symbol: str, base: str = None, store: dict = None,
     entry, bar_ts = sig.get("entry"), int(sig.get("ts") or 0)
     if not entry or not bar_ts:
         return False
+    # THE PRICE WHEN THE SIGNAL WAS RECORDED, when the sweep supplied it. The
+    # rule reads a closed 15m bar and the sweep reaches it a median 6 min later
+    # (measured on this book, 2026-09-28); booking the bar's close credited
+    # that gap to a trade nobody could yet have taken. `signal_close` keeps
+    # the bar's close; entry_basis None = recorded before this existed.
+    fire_px = sig.get("fire_px")
+    signal_close = float(entry)
+    basis = None
+    if isinstance(fire_px, (int, float)) and fire_px > 0:
+        entry, basis = float(fire_px), "fire_px"
     k = key_of(sig, symbol)
     if any(r.get("key") == k for r in store["rows"]):
         return False
@@ -69,6 +79,7 @@ def note(sig: dict, symbol: str, base: str = None, store: dict = None,
     store["rows"].append({
         "key": k, "symbol": symbol, "base": base or symbol,
         "side": "long", "entry": float(entry),
+        "signal_close": signal_close, "entry_basis": basis,
         "rsi": sig.get("rsi"), "above_pct": sig.get("above_pct"),
         "bar_ts": bar_ts, "fired_ts": now_ts,
         "hold_bars": hold,
