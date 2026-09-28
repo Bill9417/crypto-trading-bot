@@ -186,7 +186,11 @@ def test_rsi_digest_heartbeat_when_always(monkeypatch):
 
 # ── Strategy-2 30-min Telegram digest (grouped, clean form) ──────────────────
 def test_strategy2_digest_is_grouped_and_sorted(monkeypatch):
+    import alert_prefs
     import strategy2_scanner as SC
+    # The digest's own shape, so the 's2' alert type is stated unmuted rather
+    # than read from whatever the live mute file says today.
+    monkeypatch.setattr(alert_prefs, "is_muted", lambda k: False)
     sent = []
     monkeypatch.setattr(SC.telegram_utils, "send_message", lambda m, *a, **k: sent.append(m))
     SC._send_digest([
@@ -215,7 +219,11 @@ def test_digest_distinguishes_suppressed_from_failed(monkeypatch):
     rejected it", so the scanner logged 'digest of 19 signal(s) FAILED' on a
     perfectly healthy sweep — all 14 such lines in strategy2.log were that, and
     none were real errors."""
+    import alert_prefs
     import strategy2_scanner as SC
+    # "Telegram rejected it" needs an UNMUTED kind — a muted one is 'muted'
+    # now (tests/test_muted_is_not_failed.py), never 'failed'.
+    monkeypatch.setattr(alert_prefs, "is_muted", lambda k: False)
     monkeypatch.setattr(SC.telegram_utils, "send_message", lambda m, *a, **k: True)
     monkeypatch.setattr(SC, "digest_worthy", lambda s: False)
     below_bar = [{"base": "AAA", "direction": "long", "score": 40, "price": 1.0}]

@@ -1650,6 +1650,18 @@ def _rsi_alert_line(alert) -> str:
 def send_batch_alerts(alerts, chunk_size=20):
     if not alerts:
         return 0
+    # A MUTED kind is not a failed send. The Telegram sender drops it and
+    # answers False, and this used to log that as "send failed … will retry next scan"
+    # — twice wrong, because 'rsi' is muted by default and because nothing
+    # retries: the scan marks each coin alerted before this runs.
+    try:
+        import alert_prefs
+        if alert_prefs.is_muted("rsi"):
+            print(f"RSI-extreme batch of {len(alerts)} coin(s) not sent — "
+                  "the 'rsi' alert type is muted (/unmute rsi).")
+            return 0
+    except Exception:  # noqa: BLE001 — a prefs failure falls through to the send
+        pass
     total_sent = 0
     # One tappable line per coin (was 7 lines each). Chunked to stay under Telegram's
     # message-length limit; with the RSI ≥90/≤10 gate this is rarely more than a few.
@@ -1666,7 +1678,8 @@ def send_batch_alerts(alerts, chunk_size=20):
             total_sent += len(chunk)
             print(f"Batch RSI-extreme alert sent ({i+1}-{i+len(chunk)}/{len(alerts)}): {len(chunk)} coins.")
         else:
-            print(f"Batch RSI-extreme alert send failed ({i+1}-{i+len(chunk)}/{len(alerts)}); will retry next scan.")
+            print(f"Batch RSI-extreme alert send FAILED ({i+1}-{i+len(chunk)}/{len(alerts)}); "
+                  "not retried — these coins are already marked alerted for this trigger.")
     return total_sent
 
 

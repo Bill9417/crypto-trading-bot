@@ -416,3 +416,60 @@ def test_the_s1_role_names_its_exchange(monkeypatch):
     with APP.app.test_request_context("/health"):
         role = next(p["role"] for p in APP.build_health()["processes"] if p["key"] == "bot")
     assert "NO orders" in role
+
+
+# ── …nor 11 s on the first /health after every restart ─────────────────────
+# 2026-09-28: the in-memory cache dies with the process, and a cold /health
+# spent 10.9 of 11.3 s re-auditing. Verified-strong answers now persist — as
+# digests only.
+def _strong_hash():
+    from werkzeug.security import generate_password_hash
+    return generate_password_hash("k7#pQx2vLm9!Rt", method="pbkdf2:sha256")
+
+
+def test_a_strong_account_is_not_re_audited_after_a_restart(tmp_path, monkeypatch):
+    import set_password as SP
+    import werkzeug.security as WS
+    monkeypatch.setattr(SP, "NOT_WEAK_FILE", str(tmp_path / "nw.json"))
+    SP._WEAK_CACHE.clear()
+    h = _strong_hash()
+    assert SP.weak_reason("wolfman", h) is None
+    SP._WEAK_CACHE.clear()                       # the restart
+    calls = []
+    monkeypatch.setattr(WS, "check_password_hash",
+                        lambda *a, **k: calls.append(1) or False)
+    assert SP.weak_reason("wolfman", h) is None
+    assert calls == [], f"{len(calls)} hash checks after a restart"
+
+
+def test_the_saved_file_holds_no_password_hash_or_username(tmp_path, monkeypatch):
+    import re
+    import set_password as SP
+    from werkzeug.security import generate_password_hash
+    path = tmp_path / "nw.json"
+    monkeypatch.setattr(SP, "NOT_WEAK_FILE", str(path))
+    SP._WEAK_CACHE.clear()
+    h = _strong_hash()
+    SP.weak_reason("wolfman", h)
+    SP.weak_reason("wolfman", generate_password_hash("admin", method="pbkdf2:sha256"))
+    text = path.read_text(encoding="utf-8")
+    assert "wolfman" not in text and h not in text and "admin" not in text
+    # One entry: the strong account. A weak one is never remembered.
+    assert re.fullmatch(r'\["[0-9a-f]{64}"\]', text), text
+
+
+def test_a_changed_password_is_audited_again_even_after_a_restart(tmp_path, monkeypatch):
+    import set_password as SP
+    from werkzeug.security import generate_password_hash
+    monkeypatch.setattr(SP, "NOT_WEAK_FILE", str(tmp_path / "nw.json"))
+    SP._WEAK_CACHE.clear()
+    SP.weak_reason("wolfman", _strong_hash())
+    SP._WEAK_CACHE.clear()
+    weak = generate_password_hash("wolfman123", method="pbkdf2:sha256")
+    assert SP.weak_reason("wolfman", weak)
+
+
+def test_the_suite_never_writes_the_production_audit_file():
+    import set_password as SP
+    assert SP.NOT_WEAK_FILE == SP._DEFAULT_NOT_WEAK_FILE
+    assert SP._not_weak_path() is None

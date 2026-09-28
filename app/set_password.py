@@ -19,6 +19,9 @@ Nothing here touches trading. It only writes the users table.
 """
 import argparse
 import getpass
+import hashlib
+import json
+import os
 import sys
 
 # Passwords that make a public login page a formality. Not exhaustive — it is
@@ -37,6 +40,54 @@ MIN_LEN = 12
 # Answers already paid for, keyed by (username, hash) — see weak_reason.
 _WEAK_CACHE: dict = {}
 _WEAK_CACHE_MAX = 512
+
+# …and the NEGATIVE answers, kept across restarts. The in-memory cache above
+# dies with the process, and the web restarts several times a day, so the
+# first /health after each one re-ran the whole audit: measured 2026-09-28,
+# 10.9 of an 11.3 s cold load. Only "verified NOT weak" is stored, and only as
+# sha256(username, hash): the file holds no password, no hash and no username,
+# and a changed password is a new digest that is audited from scratch. A weak
+# account is never stored, so it is re-found on every cold start.
+NOT_WEAK_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                             "instance", "not_weak_audit.json")
+_DEFAULT_NOT_WEAK_FILE = NOT_WEAK_FILE
+
+
+def _not_weak_path():
+    # A test never writes the production file — only a path it chose itself.
+    if "pytest" in sys.modules and NOT_WEAK_FILE == _DEFAULT_NOT_WEAK_FILE:
+        return None
+    return NOT_WEAK_FILE
+
+
+def _digest(username: str, password_hash: str) -> str:
+    return hashlib.sha256(f"{username}\0{password_hash}".encode("utf-8")).hexdigest()
+
+
+def _not_weak_load() -> list:
+    p = _not_weak_path()
+    if not p:
+        return []
+    try:
+        with open(p, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return []
+    return [x for x in d if isinstance(x, str)] if isinstance(d, list) else []
+
+
+def _not_weak_add(digest: str) -> None:
+    p = _not_weak_path()
+    if not p:
+        return
+    keep = [x for x in _not_weak_load() if x != digest][-(_WEAK_CACHE_MAX - 1):]
+    tmp = f"{p}.{os.getpid()}.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(keep + [digest], f)
+        os.replace(tmp, p)
+    except OSError:
+        pass                                   # a cache that cannot write is just slower
 
 
 def weak_reason(username: str, password_hash: str) -> str | None:
@@ -59,6 +110,10 @@ def weak_reason(username: str, password_hash: str) -> str | None:
     key = (username or "", password_hash or "")
     if key in _WEAK_CACHE:
         return _WEAK_CACHE[key]
+    digest = _digest(*key)
+    if password_hash and digest in _not_weak_load():
+        _WEAK_CACHE[key] = None
+        return None
 
     u = (username or "").lower()
     candidates = TRIVIAL | {u, u + "1", u + "123", u + u, u + "2026", u + "!"}
@@ -75,6 +130,8 @@ def weak_reason(username: str, password_hash: str) -> str | None:
     if len(_WEAK_CACHE) >= _WEAK_CACHE_MAX:      # bounded; old hashes are dead keys
         _WEAK_CACHE.clear()
     _WEAK_CACHE[key] = result
+    if result is None and password_hash:
+        _not_weak_add(digest)
     return result
 
 

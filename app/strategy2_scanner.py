@@ -379,12 +379,17 @@ def _send_digest(sigs: list) -> str:
     coin-flips is what made the topic's win rate feel awful. Everything still
     shows on the /strategy2 page.
 
-    Returns 'sent' | 'suppressed' | 'failed'. Three outcomes, not two: this
-    used to return a bare False both when Telegram rejected the message AND
-    when every signal was deliberately held back, so the caller logged a quiet
-    market as "digest of 19 signal(s) FAILED". All 14 FAILED lines in
-    strategy2.log were that — zero were real send errors — which is exactly the
-    kind of false alarm that trains you to ignore the log.
+    Returns 'sent' | 'suppressed' | 'muted' | 'failed'. Separate outcomes,
+    not one False: this used to return a bare False both when Telegram
+    rejected the message AND when every signal was deliberately held back, so
+    the caller logged a quiet market as "digest of 19 signal(s) FAILED". All 14
+    FAILED lines in strategy2.log were that — zero were real send errors —
+    which is exactly the kind of false alarm that trains you to ignore the log.
+
+    'muted' is the same lesson again. The Telegram sender drops a muted kind
+    and answers False, and the 's2' kind has been muted by default since
+    2026-09-05 — so from then on EVERY digest was logged as FAILED: 405 lines
+    between 09-19 and 09-28 and not one real send error among them.
     """
     rows = [s for s in sigs if digest_worthy(s)]
     if not rows:
@@ -393,6 +398,12 @@ def _send_digest(sigs: list) -> str:
                   f"topic bar (conv<{config.STRATEGY2_DIGEST_MIN_CONV} or "
                   f"counter-BTC) — nothing sent")
         return "suppressed"
+    try:
+        import alert_prefs
+        if alert_prefs.is_muted("s2"):
+            return "muted"
+    except Exception:  # noqa: BLE001 — a prefs failure falls through to the send
+        pass
     try:
         ok = telegram_utils.send_message(_digest_text(rows),
                                          parse_mode="HTML", channel="signals",
@@ -1457,7 +1468,10 @@ def main() -> None:
         if time.time() - last_digest >= DIGEST_SEC:
             if pending:
                 outcome = _send_digest(pending)
-                if outcome != "suppressed":       # suppression already logged
+                if outcome == "muted":
+                    print(f"[strategy2] digest of {len(pending)} signal(s) not "
+                          "sent — the 's2' alert type is muted (/unmute s2)")
+                elif outcome != "suppressed":     # suppression already logged
                     print(f"[strategy2] digest of {len(pending)} signal(s) "
                           f"{'sent' if outcome == 'sent' else 'FAILED'}")
                 pending.clear()
