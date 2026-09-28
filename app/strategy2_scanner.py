@@ -20,6 +20,7 @@ Run detached (like the bot/web):
 """
 import json
 import os
+import sys
 import threading
 import time
 
@@ -107,9 +108,7 @@ LATEST_ZONES: dict = {}
 _ZONE_STATE: dict = {}
 
 # 🚀 Resistance→support flips seen this run, and the per-symbol alert cooldown.
-# In-process rather than on disk: a flip is only reportable for a few bars
-# (breakout_flip.MAX_BARS_SINCE_FLIP), so nothing here outlives a restart in a
-# way that matters.
+# The cooldown now survives a restart — see _save_cooldowns.
 LATEST_FLIPS: dict = {}
 
 # 🔻 支撐翻壓力 — the breakdown mirror. DETECT-ONLY and kept in its own dict so
@@ -465,6 +464,70 @@ def _get_ohlcv(client, sym: str, tickers: dict, now: float = None):
     return rows, False
 
 
+# ── cooldowns that survive a restart ────────────────────────────────────────
+# Every "don't alert this coin again for N hours" map in this process lived in
+# memory, so a restart forgot them and the first sweep after it re-fired every
+# signal still inside its window. Measured 2026-09-28: 48 scanner restarts
+# since 09-20, and ALL 127 same-coin repeats in S2's outcome record in that
+# span came within 15 min of one — overall 1,069 of 29,105 records (3.7%) were
+# a second copy of one signal, 987 of them with the identical result. Zones and
+# flips re-fired the same way: 4 zones after each of that day's two restarts,
+# counted twice by the book.
+COOLDOWN_FILE = os.path.join(os.path.dirname(__file__), "sweep_cooldowns.json")
+_DEFAULT_COOLDOWN_FILE = COOLDOWN_FILE
+# Longer than any cooldown restored here (S2 4h, flips 4h, zones 6h), so an
+# entry is never dropped while it could still suppress a repeat.
+_COOLDOWN_KEEP_SEC = 24 * 3600
+
+
+def _cooldown_path():
+    # The suite never writes the production file — only a path it chose itself.
+    if "pytest" in sys.modules and COOLDOWN_FILE == _DEFAULT_COOLDOWN_FILE:
+        return None
+    return COOLDOWN_FILE
+
+
+def _fresh(m: dict, now: float) -> dict:
+    return {k: t for k, t in (m or {}).items()
+            if isinstance(t, (int, float)) and now - t < _COOLDOWN_KEEP_SEC}
+
+
+def _save_cooldowns(last_alert: dict, now: float = None) -> None:
+    """S2's own alert map plus the zone and flip ones. Tuple keys are joined
+    with "|", which no ccxt symbol contains."""
+    p = _cooldown_path()
+    if not p:
+        return
+    now = now if now is not None else time.time()
+    data = {"alert": _fresh({"|".join(k): t for k, t in (last_alert or {}).items()}, now),
+            "zone": _fresh(_ZONE_STATE.get("last"), now),
+            "flip": _fresh(_BFLIP_STATE.get("last"), now)}
+    tmp = f"{p}.{os.getpid()}.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.replace(tmp, p)
+    except OSError as exc:
+        print(f"[strategy2] cooldown save failed: {exc}")
+
+
+def _load_cooldowns(now: float = None) -> dict:
+    """Restore all three; returns S2's alert map. Missing or unreadable means
+    starting empty — exactly the old behaviour, never worse."""
+    p = _cooldown_path()
+    if not p:
+        return {}
+    now = now if now is not None else time.time()
+    try:
+        with open(p, encoding="utf-8") as f:
+            d = json.load(f) or {}
+    except (OSError, ValueError):
+        return {}
+    _ZONE_STATE.setdefault("last", {}).update(_fresh(d.get("zone"), now))
+    _BFLIP_STATE.setdefault("last", {}).update(_fresh(d.get("flip"), now))
+    return {tuple(k.split("|")): t for k, t in _fresh(d.get("alert"), now).items()}
+
+
 def _at_fire(client, sym: str, ohlcv: list, sig: dict, stop_bounds: tuple = None):
     """Re-plan a fired flip or zone from the price when its alert goes out.
 
@@ -581,6 +644,8 @@ def scan_once(client, recent: list, last_alert: dict, pending: list) -> list:
             # already through its stop or target by then is counted by the
             # book and goes no further: nobody could have followed it.
             _void = _at_fire(client, sym, ohlcv, _bf) if _bf else None
+            if _bf:
+                _save_cooldowns(last_alert)
             if _bf and _void:
                 import flip_outcomes
                 flip_outcomes.note(_bf)
@@ -630,6 +695,8 @@ def scan_once(client, recent: list, last_alert: dict, pending: list) -> list:
                                stop_bounds=(zones.MIN_STOP_PCT * 100,
                                             zones.MAX_STOP_PCT * 100))
                       if _zs else None)
+            if _zs:
+                _save_cooldowns(last_alert)
             if _zs and _zvoid:
                 import zone_outcomes
                 zone_outcomes.note(_zs)
@@ -699,6 +766,7 @@ def scan_once(client, recent: list, last_alert: dict, pending: list) -> list:
             now_ts = time.time()
             if hot and now_ts - last_alert.get(key, 0) >= MOVER_ALERT_COOLDOWN_SEC:
                 last_alert[key] = now_ts
+                _save_cooldowns(last_alert, now_ts)
                 arrow, zh = "🚀", "急拉"
                 base_ = sym.split("/")[0]
                 print(f"[strategy2] MOVER {base_} {mv['chg_1h']:+.1f}% 1h "
@@ -739,6 +807,7 @@ def scan_once(client, recent: list, last_alert: dict, pending: list) -> list:
             now = time.time()
             if now - last_alert.get(key, 0) >= ALERT_COOLDOWN_SEC:
                 last_alert[key] = now
+                _save_cooldowns(last_alert, now)
                 sig = {
                     "symbol": sym,
                     "base": sym.split("/")[0],
@@ -1002,7 +1071,12 @@ def main() -> None:
         max_retries=3,
     )
     recent = _load_recent()
-    last_alert = {}
+    # Restored, not {}: see _save_cooldowns. A restart used to re-fire every
+    # signal still inside its cooldown and book it a second time.
+    last_alert = _load_cooldowns()
+    print(f"[strategy2] restored cooldowns: {len(last_alert)} alert · "
+          f"{len(_ZONE_STATE.get('last') or {})} zone · "
+          f"{len(_BFLIP_STATE.get('last') or {})} flip")
     pending = []                    # new signals awaiting the next digest
     last_digest = time.time()       # cadence anchor for the 30-min digest
 

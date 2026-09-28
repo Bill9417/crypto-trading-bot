@@ -347,17 +347,46 @@ _SNAP_KEYS = ("symbol", "base", "direction", "score", "ts",
               "entry", "sl", "tp1", "tp2", "premium", "atr_pct_1h")
 
 
+_REPEATS_LOGGED: set = set()
+
+
 def _snapshot(state: dict, signals: list, now: float) -> None:
     """Copy new signals into our OWN state so the page feed's 24h retention
     can never starve the 48h evaluation window. Prunes snapshots that are
     already evaluated or too old to ever evaluate."""
     snaps = state.setdefault("signals", {})
     evaluated = state.get("evaluated") or {}
+    # ONE RECORD PER SIGNAL CANDLE. The key is the wall-clock fire time, so the
+    # same signal fired twice became two records — and it was, whenever a
+    # scanner restart forgot its cooldown: 1,069 of 29,105 evaluated records
+    # (3.7%, measured 2026-09-28) were a second copy of a signal already
+    # recorded for the same coin, side and 15m slot, 987 with the identical
+    # result. The scanner now keeps its cooldowns; this is the second guard.
+    def _slot(ts):
+        return int(float(ts or 0) // 900)
+    seen = {(v.get("symbol"), v.get("direction"), _slot(v.get("ts")))
+            for v in snaps.values()}
+    seen |= {(k.rsplit(":", 1)[0], v.get("direction"),
+              _slot(v.get("sig_ts") or k.rsplit(":", 1)[-1]))
+             for k, v in evaluated.items() if isinstance(v, dict)}
+    repeats = 0
     for s in signals:
         ts = s.get("ts") or 0
         key = f"{s.get('symbol')}:{int(ts)}"
         if key not in snaps and key not in evaluated and s.get("sl"):
+            ident = (s.get("symbol"), s.get("direction"), _slot(ts))
+            if ident in seen:
+                # The feed keeps 24h of signals and is handed back every
+                # sweep, so each repeat is reported once, not every 5 minutes.
+                if key not in _REPEATS_LOGGED:
+                    _REPEATS_LOGGED.add(key)
+                    repeats += 1
+                continue
+            seen.add(ident)
             snaps[key] = {k: s.get(k) for k in _SNAP_KEYS if s.get(k) is not None}
+    if repeats:
+        print(f"[outcomes] {repeats} repeat(s) of a signal already recorded for "
+              "the same coin, side and 15m candle — not recorded twice")
     cutoff = now - MAX_AGE_D * 86400
     kept = {k: v for k, v in snaps.items()
             if k not in evaluated and (v.get("ts") or 0) >= cutoff}
