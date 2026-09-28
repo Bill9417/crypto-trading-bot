@@ -598,7 +598,7 @@ MAX_SAME_DIRECTION = int(os.getenv("MAX_SAME_DIRECTION", "0"))       # 0 = unlim
 ENABLE_RISK_SIZING = _env_bool("ENABLE_RISK_SIZING", False)
 RISK_PCT_PER_TRADE = float(os.getenv("RISK_PCT_PER_TRADE", "0.02"))  # 2% of equity at risk
 
-# ── Position Scaling ──
+# ── Position Scaling ── (read by executor.position_scale)
 POSITION_SIZE_4_LIGHTS = 0.5  # 0.5x for 4 lights
 POSITION_SIZE_5_LIGHTS = 1.0  # 1.0x for 5 lights
 POSITION_SIZE_6_LIGHTS = 1.5  # 1.5x for 6 lights

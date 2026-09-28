@@ -92,12 +92,6 @@ def normalise(base: str) -> str:
     return b
 
 
-def unique_map_ok() -> bool:
-    """_add() overwrites, so a duplicate is invisible in the dict. Checking the
-    SOURCE would need parsing; instead the test below asserts the count."""
-    return True
-
-
 # ETF and index perps the cached segment map misses when it is stale — SPY,
 # QQQ and the leveraged sector ETFs were 8 of the 39 unclassified names inside
 # the top 80 by volume. Hardcoded because the cache is only as fresh as the

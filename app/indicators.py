@@ -1,7 +1,6 @@
 import numpy as np
 import pandas as pd
-from ta.momentum import RSIIndicator
-from config import (RSI_PERIOD, RSI_UPPER_THRESHOLD, RSI_LOWER_THRESHOLD,
+from config import (RSI_UPPER_THRESHOLD, RSI_LOWER_THRESHOLD,
                     BTC_REGIME_EMA, BTC_REGIME_SLOPE_LOOKBACK)
 
 # TSI defaults from TV/pine/TSI.pine
@@ -13,12 +12,6 @@ TSI_BUY_PROB = 0.12
 TSI_SELL_PROB = 0.12
 TSI_PIVOT_LEFT = 20
 TSI_PIVOT_RIGHT = 1
-
-
-def add_indicators(df):
-    rsi = RSIIndicator(close=df["close"], window=RSI_PERIOD)
-    df["rsi"] = rsi.rsi()
-    return df
 
 
 def calculate_ema(prices, period):

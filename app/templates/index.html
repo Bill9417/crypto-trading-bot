@@ -254,22 +254,6 @@
         /* 🧩 tap a sector to see which coins are in it */
         #sector-body .sect-row { cursor:pointer; }
         #sector-body .sect-row:hover { background:rgba(255,255,255,.03); }
-        .sect-caret { display:inline-block; margin-right:5px; opacity:.5;
-                      transition:transform .15s; font-size:.7em; }
-        .sect-row.open .sect-caret { transform:rotate(90deg); opacity:.9; }
-        .sect-mem { grid-area:mem; display:none; flex-wrap:wrap; gap:5px;
-                    padding:2px 0 6px; }
-        .sect-row.open .sect-mem { display:flex; }
-        .sect-coin { display:inline-flex; align-items:center; gap:5px;
-                     padding:4px 9px; border-radius:var(--r-sm); text-decoration:none;
-                     font-size:.72rem; font-weight:700; color:var(--wolf-text);
-                     background:rgba(255,255,255,.045);
-                     border:1px solid rgba(255,255,255,.07); }
-        .sect-coin:hover { background:rgba(255,255,255,.09); }
-        @media (max-width:620px){
-            /* 44px so a coin chip is a thumb target, not a mouse one. */
-            .sect-coin { font-size:.76rem; padding:8px 11px; min-height:38px; }
-        }
 
         /* 🧭 專區 navigator */
         .zones-nav {
@@ -300,14 +284,6 @@
            but as a flex child it collected a 14px row-gap on each side — with
            the header's own 16px margin that was ~45px of blank band between
            the title and the filter bar. The negative margin gives one gap back. */
-        .zone-dial { font-size: .74rem; color: var(--wolf-muted); margin-top: 6px; line-height: 1.5; }
-        .zone-dial b { font-weight: 800; }
-        .zone-dial b.neg { color: var(--short); }
-        .zone-dial b.pos { color: var(--long); }
-        .zone-dial .zd-n { opacity: .8; }
-        .ls-paper { font-size: .68rem; font-weight: 800; letter-spacing: .03em;
-                    color: var(--wolf-muted); padding: 2px 8px; border-radius: 999px;
-                    border: 1px solid var(--wolf-border); white-space: nowrap; }
         #zn-sentinel { height: 1px; margin: 0 0 -15px; }
         .zn-dock { position: sticky; top: 0; z-index: 700; margin: 0 0 10px; }
         /* Always visible: the search is useful at the top of the page too,
@@ -538,9 +514,6 @@
            chip on purpose: the count is the headline ("this has fired five
            times"), the time is what tells you whether the fifth one was just
            now or hours ago. */
-        /* 🐋 OI 異常 — one strip per side. */
-        .oi-side + .oi-side { margin-top: 12px; padding-top: 10px;
-                              border-top: 1px solid var(--wolf-border); }
         /* 建倉/平倉 filter + 📓 事後驗證 table — ported 2026-09-27 from the
            branch that built crowd_outcomes. Sized at the 10.8px floor. */
         .oi-tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end; margin-left:auto; }
@@ -559,26 +532,7 @@
         .rec-t small { opacity:.6; font-size:.68rem; margin-left:3px; }
         .rec-t .up { color:var(--long); } .rec-t .dn { color:var(--short); } .rec-t .dim { opacity:.5; }
         .rec-t .oc-sub { font-size:.68rem; color:var(--wolf-muted); line-height:1.5; }
-        .oi-side-h { display: flex; align-items: baseline; gap: 7px;
-                     font-size: .72rem; font-weight: 900; letter-spacing: .03em;
-                     color: var(--long); margin: 0 0 6px 2px; }
-        .oi-side.bear .oi-side-h { color: var(--short); }
-        /* "shown / total" — the cut stated where the cut is. */
-        /* No size step: at .92em this measured 10.6px, under the 10.8px type
-           floor, and it is a COUNT — the one thing on the header a reader has
-           to actually read. Weight and colour carry the hierarchy instead. */
-        .oi-side-h i { font-style: normal; font-weight: 700;
-                       color: var(--wolf-muted); font-variant-numeric: tabular-nums; }
-        .oi-strip { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 6px;
-                    -webkit-overflow-scrolling: touch; }
-        .oi-none { font-size: .7rem; color: var(--wolf-dim); padding: 6px 2px 8px; }
-        /* 📦 供需區 — the live summary and the finished strip. */
-        .zone-sum { margin-top: 4px; font-size: .72rem; color: var(--wolf-muted);
-                    font-variant-numeric: tabular-nums; }
-        .zone-sum b { color: var(--wolf-text); font-weight: 800; }
-        .sig-hits.zone-ok { color: var(--long);
-                            background: color-mix(in srgb, var(--long) 14%, transparent); }
-        #zone-done, .zd-box { margin-top: 8px; }
+        .zd-box { margin-top: 8px; }
         .zd-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
                 font-size: .72rem; font-weight: 900; color: var(--wolf-muted);
                 margin: 0 0 6px 2px; }
@@ -720,16 +674,6 @@
                         transition: width .5s cubic-bezier(.22,.61,.36,1); }
         .sig-prog > u { position: absolute; top: -2px; bottom: -2px; width: 1px;
                         background: rgba(255,255,255,.45); }
-        .sig-tf { margin-top: 9px; border-top: 1px solid rgba(255,255,255,.08);
-                  padding-top: 8px; display: grid; gap: 2px 6px;
-                  grid-template-columns: 30px repeat(var(--tf-n, 4), 1fr); }
-        .sig-tf > * { font-size: .68rem; font-variant-numeric: tabular-nums;
-                      text-align: right; white-space: nowrap; }
-        .sig-tf > .h { color: var(--wolf-muted, var(--wolf-muted)); font-weight: 700; }
-        .sig-tf > .k { text-align: left; color: var(--wolf-muted, var(--wolf-muted)); font-weight: 700; }
-        .sig-tf > b { font-weight: 800; }
-        /* The window the alert was actually raised on. */
-        .sig-tf > .lead { background: rgba(255,255,255,.06); border-radius: 4px; }
         /* ── ONE TILE GRAMMAR, every signal board (2026-09-27) ────────────
            The owner's other copy redrew 🐋 OI 異常 and 📦 供需區進場 as compact
            tiles — identity on top, the one number that matters big, the read
@@ -856,7 +800,6 @@
         .sig-r > b { font-size: .74rem; }
         .sig-tags { gap: 4px; margin-top: 6px; }
         .sig-tag { padding: 1px 6px; border-radius: 999px; }
-        .sig-tf { margin-top: 6px; padding-top: 5px; gap: 1px 4px; grid-template-columns: 22px repeat(var(--tf-n, 4), 1fr); }
         /* .wv-chip's rules went with the chip — see the note where
            wolfVerdictChip used to be defined. */
         /* ── 卡片去哪了 ───────────────────────────────────────────────────
@@ -1115,32 +1058,14 @@
         /* display-only: clicks belong to the wrapping link, not the canvas */
 
         a.kpi:hover { border-color: color-mix(in srgb, var(--wolf-blue) 34%, transparent); transform: translateY(-1px); background: rgba(255,255,255,.055); }
-        .kpi-k { font-size: 0.68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--wolf-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .kpi-v { font-size: 1.22rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
-        .kpi-v.accent { color: var(--wolf-blue); }
-        .kpi-v.down { color: var(--short); }
-        .kpi-sep { color: var(--wolf-muted); margin: 0 3px; font-weight: 600; }
-        .kpi-n { font-size: 0.68rem; color: var(--wolf-muted); line-height: 1.35; }
-        @media (max-width: 640px)  {
-        }
 
 
-        /* ── 🐳 Whale positioning 3D ── */
-        .whale3d-panel { position: relative; }
+        /* ── segmented switchers (🐳 whale and 💥 liquidation panels) ── */
         .seg3 { display:flex; gap:3px; padding:3px; background:rgba(255,255,255,.045);
                 border:1px solid var(--wolf-border); border-radius:var(--r-sm); }
         .seg3 button { background:transparent; border:0; color:var(--wolf-muted); font:inherit;
                 font-size:.68rem; font-weight:800; padding:4px 9px; border-radius:var(--r-sm); cursor:pointer; }
         .seg3 button.on { background:color-mix(in srgb, var(--wolf-blue) 16%, transparent); color:var(--wolf-blue); }
-        .whale3d-stage { position:relative; border-radius:var(--r-md); overflow:hidden;
-            background:radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--wolf-blue) 5%, transparent), transparent 62%), rgba(8,10,17,.5);
-            border:1px solid rgba(255,255,255,.06); }
-        #whale3d { display:block; width:100%; height:250px; cursor:grab; touch-action:pan-y; }
-        #whale3d.drag { cursor:grabbing; }
-        .w3-hud { position:absolute; right:12px; top:10px; text-align:right; font-size:0.68rem;
-            color:var(--wolf-dim,var(--wolf-dim)); pointer-events:none; line-height:1.5; }
-        .w3-hud b { color:var(--wolf-text); font-variant-numeric:tabular-nums; }
-        @media (max-width:640px){ #whale3d { height:200px; } }
 
 
 
@@ -1441,9 +1366,6 @@
         .score-strong { background: rgba(255,153,51,.1); color: var(--wolf-amber); border: 1px solid rgba(255,153,51,.2); }
         .score-watch { background: color-mix(in srgb, var(--long) 10%, transparent); color: var(--long); border: 1px solid color-mix(in srgb, var(--long) 20%, transparent); }
 
-        .price-up { color: var(--long); font-weight: 700; }
-        .price-down { color: var(--short); font-weight: 700; }
-
         .symbol-tag {
             font-size: 0.8rem;
             font-weight: 700;
@@ -1461,10 +1383,6 @@
         /* Filled = passed (glows) · hollow = missed (outline, recedes) · violet = SMC bonus. */
 
         /* ── SMC ── */
-        .smc-support { color: var(--long); font-weight: 700; }
-        .smc-resistance { color: var(--short); font-weight: 700; }
-        .smc-equilibrium { color: var(--wolf-muted); font-weight: 700; }
-        .smc-neutral { color: var(--wolf-muted); font-weight: 600; }
         .smc-zone-pill {
             display: inline-block;
             font-size: 0.68rem;
@@ -2088,8 +2006,8 @@
         a, button, input, select { -webkit-tap-highlight-color: transparent; }
         :focus-visible { outline: 2px solid var(--wolf-blue); outline-offset: 2px; border-radius: var(--r-sm); }
         ::selection { background: color-mix(in srgb, var(--wolf-gold) 30%, transparent); color: #fff; }
-        .btn, .btn-wolf, .btn-ghost, .nav-pill, .stat-card[data-href] { transition: transform .14s ease, box-shadow .14s ease, background .14s, border-color .14s, color .14s; }
-        .btn:active, .btn-wolf:active, .btn-ghost:active, .nav-pill:active { transform: translateY(1px) scale(0.98); }
+        .btn, .btn-wolf, .btn-ghost, .stat-card[data-href] { transition: transform .14s ease, box-shadow .14s ease, background .14s, border-color .14s, color .14s; }
+        .btn:active, .btn-wolf:active, .btn-ghost:active { transform: translateY(1px) scale(0.98); }
         /* ── Hero: main-coin heatmap tiles + admin account/strategy column ──
            One grid so the top of the page reads as a single clean band instead
            of four stacked full-width strips. Coins panel is for everyone; the
@@ -2101,11 +2019,6 @@
         .hero-side .acct-stack .acct-strip { margin-bottom: 0; flex: 1; }
         .hero-side .acct-link { height: 100%; gap: 8px 16px; align-content: flex-start; padding: 12px 16px; }
         .hero-side .acct-cell b { font-size: .88rem; }
-        .ls-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-            background: var(--wolf-card, #161a26); border: 1px solid var(--wolf-border, #262c3d);
-            border-radius: var(--r-md); padding: 9px 14px; }
-        /* 32px touch floor for the layout-scope control and its Save button */
-        .ls-row select, .ls-row .btn-wolf { min-height: 32px; }
         .coins-panel { background: var(--wolf-card); border: 1px solid var(--wolf-border);
             border-radius: var(--r-lg); padding: 14px 16px; box-shadow: var(--shadow); }
         .cp-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 10px; }
@@ -2532,8 +2445,6 @@
             .news-src, .pick-n, .pp-w, .brief-tag, .ct-score, .acct-net,
             .picks-legend b, .pick-entry i,
             .trend-dates span { font-size: .72rem; }
-            /* The caret is decoration, but 8.3px makes it a smudge. */
-            .sect-caret { font-size: .8em; }
             /* The tail. Each is only 4-15 elements, but they are the labels on
                the numbers — the part you read rather than glance at. */
             .h-cell, .fl-n, .entry-status, .chip,
@@ -2610,16 +2521,6 @@
        defined here, which is why four boards on this page grew their own
        copies and /market, /receipts, /strategy2 and /bybit each grew another:
        a helper other pages cannot reach is a helper other pages re-write. */
-    window.wolfUsd = function (v) {
-        v = Number(v) || 0;
-        if (v >= 1e9) return '$' + (v / 1e9).toFixed(1) + 'B';
-        if (v >= 1e6) return '$' + (v / 1e6).toFixed(1) + 'M';
-        if (v >= 1e3) return '$' + (v / 1e3).toFixed(0) + 'K';
-        return '$' + v.toFixed(0);
-    };
-    // A card that renders 14 of 28 rows and says nothing reads as "these are
-    // all of them". Both zone and flip strips cap their list, and the dropped
-    // rows are the OLDEST — which is usually right and must still be visible.
     // ── the price channel ───────────────────────────────────────────────
     // Signal LISTS change when a scanner writes; PRICES change constantly.
     // Those are different cadences and they now use different channels: the
@@ -2779,40 +2680,6 @@
     // 1,195KB to 12KB, that trade is the wrong way round.
     if (window.wolfPoll) wolfPoll(window.wolfPriceTick, 5000);
     else setInterval(window.wolfPriceTick, 5000);
-
-    /* 多時框 OI／價格 grid. One window says a pile-up happened; it cannot say
-       whether it is still building or already unwinding, and those are
-       opposite trades. Reading ACROSS a row shows the direction of travel;
-       reading DOWN a column shows whether price is confirming the flow or
-       diverging from it.
-
-       The windows are now the SCANNER'S OWN LADDER — 2h/6h/12h/24h, the four
-       it actually ranks — instead of the old 15m/30m/1h/2h, which were four
-       slices of a single 2h decision and could not show a build that took a
-       day. The lead cell is the window the alert FIRED on. */
-    window.wolfTfGrid = function (spans, order, leadKey) {
-        if (!spans) return '';
-        var keys = (order || ['2h', '6h', '12h', '24h']).filter(function (k) {
-            return spans[k] && spans[k].oi != null;
-        });
-        if (keys.length < 2) return '';        // one column is not a comparison
-        function cell(v, lead) {
-            var c = v > 0 ? WOLF.long : v < 0 ? WOLF.short : 'var(--wolf-muted, #93a3b8)';
-            return '<b class="' + (lead ? 'lead' : '') + '" style="color:' + c + '">' +
-                (v > 0 ? '+' : '') + v.toFixed(1) + '%</b>';
-        }
-        var zh = !(window.wolfLang && window.wolfLang() === 'en');
-        return '<div class="sig-tf" style="--tf-n:' + keys.length + '">' +
-            '<span class="k"></span>' +
-            keys.map(function (k) {
-                return '<span class="h' + (k === leadKey ? ' lead' : '') + '">' + k + '</span>';
-            }).join('') +
-            '<span class="k">OI</span>' +
-            keys.map(function (k) { return cell(spans[k].oi, k === leadKey); }).join('') +
-            '<span class="k">' + (zh ? '價' : 'px') + '</span>' +
-            keys.map(function (k) { return cell(spans[k].px, k === leadKey); }).join('') +
-            '</div>';
-    };
 
     // Rows the reader has expanded. Kept OUTSIDE the render because every one
     // of these strips repaints on a 120-180s poll — without this the row would
@@ -3022,10 +2889,7 @@
         return out;
     };
     window.wolfSigCard = function (c) {
-        function esc(t) {
-            return String(t == null ? '' : t).replace(/[&<>"]/g, function (x) {
-                return ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[x]); });
-        }
+        function esc(t) { return window.wolfEsc(t); }
         // `sinceInvert` is for DOWNSIDE shapes: a fall is the thing working,
         // so colouring by the sign of the number would paint follow-through
         // red and failure green — the same trap the OI card documents.
@@ -3122,7 +2986,6 @@
             '</div>' +
             (rows ? '<div class="sig-rows">' + rows + '</div>' : '') +
             (tags ? '<div class="sig-tags">' + tags + '</div>' : '') +
-            (c.tf ? c.tf : '') +
             (c.warn ? '<div class="sig-warn">' + esc(c.warn) + '</div>' : '') +
             (c.foot ? '<div class="sig-dim" style="margin-top:7px;">' + c.foot + '</div>' : '') +
             '</a>';
@@ -3173,9 +3036,13 @@
           nodes, so an inline <b> mid-sentence splits it into fragments no key
           can match, and a label glued to a live number can never match at
           all. Labels and numbers are therefore always separate elements. */
+    /* THE escape. Fifteen cards carried their own copy and they had drifted:
+       the trade-picks card escaped only & < > — a " in a value closed the
+       attribute it was written into — and the search box escaped ' as well.
+       Every card now delegates here, at the strictest of them. */
     window.wolfEsc = function (t) {
-        return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) {
-            return ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]); });
+        return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
+            return ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]); });
     };
 
     /* A number, or null. NEVER 0 for a reading nobody took. */
@@ -3779,8 +3646,7 @@
             if (window.wolfCardOff && window.wolfCardOff('grip')) return;
             var el = document.getElementById('grip-body');
             function T(zh, en) { return window.wolfT ? window.wolfT(zh, en) : zh; }
-            function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) {
-                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+            function esc(t) { return window.wolfEsc(t); }
 
             function paint(d) {
                 d = d || {};
@@ -4231,8 +4097,7 @@
             var BODY = document.getElementById('ws-body'),
                 CLOCK = document.getElementById('ws-clock');
             function T(zh, en) { return window.wolfT ? window.wolfT(zh, en) : zh; }
-            function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) {
-                return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]); }); }
+            function esc(t) { return window.wolfEsc(t); }
             function px(v) { return window.wolfPx ? window.wolfPx(v) : (v == null ? '—' : '$' + v); }
             function pc(v, d) { if (v == null || !isFinite(v)) return '—';
                 d = d == null ? 1 : d; var s = v.toFixed(d);
@@ -4988,9 +4853,6 @@
            line single-file template is invisible until it silently breaks the
            other card's layout — which it did, throwing every value onto its
            own row. */
-        .flw-line { display: flex; align-items: baseline; gap: 6px 14px; flex-wrap: wrap;
-                   font-size: .74rem; margin: 2px 0 10px; color: var(--wolf-muted); }
-        .flw-line b { font-weight: 900; font-size: .96rem; font-variant-numeric: tabular-nums; }
         .flw-row { display: grid; grid-template-columns: minmax(74px,1.1fr) minmax(60px,1.5fr) 78px 44px;
                   align-items: center; gap: 8px; padding: 4px 0; font-size: .76rem; }
         .flw-row .nm { font-weight: 700; overflow: hidden; text-overflow: ellipsis;
@@ -5023,8 +4885,7 @@
             var QC = { rising:WOLF.long, rotating:WOLF.gold, watching:WOLF.blue, ebbing:WOLF.short };
             var QN = ZH ? { rising:'漲潮', rotating:'輪動', watching:'觀望', ebbing:'退潮' }
                         : { rising:'Rising', rotating:'Rotating', watching:'Waiting', ebbing:'Ebbing' };
-            function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){
-                return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]);});}
+            function esc(t) { return window.wolfEsc(t); }
             function usd(v){
                 if(v===null||v===undefined||isNaN(v)) return '—';
                 var s=v<0?'−':'+', a=Math.abs(v);
@@ -5211,8 +5072,7 @@
         (function () {
             // A card this user has hidden costs nothing: no fetch, no poll, no DOM.
             if (window.wolfCardOff && window.wolfCardOff('sectors')) return;
-            function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){
-                return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]);});}
+            function esc(t) { return window.wolfEsc(t); }
             function pct(v){v=Number(v)||0;return (v>0?'+':'')+v.toFixed(2)+'%';}
             function paint(d){
                 var el=document.getElementById('sector-body'); if(!el) return;
@@ -5425,8 +5285,7 @@
             // A card this user has hidden costs nothing: no fetch, no poll, no DOM.
             if (window.wolfCardOff && window.wolfCardOff('thrust')) return;
             var MSG = 'font-size:.7rem;color:var(--wolf-muted, #93a3b8);line-height:1.6;padding:2px 0;';
-            function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){
-                return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]);});}
+            function esc(t) { return window.wolfEsc(t); }
             function ago(ts){return window.wolfAgo ? window.wolfAgo(ts) : '';}
             // Number(null) === 0 and isFinite(0) is true, so this used to
             // return "0.00" for a missing reading and NEVER null — which
@@ -5657,8 +5516,7 @@
             // A card this user has hidden costs nothing: no fetch, no poll, no DOM.
             if (window.wolfCardOff && window.wolfCardOff('czsc')) return;
             var MSG = 'font-size:.7rem;color:var(--wolf-muted, #93a3b8);line-height:1.6;padding:2px 0;';
-            function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){
-                return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]);});}
+            function esc(t) { return window.wolfEsc(t); }
             var T = function (zh, en) { return window.wolfT ? window.wolfT(zh, en) : zh; };
             // Number(null) === 0 and isFinite(0) is true, so a naive Number()
             // here returns "0.00" for a MISSING reading and never null — the
@@ -5908,8 +5766,7 @@
         (function () {
             // A card this user has hidden costs nothing: no fetch, no poll, no DOM.
             if (window.wolfCardOff && window.wolfCardOff('vegas')) return;
-            function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){
-                return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]);});}
+            function esc(t) { return window.wolfEsc(t); }
             function ago(ts){return window.wolfAgo ? window.wolfAgo(ts) : '';}
             // Number(null) === 0 and isFinite(0) is true, so this used to
             // return "0.00" for a missing reading and NEVER null — which
@@ -6144,8 +6001,7 @@
             try { filter = localStorage.getItem(KEY) || ''; } catch (e) { }
             function T(zh, en) { return window.wolfT ? window.wolfT(zh, en) : zh; }
             function ago(ts) { return window.wolfAgo ? window.wolfAgo(ts) : ''; }
-            function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){
-                return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]);});}
+            function esc(t) { return window.wolfEsc(t); }
             // One price format site-wide (wolfPx); no $ inside a tile.
             function px(v){ return window.wolfPx ? window.wolfPx(v, true) : '—'; }
             // A missing R renders as —, never as +0.00R.
@@ -6811,8 +6667,7 @@
             try { filter = localStorage.getItem(KEY) || ''; } catch (e) { }
             function T(zh, en) { return window.wolfT ? window.wolfT(zh, en) : zh; }
             function ago(ts) { return window.wolfAgo ? window.wolfAgo(ts) : ''; }
-            function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) {
-                return ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]); }); }
+            function esc(t) { return window.wolfEsc(t); }
             function usd(v) {
                 v = Number(v) || 0;
                 if (v >= 1e9) return '$' + (v / 1e9).toFixed(1) + 'B';
@@ -7150,7 +7005,7 @@
             if (window.wolfCardOff && window.wolfCardOff('whale')) return;
             var COIN='ETH';
             function usd(v){var a=Math.abs(v||0);return (a>=1e9?(a/1e9).toFixed(2)+'B':a>=1e6?(a/1e6).toFixed(1)+'M':a>=1e3?(a/1e3).toFixed(0)+'k':a.toFixed(0));}
-            function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+            function esc(t) { return window.wolfEsc(t); }
             function render(d){
                 var el=document.getElementById('wh-body'), sub=document.getElementById('wh-sub');
                 if(!d.whales.length){
@@ -7292,7 +7147,7 @@
                SIGNIFICANT FIGURES below $1000 and none above, so a liquidation
                price and the card price beside it disagreed on digits. */
             function px(v){ return window.wolfPx ? window.wolfPx(v, true) : '—'; }
-            function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+            function esc(t) { return window.wolfEsc(t); }
 
             function render(d) {
                 var rows = document.getElementById('lq2-rows'),
@@ -9421,8 +9276,7 @@
     if (window.wolfCardOff && window.wolfCardOff('picks')) return;
     var BOX = document.getElementById('picks-body');
     if (!BOX) return;
-    function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;')
-        .replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    function esc(s) { return window.wolfEsc(s); }
     var ZH = {s2:'S2', flip:'翻轉', oi:'OI', s4:'S4', mover:'動能'};
     /* Significant digits, not fixed decimals: this universe spans 64000 and
        0.0000012, and either a fixed 2 or a fixed 8 makes one of them useless. */
@@ -9824,8 +9678,7 @@
     if (!B || !S) return;
     function T(zh, en) { return window.wolfT ? window.wolfT(zh, en) : zh; }
     function ZH() { return !(window.wolfLang && window.wolfLang() === 'en'); }
-    function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) {
-        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    function esc(t) { return window.wolfEsc(t); }
     function pct(v) { return (v == null || isNaN(v)) ? '—'
         : (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2) + '%'; }
     function usd(v) {
@@ -10296,8 +10149,7 @@
     if (!Q || !S) return;
     var timer = null, sel = -1, items = [];
 
-    function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g,
-        function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]); }); }
+    function esc(t) { return window.wolfEsc(t); }
     function close() { S.classList.remove('on'); sel = -1; }
 
     function paint(list) {

@@ -247,11 +247,6 @@ def reset(user_id, is_admin: bool = False) -> dict:
     return default_layout()
 
 
-def site_default() -> dict:
-    """What a user with no layout of their own currently sees."""
-    return normalise(_read_all().get(DEFAULT_KEY) or {})
-
-
 def style_block(layout: dict) -> str:
     """The inline CSS that puts the rows where the user wants them.
 

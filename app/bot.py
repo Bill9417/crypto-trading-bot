@@ -71,10 +71,6 @@ from config import (
     MAX_SL_PCT,
     ATR_OFFSET_MULTIPLIER_MIN,
     ATR_OFFSET_MULTIPLIER_MAX,
-    POSITION_SIZE_4_LIGHTS,
-    POSITION_SIZE_5_LIGHTS,
-    POSITION_SIZE_6_LIGHTS,
-    POSITION_SIZE_COUNTER_TREND,
     DAILY_MAX_LOSSES,
     DAILY_MAX_DRAWDOWN_PCT,
     MAX_CONCURRENT_POSITIONS,
@@ -257,13 +253,6 @@ def record_daily_loss(pnl_pct: float) -> None:
     s["count"] += 1
     s["drawdown_pct"] += pnl_pct  # pnl_pct is negative for losses
     _save_circuit_state()
-
-
-def format_taiwan_time_from_ms(timestamp_ms: int | None) -> str:
-    if not timestamp_ms:
-        return "-"
-    dt = datetime.fromtimestamp(timestamp_ms / 1000, tz=timezone(timedelta(hours=8)))
-    return dt.strftime("%Y-%m-%d %H:%M:%S")
 
 
 def release_bot_lock() -> None:
@@ -526,13 +515,6 @@ def calculate_rsi_full(prices, period=14):
             rsi_val = 100 - (100 / (1 + rs))
         rsi_values.append(rsi_val)
     return np.array(rsi_values)
-
-def calculate_rsi(prices, period=14):
-    """Calculate last RSI value only (calls calculate_rsi_full and returns last)"""
-    full_rsi = calculate_rsi_full(prices, period)
-    if full_rsi is None or len(full_rsi) ==0:
-        return None
-    return full_rsi[-1]
 
 def record_signal(symbol, direction, entry, tp1, tp2, sl, lights_count,
                   rsi_value=None, trend_aligned=None, smc_zone=None,
@@ -1288,15 +1270,6 @@ def check_4h_trend(symbol, current_price):
 
 
 
-def calculate_position_size(lights_count, is_4h_aligned):
-    if not is_4h_aligned:
-        return POSITION_SIZE_COUNTER_TREND
-    if lights_count >= 6:
-        return POSITION_SIZE_6_LIGHTS
-    if lights_count >=5:
-        return POSITION_SIZE_5_LIGHTS
-    return POSITION_SIZE_4_LIGHTS
-
 def calculate_strategy_score(prices, volumes, rsi_values):
     """Compute a directional strategy score.  Returns (bull_score, bear_score, details)."""
     bull_score = 0
@@ -1416,49 +1389,6 @@ def _signed_pct(entry, target, is_long) -> str:
         return ""
     raw = (target - entry) / entry * 100.0
     return f"{(raw if is_long else -raw):+.1f}%"
-
-
-def format_trade_card(headline, symbol, direction, entry, sl, tp,
-                      *, timeframe=None, lights=None, rsi=None, footer=None) -> str:
-    """Build one clean, monospace-aligned Telegram trade card (HTML parse_mode).
-
-    `headline` is the status chip (e.g. '📥 QUEUED'); `footer` is the bottom status
-    line. The Entry/TP/SL block is wrapped in <pre> so its columns line up; the
-    chart link sits below as a tappable link. `tp` should be the FINAL target (TP2)
-    so the R:R shown reflects the real reward — the 50%-at-TP1 partial is reported
-    by its own lifecycle message when it fires."""
-    is_long = str(direction).upper() == "LONG"
-    base = symbol.split("/")[0].split(":")[0]
-    pair = pair_name(symbol)
-    tv_url = f"https://www.tradingview.com/chart/?symbol=BINANCE:{base}{QUOTE_ASSET}.P"
-    tf = f"  ({timeframe})" if timeframe else ""
-
-    rows = [f"Entry {format_price(entry)}"]
-    if tp is not None:
-        rows.append(f"TP    {format_price(tp)}  ({_signed_pct(entry, tp, is_long)})")
-    if sl is not None:
-        rows.append(f"SL    {format_price(sl)}  ({_signed_pct(entry, sl, is_long)})")
-    price_block = "\n".join(rows)
-
-    meta = []
-    if tp is not None and sl is not None and entry:
-        risk, reward = abs(entry - sl), abs(tp - entry)
-        if risk > 0:
-            meta.append(f"R:R {reward / risk:.1f}")
-    if lights is not None:
-        meta.append(f"{int(lights)} lights")
-    if rsi is not None:
-        meta.append(f"RSI {rsi:.0f}")
-    meta_line = " · ".join(meta)
-
-    lines = [f"{headline}  {dir_tag(direction)} · {pair}{tf}",
-             f"<pre>{price_block}</pre>"]
-    if meta_line:
-        lines.append(meta_line)
-    if footer:
-        lines.append(footer)
-    lines.append(f'<a href="{tv_url}">📈 chart →</a>')
-    return "\n".join(lines)
 
 
 # ── Strategy-1 trade feed ────────────────────────────────────────────────────
@@ -1740,22 +1670,6 @@ def send_batch_alerts(alerts, chunk_size=20):
     return total_sent
 
 
-def send_compact_alert(symbol, timeframe, rsi, candle_close_price, trigger, candle_close_time_ms=None):
-    state_label = "超買 OVERBOUGHT" if trigger == "overbought" else "超賣 OVERSOLD"
-    tw_time = get_now_taiwan().strftime("%H:%M")
-    line = _rsi_alert_line({
-        "symbol": symbol, "timeframe": timeframe, "rsi": rsi,
-        "candle_close_price": candle_close_price, "trigger": trigger,
-    })
-    message = f"📊 RSI Extreme · {state_label}  ·  {tw_time} TW\n\n{line}"
-
-    sent = send_message(message, parse_mode="HTML", channel="signals")
-    if sent:
-        print(f"Alert sent for {symbol}: {state_label} RSI {rsi:.2f}")
-    else:
-        print(f"Alert send failed for {symbol}: {state_label} RSI {rsi:.2f}; will retry next scan.")
-    return sent
-
 def request_queue_clear() -> None:
     try:
         with open(QUEUE_CLEAR_REQUEST_FILE, "w") as f:
@@ -1773,33 +1687,6 @@ def consume_queue_clear_request() -> bool:
     except OSError as exc:
         print(f"Unable to consume queue-clear request: {exc}")
         return False
-
-
-def clear_queued_entries_from_ui() -> None:
-    try:
-        if not os.path.exists(DATA_FILE):
-            return
-        with open(DATA_FILE, "r") as f:
-            payload = json.load(f)
-        signals = payload.get("signals", [])
-        if not isinstance(signals, list):
-            return
-        payload["signals"] = [
-            item for item in signals
-            if not (
-                isinstance(item, dict)
-                and (
-                    item.get("trade_status") == "queued"
-                    or (item.get("trade_queued") and not item.get("trade_recorded"))
-                )
-            )
-        ]
-        temp_file = DATA_FILE + ".tmp"
-        with open(temp_file, "w") as f:
-            json.dump(payload, f, default=_default_json_encoder)
-        os.replace(temp_file, DATA_FILE)
-    except Exception as exc:  # noqa: BLE001
-        print(f"Unable to clear queued entries from UI data: {exc}")
 
 
 def apply_queue_clear_request() -> bool:

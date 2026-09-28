@@ -434,10 +434,6 @@ def board(path: str = None, cohort: str = "all", rule: str = SO.BASE_RULE) -> di
     }
 
 
-def _fmt_env() -> str:
-    return os.path.basename(STATE_FILE)
-
-
 # ── the weighted-composite study ────────────────────────────────────────────
 COMPOSITE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                               "composite_score_study.json")
