@@ -381,6 +381,19 @@
             border-color:color-mix(in srgb, var(--wolf-gold) 32%, transparent);
         }
         .zn-all { align-self:center; margin-right:6px; }
+        /* ⭐ 精準模式 — owner, 2026-09-28: 「much more precise signal on
+           dashboard」. Each board keeps its ⭐ row (its own measured best cut)
+           and folds the rest away; nothing is deleted, one tap brings it back. */
+        .zn-precise { align-self:center; margin-right:6px; min-height:32px; cursor:pointer; font:inherit;
+            font-size:.72rem; font-weight:800; padding:6px 11px; border-radius:999px; white-space:nowrap;
+            color:var(--wolf-muted); background:transparent;
+            border:1px solid color-mix(in srgb, var(--wolf-gold) 40%, transparent); }
+        .zn-precise.on { color:var(--wolf-gold); background:color-mix(in srgb, var(--wolf-gold) 12%, transparent); }
+        .precise-note { font-size:.72rem; color:var(--wolf-muted); margin:0 0 8px 2px; }
+        .precise-note b { color:var(--wolf-gold); }
+        html.wolf-precise #oi-row, html.wolf-precise #zone-row, html.wolf-precise #flip-row,
+        html.wolf-precise #flip-done, html.wolf-precise #vegas-row, html.wolf-precise #thrust-row,
+        html.wolf-precise #czsc-row, html.wolf-precise #radar-row { display:none !important; }
         .zn-link { color:var(--wolf-muted); }
         /* Filtering hides panels; the layout editor must still show all of
            them, or you cannot re-order something you have filtered away. */
@@ -517,6 +530,10 @@
         /* 建倉/平倉 filter + 📓 事後驗證 table — ported 2026-09-27 from the
            branch that built crowd_outcomes. Sized at the 10.8px floor. */
         .oi-tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end; margin-left:auto; }
+        /* The zones filter sits in the head itself; pushed right like .oi-tools
+           so space-between cannot strand it mid-header between the title and
+           the feed-age badge (57px either side once it became ⭐ 精選). */
+        #zone-filter { margin-left:auto; }
         .seg-btns { display:inline-flex; gap:2px; padding:2px; border:1px solid var(--wolf-border);
             border-radius:999px; background:rgba(255,255,255,.03); }
         .seg-btns button { border:0; background:transparent; color:var(--wolf-muted); font:inherit;
@@ -710,7 +727,7 @@
         .oi-top-h { display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; margin: 0 0 6px 2px;
             font-size: .76rem; font-weight: 900; color: var(--wolf-gold); letter-spacing: .02em; }
         .oi-top-h small { font-size: .68rem; font-weight: 600; color: var(--wolf-muted); letter-spacing: 0; }
-        .oi-chip.q-top, .zn-chip.q-top { width: 264px; border: 1.5px solid color-mix(in srgb, var(--wolf-gold) 75%, transparent);
+        .oi-chip.q-top, .zn-chip.q-top, .sig-card.q-top { width: 264px; border: 1.5px solid color-mix(in srgb, var(--wolf-gold) 75%, transparent);
             background: linear-gradient(160deg, color-mix(in srgb, var(--wolf-gold) 11%, transparent), rgba(255,255,255,.03) 62%);
             box-shadow: 0 0 24px -10px var(--wolf-gold); }
         .q-ribbon { display: flex; align-items: center; gap: 6px; margin: -9px -11px 8px; padding: 5px 11px;
@@ -2888,6 +2905,40 @@
                   T('一個幣種只留最新一筆', 'one row per coin, newest only')]);
         return out;
     };
+    /* ⭐ 高品質 — one row per board, one frame everywhere (owner, 2026-09-28:
+       「Every section should have 高品質」). WHAT earns the ⭐ is each board's
+       own measured cut, read from its own payload by its own card; this only
+       draws it. A board whose measurements rank no cut above its average
+       still gets the row — saying why nothing is starred — because a star on
+       nothing is the one claim this page could not back. */
+    window.wolfStarRow = function (el, o) {
+        if (!el) return;
+        var T = window.wolfT || function (zh) { return zh; }, e = window.wolfEsc;
+        el.innerHTML = '<div class="oi-top-h">⭐ ' + e(T('高品質', 'High quality')) +
+            ' <small>= ' + e(o.rule || '') + (o.record ? ' · ' + e(o.record) : '') + '</small></div>' +
+            (o.tiles && o.tiles.length
+                ? '<div class="chip-strip">' + o.tiles.join('') + '</div>'
+                : '<div class="card-foot">' + e(o.none || '') +
+                  (o.link ? ' <a class="analytics-link" href="' + e(o.link[0]) + '">' + e(o.link[1]) + '</a>' : '') +
+                  '</div>');
+    };
+    // An R figure for a sentence: signed, two decimals, — when missing.
+    window.wolfStarR = function (v) {
+        return v == null || !isFinite(Number(v)) ? '—'
+            : (Number(v) >= 0 ? '+' : '') + Number(v).toFixed(2) + 'R';
+    };
+    // A dose ladder [[threshold, mean R, n], …] as one line: 2× −0.07R → 6× +0.09R.
+    window.wolfLadder = function (ladder) {
+        return (ladder || []).map(function (x) { return x[0] + '× ' + window.wolfStarR(x[1]); }).join(' → ');
+    };
+    // The best rung of that ladder, or null when no rung measured above zero.
+    window.wolfBestRung = function (ladder) {
+        var best = null;
+        (ladder || []).forEach(function (x) {
+            if (x && x[1] != null && (!best || x[1] > best[1])) best = x;
+        });
+        return best && best[1] > 0 ? best : null;
+    };
     window.wolfSigCard = function (c) {
         function esc(t) { return window.wolfEsc(t); }
         // `sinceInvert` is for DOWNSIDE shapes: a fall is the thing working,
@@ -2947,13 +2998,16 @@
         if (c.tp) d += ' data-tp="' + c.tp + '"';
         if (c.vmode) d += ' data-vmode="' + c.vmode + '"';
         return '<a href="' + esc(c.href) + '" class="sig-card' +
-            (c.hi ? ' hot' : '') + '"' + d +
+            (c.hi ? ' hot' : '') + (c.star ? ' q-top' : '') + '"' + d +
             ' style="--sig-c:' + c.colour + '; --sig-glow:' + (c.glow || 'transparent') + ';">' +
             // THE BANNER STATES THE FACT THAT EARNED IT, never a grade. Every
             // board on this page is measured negative or unmeasured, so a chip
             // reading "high confidence" would invent the one thing none of
             // them has. A row is emphasised for sitting further out on its own
             // scale, and the banner prints the scale it is far out on.
+            // ⭐ names the board's measured cut the tile belongs to.
+            (c.star ? '<div class="q-ribbon">⭐ ' + esc((window.wolfT || function (z) { return z; })('高品質', 'High quality')) +
+                ' · ' + esc(c.star) + '</div>' : '') +
             (c.hi ? '<div class="sig-hi">' + esc(c.hi) + '</div>' : '') +
             '<div class="sig-top">' +
               '<span class="sig-sym">' + esc(c.base) + '</span>' +
@@ -3335,8 +3389,10 @@
                 </button>
                 <button type="button" class="zn-top" id="zn-top" aria-label="回到頂端">↑</button>
             </div>
+        <div class="precise-note" id="precise-note" hidden></div>
         <nav class="zones-nav" id="zones-nav" aria-label="專區">
             <button type="button" class="zn-all on" data-zone="">全部</button>
+            <button type="button" class="zn-precise" id="zn-precise" aria-pressed="true">⭐ 只看高品質</button>
             {% for title, items in nav_groups %}
             <div class="zn-group">
                 <div class="zn-label">{{ title }}</div>
@@ -3788,6 +3844,7 @@
                 </div>
                 <a href="{{ url_for('strategy2') }}" class="analytics-link">Strategy 2 →</a>
             </div>
+            <div id="radar-top" class="oi-top"></div>
             <div id="radar-row" style="display:flex; gap:8px; overflow-x:auto; padding:2px 0 6px; -webkit-overflow-scrolling:touch;">
                 <div class="analytics-subtitle">Waiting for the scanner's next sweep…</div>
             </div>
@@ -3817,7 +3874,7 @@
             function chip(m) {
                 var up = (m.chg_1h || 0) >= 0;
                 var trig = Math.abs(Number(m.chg_1h) || 0);
-                return wolfSigCard({
+                return wolfSigCard({ star: m._star || null,
                     id: m.symbol, sym: m.symbol, base: m.base,
                     href: '/coin/' + encodeURIComponent(m.base),
                     colour: up ? WOLF.long : WOLF.short,
@@ -3858,6 +3915,25 @@
                     ]
                 });
             }
+            /* ⭐ — the movers have no measured cut to star: the follow-through
+               ledger has too few scored movers to split them. Read once from
+               /api/followthrough so the row states the real count, and never
+               claims a tier the record cannot back. */
+            var moverRec = null;
+            function starRow() {
+                var m = moverRec, T = wolfT;
+                wolfStarRow(document.getElementById('radar-top'), {
+                    rule: T('還沒有量過的一刀', 'no measured cut yet'),
+                    record: m ? T('事後紀錄 ', 'follow-through ') + m.n + T(' 筆 · ', ' scored · ') + T(m.verdict_zh || '', m.verdict_en || '') : '',
+                    none: T('急拉急殺還分不出哪一種比較好 —— 紀錄夠了才給 ⭐。', 'Nothing yet says which movers do better — ⭐ waits for the record.'),
+                    link: ['/receipts', T('事後驗證 →', 'Follow-through →')]
+                });
+            }
+            fetch('/api/followthrough').then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (b) {
+                    moverRec = ((b && b.kinds) || []).filter(function (k) { return k.kind === 'mover'; })[0] || null;
+                    starRow();
+                }).catch(function () {});
             function load() {
                 fetch('/api/strategy2_signals')
                     .then(function (r) { return r.ok ? r.json() : null; })
@@ -3865,6 +3941,7 @@
                         if (!d) return;
                         var row = document.getElementById('radar-row');
                         var movers = d.movers || [];
+                        starRow();
                         if (!movers.length) {
                             row.innerHTML = '<div class="analytics-subtitle">No notable movers right now (needs the scanner running with radar support) — quiet market or sweep in progress.</div>';
                             return;
@@ -5275,6 +5352,7 @@
                     <div id="thrust-verdict"></div>
                 </div>
             </div>
+            <div id="thrust-top" class="oi-top"></div>
             <div id="thrust-row" style="display:flex; gap:8px; overflow-x:auto; padding:2px 0 6px; -webkit-overflow-scrolling:touch;">
                 <div style="font-size:.7rem;color:var(--wolf-muted, var(--wolf-muted));line-height:1.6;padding:2px 0;">載入中…</div>
             </div>
@@ -5307,7 +5385,7 @@
                 // so no stop, no target, no "still has room" verdict. `age_s`
                 // is the honest one to surface here — this board's whole claim
                 // is that the alert is not late, so the lateness is on the card.
-                return wolfSigCard({
+                return wolfSigCard({ star: r._star || null,
                     id: r.symbol || r.base, base: esc(r.base||''),
                     href: '/coin/'+encodeURIComponent(r.base||''),
                     colour: col, glow: loud?'rgba(229,181,103,.12)':'rgba(74,222,128,.11)',
@@ -5451,9 +5529,25 @@
                     if(rec) rec.innerHTML=''; if(ver) ver.innerHTML=''; return;
                 }
                 if (ver) ver.innerHTML=verdict(d);
-                var rows=(d&&d.top)||[];
-                if (rows.length){
-                    var rest=(d&&d.rest)||[];
+                // ⭐ = the best rung of this board's own volume dose ladder,
+                // when any rung measured above zero (wolfBestRung).
+                var tm=(d&&d.measured)||{}, trung=wolfBestRung(tm.dose);
+                function tstar(r){ return !!trung && Number(r.vol_mult) >= trung[0]; }
+                var tstars=((d&&d.top)||[]).concat((d&&d.rest)||[]).filter(tstar);
+                tstars.forEach(function(r){ r._star = wolfT('量能 ≥ ','volume ≥ ') + trung[0] + '×'; });
+                wolfStarRow(document.getElementById('thrust-top'), {
+                    rule: trung ? wolfT('量能 ≥ ','volume ≥ ') + trung[0] + wolfT('×：量能劑量裡唯一不是負的一階','×: the one rung of the volume ladder that is not negative')
+                                : wolfT('量能劑量沒有一階是正的','no rung of the volume ladder measured above zero'),
+                    record: tm.dose ? wolfLadder(tm.dose) + wolfT('；全部 ','; all ') + wolfStarR(tm.mean_r) +
+                        wolfT('；買方佔比越高反而越差','; a higher buyer share did worse') : '',
+                    tiles: tstars.map(tile),
+                    none: trung ? wolfT('目前沒有量能 ≥ ','Nothing on the board has volume ≥ ') + trung[0] + wolfT('× 的。','×.') : wolfT('所以這個看板不標 ⭐。','So this board stars nothing.')
+                });
+                var rows=((d&&d.top)||[]).filter(function(r){ return !tstar(r); });
+                if (!rows.length && tstars.length){
+                    row.innerHTML='<div style="'+MSG+'">'+wolfT('其餘沒有 —— 目前的訊號都在上面的 ⭐。','Nothing else — every current signal is in the ⭐ row above.')+'</div>';
+                } else if (rows.length){
+                    var rest=((d&&d.rest)||[]).filter(function(r){ return !tstar(r); });
                     row.innerHTML=rows.map(tile).join('')+
                         (rest.length ? rest.map(tile).join('') : '');
                     // The rest are RENDERED, not counted. Hiding 72 of 80 rows
@@ -5505,6 +5599,7 @@
                 </div>
             </div>
             <div id="czsc-tally"></div>
+            <div id="czsc-top" class="oi-top"></div>
             <div id="czsc-row" style="display:flex; gap:8px; overflow-x:auto; padding:2px 0 6px; -webkit-overflow-scrolling:touch;">
                 <div style="font-size:.7rem;color:var(--wolf-muted, #93a3b8);line-height:1.6;padding:2px 0;">載入中…</div>
             </div>
@@ -5613,6 +5708,17 @@
                 if (rd) rd.innerHTML = reads(d);
 
                 var rows = (d && d.rows) || [];
+                // ⭐ — none. Every measured holding period loses to entering the
+                // same coin on a random day (measured.edge), so there is no cut
+                // to star; the row says that instead of starring nothing.
+                var cm = (d && d.measured) || {}, ce = cm.edge || [];
+                var beats = ce.some(function (x) { return x.lo > 0; });
+                wolfStarRow(document.getElementById('czsc-top'), {
+                    rule: beats ? T('有持有期贏過隨機，但還沒有能拿來挑單的一刀', 'a horizon beats random, but no cut to pick trades with yet')
+                                : T('沒有 —— 每個持有期都輸給隨機挑一天', 'none — every horizon loses to a random entry'),
+                    record: ce.map(function (x) { return x.h + T(' 根 ', ' bars ') + (x.d >= 0 ? '+' : '') + Number(x.d).toFixed(2) + '%'; }).join(' · '),
+                    none: cm.verdict_zh ? T(cm.verdict_zh, cm.verdict_en || cm.verdict_zh) : T('還沒有量過。', 'Not measured yet.')
+                });
                 row.innerHTML = rows.length
                     ? wolfCapped(rows.map(card), 12, 'czsc-row')
                     : '<div style="'+MSG+'">' +
@@ -5638,7 +5744,7 @@
             function card(r){
                 var long = r.side === 'long';
                 var col = long ? WOLF.long : WOLF.short;
-                return wolfSigCard({
+                return wolfSigCard({ star: r._star || null,
                     href: '/coin/' + encodeURIComponent(r.base || ''),
                     sym: r.symbol, base: r.base, colour: col,
                     glow: 'color-mix(in srgb, ' + col + ' 14%, transparent)',
@@ -5662,7 +5768,7 @@
                          (wolfPx(r.zd, true) || '—') + '–' + (wolfPx(r.zg, true) || '—')],
                         // The unit rides in the LABEL (as the stop's % does):
                         // 「16.4×hub height」 was 97px in an 87px tile column.
-                        [T('離開幅度（× 區間高）','push out (× hub)'),
+                        [T('離開（× 區間高）','push (× hub)'),
                          num(r.push, 1) == null ? '—' : num(r.push, 1) + '×']
                     ],
                     tags: [[T('中樞 ','hub ') + (r.hub_n || '—') + T(' 段','-stroke'), true]]
@@ -5757,6 +5863,7 @@
                     <div id="vegas-verdict"></div>
                 </div>
             </div>
+            <div id="vegas-top" class="oi-top"></div>
             <div id="vegas-row" style="display:flex; gap:8px; overflow-x:auto; padding:2px 0 6px; -webkit-overflow-scrolling:touch;">
                 <div style="font-size:.7rem;color:var(--wolf-muted, var(--wolf-muted));line-height:1.6;padding:2px 0;">載入中…</div>
             </div>
@@ -5790,7 +5897,7 @@
                 // the same fields a trade idea would and deliberately withholds
                 // the ones that would make it look like one. The live price is
                 // here to show DECAY — how stale the read is — not opportunity.
-                return wolfSigCard({
+                return wolfSigCard({ star: r._star || null,
                     id: r.symbol || r.base, base: esc(r.base||''),
                     href: '/coin/'+encodeURIComponent(r.base||''),
                     colour: col, glow: loud ? 'rgba(229,181,103,.12)' : 'rgba(74,222,128,.11)',
@@ -5930,7 +6037,24 @@
                 live.forEach(function(r){
                     if(r.symbol && !seen[r.symbol]){ seen[r.symbol]=1; rows.push(r); }
                 });
-                if (rows.length){
+                // ⭐ = the best rung of this board's own volume dose ladder,
+                // when any rung measured above zero (wolfBestRung).
+                var vm=(d&&d.measured)||{}, vrung=wolfBestRung(vm.dose);
+                var vstars=vrung ? rows.filter(function(r){ return Number(r.vol_mult) >= vrung[0]; }) : [];
+                rows=rows.filter(function(r){ return vstars.indexOf(r) < 0; });
+                vstars.forEach(function(r){ r._star = wolfT('量能 ≥ ','volume ≥ ') + vrung[0] + '×'; });
+                wolfStarRow(document.getElementById('vegas-top'), {
+                    rule: vrung ? wolfT('量能 ≥ ','volume ≥ ') + vrung[0] + wolfT('×：量能劑量裡最好的一階','×: the best rung of the volume ladder')
+                                : wolfT('量能劑量沒有一階是正的','no rung of the volume ladder measured above zero'),
+                    record: vm.dose ? wolfLadder(vm.dose) + (vrung ? wolfT('（',' (') + vrung[2] + wolfT(' 筆）',' trades)') : '') +
+                        wolfT('；全部 ','; all ') + wolfStarR(vm.mean_r) : '',
+                    tiles: vstars.map(tile),
+                    none: vrung ? wolfT('目前沒有量能 ≥ ','Nothing on the board has volume ≥ ') + vrung[0] + wolfT('× 的。','×.') : wolfT('所以這個看板不標 ⭐。','So this board stars nothing.')
+                });
+                if (!rows.length && vstars.length){
+                    row.innerHTML='<div style="font-size:.7rem;color:var(--wolf-muted, #93a3b8);line-height:1.6;padding:2px 0;">'+
+                        wolfT('其餘沒有 —— 目前的訊號都在上面的 ⭐。','Nothing else — every current signal is in the ⭐ row above.')+'</div>';
+                } else if (rows.length){
                     // Was rows.slice(0,14) with NO tile at all — anything past
                     // the fourteenth vanished with nothing on screen to say so.
                     // The other strips at least printed a "+N" (which did not
@@ -6346,6 +6470,7 @@
             <!-- The judgement, never collapsible and never below the fold.
                  It was previously the last line of a grey paragraph under
                  the cards, which is where a verdict goes to be unread. -->
+            <div id="flip-top" class="oi-top"></div>
             <div id="flip-row" style="display:flex; gap:8px; overflow-x:auto; padding:2px 0 6px; -webkit-overflow-scrolling:touch;">
                 <div class="analytics-subtitle">等待掃描…</div>
             </div>
@@ -6426,7 +6551,7 @@
                 // me the chart" — but the chart worth showing is THIS one: the
                 // same EMA periods the score uses, the meter history under it,
                 // and the eight-factor read beside it.
-                return wolfSigCard({
+                return wolfSigCard({ star: f._star || null,
                     id: f.symbol || f.base, base: f.base,
                     href: '/coin/' + encodeURIComponent(f.base),
                     colour: col, glow: blue ? 'rgba(74,222,128,.13)' : 'rgba(251,191,36,.12)',
@@ -6564,12 +6689,29 @@
                         // See wolfSplitByState — 20 of 20 cards here were
                         // already-settled trades drawn as live setups.
                         var parts = wolfSplitByState(d), uniq = parts.open;
+                        // ⭐ = the full setup the Telegram alert already stars
+                        // (breakout_flip.full_setup), stated with its replay —
+                        // which says it cannot be told apart from the rest.
+                        var fstars = uniq.filter(function (r) { return r.full_setup; });
+                        uniq = uniq.filter(function (r) { return !r.full_setup; });
+                        fstars.forEach(function (r) { r._star = wolfT('完整型態', 'full setup'); });
+                        var sq = d.measured_seq || {}, fall = (d.stats || {}).all;
+                        wolfStarRow(document.getElementById('flip-top'), {
+                            rule: wolfT('三角訊號 → 突破回踩 → 上方無壓，三個都到齊', 'triangle → breakout-retest → clear overhead, all three'),
+                            record: (sq.n ? wolfT('回放 ', 'replay ') + sq.n + wolfT(' 筆 ', ' trades ') + wolfStarR(sq.exp) +
+                                     (sq.lift != null ? wolfT('，只比其他翻轉多 ', ', only ') + wolfStarR(sq.lift) + wolfT('（分不出來）', ' over the rest (indistinguishable)') : '') : '') +
+                                    (fall && fall.n ? wolfT('；實盤全部 ', '; live book ') + wolfStarR(fall.exp) : ''),
+                            tiles: fstars.map(chip),
+                            none: wolfT('目前沒有「完整型態」的翻轉在場上。', 'No full-setup flip is open right now.')
+                        });
                         var fdone = document.getElementById('flip-done');
                         if (fdone) fdone.innerHTML = wolfDoneStrip(parts.done);
                         row.innerHTML = uniq.length
                             ? wolfCapped(uniq.map(chip), 12, 'flip-row')
-                            : '<div class="analytics-subtitle">目前沒有翻轉形態 —— ' +
-                              '四個條件（壓力區／站上／回踩不破／上方無壓）要全部成立。空的是常態。</div>';
+                            : fstars.length
+                              ? '<div class="card-foot">' + wolfT('其餘沒有 —— 目前的翻轉都在上面的 ⭐。', 'Nothing else — every open flip is in the ⭐ row above.') + '</div>'
+                              : '<div class="analytics-subtitle">目前沒有翻轉形態 —— ' +
+                                '四個條件（壓力區／站上／回踩不破／上方無壓）要全部成立。空的是常態。</div>';
                         // The headline is the LIVE record, not a backtest:
                         // three backtests here straddle zero, and only the
                         // settled book can ever move that. With nothing
@@ -9610,6 +9752,39 @@
     try { saved = localStorage.getItem(KEY) || ''; } catch (e) { }
     apply(saved);
 })();
+</script>
+<script>
+    /* ⭐ 精準模式: on by default (it is what was asked for), remembered per
+       browser, and it never hides a ⭐ row — only the strips around them. */
+    (function () {
+        var KEY = 'wolf.precise', btn = document.getElementById('zn-precise'),
+            note = document.getElementById('precise-note'),
+            T = window.wolfT || function (zh) { return zh; };
+        function saved() {
+            try { var v = localStorage.getItem(KEY); return v === null ? true : v === '1'; }
+            catch (e) { return true; }
+        }
+        function apply(on) {
+            document.documentElement.classList.toggle('wolf-precise', on);
+            if (btn) {
+                btn.classList.toggle('on', on);
+                btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+                btn.textContent = '⭐ ' + T('只看高品質', 'High quality only') + (on ? ' ✓' : '');
+            }
+            if (note) {
+                note.hidden = !on;
+                note.innerHTML = '<b>⭐ ' + T('精準模式', 'Precision mode') + '</b> · ' +
+                    T('每個看板只顯示量過最好的一刀，其餘收起來了 —— 再按一次「只看高品質」看全部。',
+                      'each board shows only its measured best cut; the rest is folded away — tap "High quality only" again to see everything.');
+            }
+            try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) { }
+        }
+        apply(saved());
+        if (btn) btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            apply(!document.documentElement.classList.contains('wolf-precise'));
+        });
+    })();
 </script>
 
 <!-- 幣種 pop-out. Markup lives here; the strips only need to link to /coin. -->
