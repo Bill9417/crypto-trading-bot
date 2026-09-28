@@ -766,7 +766,7 @@
         .oi-top-h { display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; margin: 0 0 6px 2px;
             font-size: .76rem; font-weight: 900; color: var(--wolf-gold); letter-spacing: .02em; }
         .oi-top-h small { font-size: .68rem; font-weight: 600; color: var(--wolf-muted); letter-spacing: 0; }
-        .oi-chip.q-top { width: 264px; border: 1.5px solid color-mix(in srgb, var(--wolf-gold) 75%, transparent);
+        .oi-chip.q-top, .zn-chip.q-top { width: 264px; border: 1.5px solid color-mix(in srgb, var(--wolf-gold) 75%, transparent);
             background: linear-gradient(160deg, color-mix(in srgb, var(--wolf-gold) 11%, transparent), rgba(255,255,255,.03) 62%);
             box-shadow: 0 0 24px -10px var(--wolf-gold); }
         .q-ribbon { display: flex; align-items: center; gap: 6px; margin: -9px -11px 8px; padding: 5px 11px;
@@ -6117,11 +6117,13 @@
                 <div class="seg-btns" id="zone-filter" aria-label="篩選">
                     <button type="button" class="on" data-f="">全部</button>
                     <button type="button" data-f="open">進行中</button>
-                    <button type="button" data-f="best">順勢 + 5m✓</button>
+                    <button type="button" data-f="q">⭐ 精選</button>
                 </div>
             </div>
             <div class="oi-meta" id="zone-meta"></div>
             <div id="zone-where"></div>
+            <!-- ⭐ 高品質 — the one cut both the replay and the live book rank best. -->
+            <div id="zone-top" class="oi-top"></div>
             <div id="zone-row" class="chip-strip">
                 <div class="card-foot">等待掃描…</div>
             </div>
@@ -6180,6 +6182,14 @@
                 return '<span class="zn-status ' + (oc === 'tp' ? 'tp' : oc === 'sl' ? 'sl' : '') + '" title="' + esc(lab) + '">' +
                     (oc === 'tp' ? '✓' : oc === 'sl' ? '✗' : '⏱') + ' ' + esc(R(r)) + '</span>';
             }
+            /* ⭐ 高品質 = 做多 + 上方無壓 (blue_sky). Not a score: the ONE cut the
+               measurements rank best — zonelab (120 coins × 180 days) gross
+               +0.170R against −0.010R for every signal pooled, and the live
+               book's own 'blue' segment ahead of 'ceiling' and far ahead of the
+               shorts. Still not positive after costs, which the header says in
+               numbers read from the book (d.stats), never from this file.
+               blue_sky is only ever read for longs, so a short is never ⭐. */
+            function isTop(z) { return z.side !== 'short' && z.blue_sky === true; }
             // Progress to target, the same thresholds wolfPriceTick repaints with.
             function verdict(z) {
                 var e = Number(z.entry), tp = Number(z.tp), live = Number(z.live_px);
@@ -6191,8 +6201,8 @@
                      : p < 0   ? {t: T('逆行中',   'going against'), c: WOLF.short, w: false}
                      :           {t: T('仍有空間', 'room left'),     c: WOLF.long,  w: false};
             }
-            function chip(z, closed) {
-                var sell = z.side === 'short', open = z.state === 'open';
+            function chip(z, closed, featured) {
+                var sell = z.side === 'short', open = z.state === 'open', top = isTop(z);
                 var stop = z.stop_pct == null ? null : Number(z.stop_pct);
                 // null = the slope could not be fitted: says nothing, never 逆勢.
                 var trend = z.with_trend == null ? '' : (z.with_trend ? '<b>' + T('順勢', 'with trend') + '</b>' : '<span>' + T('逆勢', 'against trend') + '</span>');
@@ -6220,8 +6230,11 @@
                         // Always present, even empty — the repaint fills it.
                         ' <span class="sig-ch"' + (v ? ' style="color:' + v.c + '">' + (v.w ? '⚠ ' : '') + esc(v.t) : '>') + '</span></div>';
                 }
-                return '<a href="/coin/' + encodeURIComponent(z.base || '') + '" class="zn-chip ' + (sell ? 'sell' : 'long') + '"' + attrs + '>' +
-                    '<div class="oc-top"><b>' + esc(z.base || '') + '</b><span class="zn-side">' + (sell ? 'SELL' : 'LONG') + '</span>' +
+                return '<a href="/coin/' + encodeURIComponent(z.base || '') + '" class="zn-chip ' + (sell ? 'sell' : 'long') +
+                    (featured ? ' q-top' : '') + '"' + attrs + '>' +
+                    (featured ? '<div class="q-ribbon">⭐ ' + T('高品質', 'High quality') + ' · ' + T('做多 + 上方無壓', 'long + clear overhead') + '</div>' : '') +
+                    '<div class="oc-top">' + (top && !featured ? '<span class="q-mark">⭐</span>' : '') +
+                        '<b>' + esc(z.base || '') + '</b><span class="zn-side">' + (sell ? 'SELL' : 'LONG') + '</span>' +
                         status(z, closed) + '</div>' +
                     band(z) +
                     '<div class="oc-sub">' + T('區間 ', 'zone ') + px(z.zone_bottom) + '–' + px(z.zone_top) + '</div>' +
@@ -6229,6 +6242,25 @@
                     (risk ? '<div class="oc-sub">' + risk + '</div>' : '') +
                     '<div class="oc-sub">' + T('停利 ', 'target ') + px(z.tp) + (tail ? ' · ' + tail : '') + '</div>' +
                     live + '</a>';
+            }
+            /* The ⭐ row: OPEN trades in the measured-best cut, with the book's
+               own record for that cut in the header — so the gold frame always
+               arrives with the number that says how good "best" is. */
+            function featured(d, tops, closed) {
+                var box = document.getElementById('zone-top'); if (!box) return;
+                var sg = d.stats || {}, bl = sg.blue, al = sg.all;
+                var rec = bl && bl.n
+                    ? T('實盤 ', 'live book ') + bl.n + T(' 筆 ', ' trades ') + R(bl.exp) + T('/筆', '/trade') +
+                      (al && al.n ? T('（全部 ', ' (all ') + R(al.exp) + T('）', ')') : '') +
+                      (bl.ci && bl.ci[0] <= 0 && bl.ci[1] >= 0 ? T('，區間含 0 —— 最好的一刀，還沒轉正', ', interval includes 0 — the best cut, not yet positive')
+                                                              : '')
+                    : T('實盤紀錄還沒有這一刀', 'no live record for this cut yet');
+                box.innerHTML = '<div class="oi-top-h">⭐ ' + T('高品質', 'High quality') + ' <small>= ' +
+                    T('做多 + 上方無壓：回放與實盤裡最好的一刀 · ', 'long + clear overhead: the best cut in the replay and the live book · ') +
+                    esc(rec) + '</small></div>' +
+                    (tops.length
+                        ? '<div class="chip-strip">' + tops.map(function (z) { return chip(z, closed, true); }).join('') + '</div>'
+                        : '<div class="card-foot">' + T('目前沒有進行中的「做多 + 上方無壓」交易。', 'No long with clear overhead is open right now.') + '</div>');
             }
             /* 卡片去哪了 — the same strip the other three boards carry (owner,
                2026-09-13: say why a card is not there). On this board a
@@ -6266,7 +6298,11 @@
                             [T('順勢', 'with trend'), m.with_trend, seg['trend:with']],
                             [T('逆勢', 'against trend'), m.against, seg['trend:against']],
                             [T('5m 也在區間', '5m agrees'), null, seg['tf5:agree']],
-                            [T('去掉最賺 5 檔', 'minus the best 5'), m.minus_top5, null]];
+                            [T('去掉最賺 5 檔', 'minus the best 5'), m.minus_top5, null],
+                            // The ⭐ cut and what it is being compared with.
+                            ['⭐ ' + T('做多 + 上方無壓', 'long + clear overhead'), null, seg.blue],
+                            [T('做多 · 上方有壓', 'long · resistance overhead'), null, seg.ceiling],
+                            [T('做空', 'short'), m.short, seg['side:short']]];
                 var table = '<div class="rec-wrap"><table class="rec-t"><thead><tr><th>' + T('切面', 'cut') + '</th>' +
                     '<th>📐 ' + T('回放', 'replay') + (m.bracket_r ? ' ' + m.bracket_r + 'R' : '') + '<small>n=' + (m.n || 0) + '</small></th>' +
                     '<th>📓 ' + T('實盤累積', 'live book') + (fr.current_rr ? ' ' + fr.current_rr + 'R' : '') + '</th></tr></thead><tbody>' +
@@ -6373,9 +6409,14 @@
                            ((b.with_trend ? 1 : 0) - (a.with_trend ? 1 : 0)) ||
                            ((b.fired_ts || 0) - (a.fired_ts || 0));
                 });
+                // Open ⭐ trades lead in their own row; a settled ⭐ stays in
+                // the strip with its result and a ⭐ mark.
+                var tops = all.filter(function (z) { return z.state === 'open' && isTop(z); });
+                featured(d, tops, closed);
                 var shown = all.filter(function (z) {
+                    if (z.state === 'open' && isTop(z)) return false;
                     if (filter === 'open') return z.state === 'open';
-                    if (filter === 'best') return z.tf5 === 'agree' && !!z.with_trend;
+                    if (filter === 'q') return isTop(z);
                     return true;
                 });
                 row.innerHTML = shown.length
@@ -6386,10 +6427,9 @@
                       : '<div class="card-foot">' + T('目前沒有進行中的供需區交易', 'no zone trade is open right now') +
                         (d.lifetime_n === 0 ? T('（掃描器剛重啟，等下一輪）', ' (scanner just restarted)') : '') + '</div>';
                 if (shown.length && window.wolfPriceTickSoon) window.wolfPriceTickSoon();
-                var best = all.filter(function (z) { return z.tf5 === 'agree' && z.with_trend; }).length;
                 if (meta) meta.innerHTML =
+                    '<span class="q-mark">⭐ <b>' + tops.length + '</b></span>' +
                     '<span>' + T('進行中 ', 'open ') + '<b>' + parts.open.length + '</b></span>' +
-                    '<span>' + T('順勢 + 5m✓ ', 'with trend + 5m✓ ') + '<b>' + best + '</b></span>' +
                     (d.max_concurrent ? '<span>' + T('同時最多 ', 'at most ') + '<b>' + d.max_concurrent + '</b>' + T(' 筆', ' open') + '</span>' : '') +
                     '<span style="opacity:.75">● ' + T('進行中', 'open') + ' · ✓ ' + T('停利', 'target') + ' · ✗ ' + T('停損', 'stop') +
                         ' · ⏱ ' + T('到期', 'expired') + '</span>';
@@ -6403,6 +6443,11 @@
                     // look exactly like "the scanner has not run yet".
                     .catch(function(e){ console.error('[zones] paint failed', e); }); }
             var bar = document.getElementById('zone-filter');
+            // A filter saved before 2026-09-28 may be 'best' (順勢 + 5m✓), which
+            // is gone — the live book put with-trend at its worst, not its best.
+            if (['', 'open', 'q'].indexOf(filter) < 0) filter = '';
+            var qb = bar && bar.querySelector('[data-f="q"]');
+            if (qb) qb.textContent = '⭐ ' + T('精選', 'Top picks');
             function mark() {
                 Array.prototype.forEach.call(bar.querySelectorAll('button'), function (b) {
                     b.classList.toggle('on', (b.getAttribute('data-f') || '') === filter);

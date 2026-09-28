@@ -17,6 +17,7 @@ Two halves, both RUN rather than grepped:
     goes to 剛結束 with the R the book settled
 """
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -135,7 +136,8 @@ def _paint(payload):
     var els = {};
     function el(id) {
       return els[id] || (els[id] = {innerHTML: '', id: id,
-        querySelectorAll: function () { return []; }, addEventListener: function () {}});
+        querySelectorAll: function () { return []; }, querySelector: function () { return null; },
+        addEventListener: function () {}});
     }
     global.document = { hidden: false, getElementById: el };
     global.wolfCapped = function (l) { return l.join(''); };
@@ -165,7 +167,8 @@ def _paint(payload):
     var tiles = row.split('<a ').slice(1).map(function (h) {
       return {base: (h.match(/<b>([^<]*)<\\/b>/) || [])[1], live: /data-sym=/.test(h), html: h};
     });
-    console.log(JSON.stringify({tiles: tiles, meta: el('zone-meta').innerHTML, row: row}));
+    console.log(JSON.stringify({tiles: tiles, meta: el('zone-meta').innerHTML, row: row,
+                                top: el('zone-top').innerHTML}));
     """.replace("__SHARED__", _shared_fns()) \
        .replace("__PAYLOAD__", json.dumps(payload)) \
        .replace("__PANEL__", _zone_script())
@@ -245,3 +248,42 @@ def test_confirmed_setups_sort_first():
     st["open"]["N:1"]["fired_ts"] = 9_999.0         # newer, but not confirmed
     out = _paint(F.web_view(st))
     assert out["tiles"][0]["base"] == "YES", [t["base"] for t in out["tiles"]]
+
+
+# ── ⭐ 高品質 = 做多 + 上方無壓 (2026-09-28) ─────────────────────────────────
+
+def _starred_store():
+    st = _store()
+    st["open"]["S:1"] = _row("S:1", "STAR", blue_sky=True)                # long, clear overhead
+    st["open"]["H:1"] = _row("H:1", "HEAVY", blue_sky=False)              # long, resistance above
+    st["open"]["D:1"] = _row("D:1", "DOWN", side="short", blue_sky=True)  # a short is never ⭐
+    return st
+
+
+@needs_node
+def test_an_open_long_with_clear_overhead_is_featured_not_listed():
+    out = _paint(F.web_view(_starred_store()))
+    assert "STAR" in out["top"] and "q-top" in out["top"], out["top"]
+    assert "STAR" not in [t["base"] for t in out["tiles"]], "a featured trade is listed twice"
+    assert "HEAVY" not in out["top"] and "DOWN" not in out["top"], out["top"]
+
+
+@needs_node
+def test_the_star_row_states_the_books_own_record_for_the_cut():
+    v = F.web_view(_starred_store())
+    v["stats"] = {"all": {"n": 1415, "exp": -0.349}, "blue": {"n": 47, "exp": -0.067, "ci": [-0.594, 0.46]}}
+    top = _paint(v)["top"]
+    assert "47" in top and "-0.07R" in top and "-0.35R" in top, top
+    assert "區間含 0" in top, "a cut whose interval includes 0 is drawn without saying so"
+
+
+def test_the_star_cut_is_measured_not_hardcoded():
+    card = open(IDX, encoding="utf-8").read()
+    card = card[card.index('data-card="zones"'):]
+    card = card[:card.index("</script>")]
+    assert "z.blue_sky === true" in card and "z.side !== 'short'" in card
+    assert "sg.blue" in card and "sg.all" in card, "the ⭐ header does not read the book"
+    code = re.sub(r"/\*.*?\*/", "", card, flags=re.S)
+    code = "\n".join(line.split("//")[0] for line in code.split("\n"))
+    assert "0.170" not in code and "-0.067" not in code, "a measured number is copied into the page"
+    assert "data-f=\"best\"" not in card, "the 順勢 + 5m✓ filter is back — the live book put it at its worst"
