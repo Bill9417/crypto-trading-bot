@@ -1,6 +1,7 @@
 import gzip
 import json
 import os
+import sys
 import re
 import secrets
 import time
@@ -80,10 +81,29 @@ app.config['SECRET_KEY'] = _resolve_secret_key()
 # (CI, a fresh clone) there is no instance DB at all — every signed-in page
 # test died with "no such table: user". tests/conftest.py points both at a
 # throwaway directory before this module is imported, so a test can never open
-# the real users.db. Production never sets them.
-app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv("WOLF_USERS_DB_URI") or 'sqlite:///users.db'
+# the real users.db.
+#
+# "Production never sets them" was an assumption, and on 2026-09-28 it was
+# false: a restart spawned while the suite ran inherited both, restart_ctl hands
+# its caller's environment to every restart after it, and the live site ran on
+# the suite's throwaway DB — every real account read as "no such user" and the
+# owner was locked out for a day. So the override is now honoured ONLY inside a
+# pytest process; anywhere else it is refused, loudly, and instance/ is used.
+TEST_DB_ENV = ("WOLF_USERS_DB_URI", "WOLF_SIGNALS_DB_URI")
+
+
+def _test_db_override(key: str):
+    v = os.getenv(key)
+    if v and "pytest" not in sys.modules:
+        print(f"[security] {key} is set outside the test suite — ignored; using instance/",
+              flush=True)
+        return None
+    return v
+
+
+app.config['SQLALCHEMY_DATABASE_URI'] = _test_db_override("WOLF_USERS_DB_URI") or 'sqlite:///users.db'
 app.config['SQLALCHEMY_BINDS'] = {
-    'signals': os.getenv("WOLF_SIGNALS_DB_URI") or 'sqlite:///signals.db'
+    'signals': _test_db_override("WOLF_SIGNALS_DB_URI") or 'sqlite:///signals.db'
 }
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 # Re-read templates from disk on each request so HTML/CSS/JS edits show up on a
@@ -194,27 +214,6 @@ rest_client = SafeBinanceClient(
 DATA_FILE = os.path.join(os.path.dirname(__file__), "scan_results.json")
 CLEAR_QUEUE_REQUEST_FILE = os.path.join(os.path.dirname(__file__), "clear_queue.request")
 ALLOW_PUBLIC_REGISTRATION = os.getenv('ALLOW_PUBLIC_REGISTRATION', 'false').lower() == 'true'
-
-
-def ensure_db_columns():
-    """Ensure all new columns are added to the database"""
-    try:
-        with app.app_context():
-            # Check if partial_tp1 column exists
-            from sqlalchemy import inspect
-            signals_engine = db.engines['signals']
-            inspector = inspect(signals_engine)
-            columns = [col['name'] for col in inspector.get_columns('signal_record')]
-
-            if 'partial_tp1' not in columns:
-                # Add partial_tp1 column
-                with signals_engine.connect() as conn:
-                    conn.execute(db.text("ALTER TABLE signal_record ADD COLUMN partial_tp1 BOOLEAN DEFAULT FALSE;"))
-                    conn.commit()
-                print("Added partial_tp1 column to signal_record table")
-                
-    except Exception as e:
-        print(f"Error checking/adding DB columns: {e}")
 
 
 def scan_age_seconds(last_update: str):
@@ -917,10 +916,6 @@ def is_win_record(record) -> bool:
 
 def is_loss_record(record) -> bool:
     return record.status == 'SL'
-
-
-def is_closed_record(record) -> bool:
-    return record.status in ['TP', 'TP1', 'TP2', 'SL', 'MANUAL_CLOSE']
 
 
 def generate_tradingview_url(symbol: str) -> str:

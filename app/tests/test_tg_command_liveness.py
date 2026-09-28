@@ -71,6 +71,17 @@ def test_every_lazily_imported_module_exists(mod):
         pass          # imports but needs config — not this test's business
 
 
+@pytest.fixture(autouse=True)
+def _no_real_restart(monkeypatch):
+    """/restart is an owner command, so this file routes it — and until
+    2026-09-28 that call reached the REAL restart_ctl.request and relaunched
+    production from inside pytest on every standalone run. Routing is the
+    thing under test; the restart itself never is."""
+    import restart_ctl
+    monkeypatch.setattr(restart_ctl, "request",
+                        lambda reason="", **k: (False, f"stubbed restart ({reason})"))
+
+
 def _routes(cmd):
     """(routed, note). A command may legitimately return an error string; what
     it may not do is fail to route, or die on a module that is gone."""

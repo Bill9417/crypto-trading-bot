@@ -29,6 +29,11 @@
 
 set -u
 
+# The test suite's DB overrides must never reach a production process: on
+# 2026-09-28 a launch that inherited them ran the live site on a throwaway
+# users DB, and every real login read as "no such user".
+unset WOLF_USERS_DB_URI WOLF_SIGNALS_DB_URI 2>/dev/null || true
+
 # --- locations -------------------------------------------------------------
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"   # crypto/
 APP="$DIR/app"                                          # crypto/app/

@@ -53,6 +53,10 @@ if [ -f "$APP/.env" ]; then
     done < "$APP/.env"
 fi
 
+# The test suite's DB overrides must never reach a production process (they
+# did on 2026-09-28 and the site ran on a throwaway users DB).
+unset WOLF_USERS_DB_URI WOLF_SIGNALS_DB_URI 2>/dev/null || true
+
 # One at a time. mkdir is atomic on every filesystem this runs on, so two
 # simultaneous taps cannot both get past here and race two run_all.sh.
 if ! mkdir "$LOCK" 2>/dev/null; then

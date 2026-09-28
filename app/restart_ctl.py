@@ -30,6 +30,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import time
 
 import proc_util
@@ -242,6 +243,12 @@ def _clean_env() -> dict:
             env.pop(k, None)
     except Exception:  # noqa: BLE001 — a restart must not depend on this
         pass
+    # The test suite's DB overrides and pytest's own markers. A restart asked
+    # for from inside a test run carried them into production on 2026-09-28,
+    # and every restart after it inherited them — see app.TEST_DB_ENV.
+    for k in [k for k in env if k in ("WOLF_USERS_DB_URI", "WOLF_SIGNALS_DB_URI")
+              or k.startswith("PYTEST_")]:
+        env.pop(k, None)
     return env
 
 
@@ -255,6 +262,14 @@ def request(reason: str = "manual", *, spawn=None) -> tuple:
     pass first, but it is why RESTART_AUTO defaults to off and why this is
     owner-only — a human picks the moment.
     """
+    # NO REAL RESTART FROM A TEST, ever. test_tg_command_liveness called every
+    # owner command through the real router, "/restart" included, so each
+    # standalone run of the suite relaunched PRODUCTION from inside pytest —
+    # and on 2026-09-28 the relaunched stack inherited the suite's throwaway
+    # users DB and the owner could not log in. A test that means to exercise
+    # this path injects `spawn=`; the real Popen is unreachable under pytest.
+    if spawn is None and "pytest" in sys.modules:
+        return False, "refused: a test reached the real restart (inject spawn=)"
     state = _load()
     if in_flight(state):
         waited = int(time.time() - state["started_at"])
