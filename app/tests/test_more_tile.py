@@ -140,13 +140,9 @@ def test_the_tile_is_reachable_by_keyboard_and_touch():
     assert "cursor:pointer" in html
 
 
-def test_the_oi_board_caps_each_side_separately():
-    """🐋 OI 異常 splits into a long and a short strip, so its key is built per
-    side ('oi-' + sideKey) and cannot be matched as a literal like the others.
-    Checked on the construction instead — the property is the same: every card
-    is rendered and the overflow is hidden, so the tile has something to open."""
+def test_the_oi_board_caps_its_strip():
+    """🐋 OI 異常 is one strip of tiles (2026-09-27). Every tile is rendered
+    and the overflow hidden, so 「點開看全部」 has something to open."""
     src = _src()
-    assert "wolfCapped(mine.map(chip), OI_CAP" in src, \
+    assert "wolfCapped(shown.map(function (r) { return chip(r, gate); }), OI_CAP, 'oi-row')" in src, \
         "the OI board no longer caps through wolfCapped"
-    assert "'oi-' + sideKey" in src, \
-        "both OI sides would share one expand-state, so opening one opens both"

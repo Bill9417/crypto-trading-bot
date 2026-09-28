@@ -8,6 +8,7 @@ BEHAVIOUR those settings are supposed to produce — a level earns strength, a
 bounce is a test the level held, and a break is a close clean through it.
 """
 import os
+import re
 
 import pytest
 
@@ -494,8 +495,8 @@ def test_confirmation_is_recorded_not_required():
     card = card[:card.index("</script>")]
     # The COMPARATOR, not the string — tf5==='agree' also appears in the
     # badge, so a bare substring check passes with the sort gutted.
-    assert "live.slice().sort(" in card, "the board does not sort at all"
-    cmp = card[card.index("live.slice().sort("):]
+    assert ".sort(function (a, b)" in card, "the board does not sort at all"
+    cmp = card[card.index(".sort(function (a, b)"):]
     cmp = cmp[:cmp.index("});")]
     assert "tf5 === 'agree'" in cmp, "the board does not sort confirmed first"
     # An unasked 5m rendering as ✗ is now RUN, not grepped:
@@ -537,7 +538,7 @@ def test_an_empty_book_says_whether_it_has_ever_run():
                              "templates/index.html"), encoding="utf-8").read()
     card = dash[dash.index('data-card="zones"'):]
     card = card[:card.index("</script>")]
-    assert "lifetime_n===0" in card, "an unrun scanner reads as a quiet market"
+    assert re.search(r"lifetime_n\s*===\s*0", card), "an unrun scanner reads as a quiet market"
 
 
 # ── the overhead reading ────────────────────────────────────────────────────
@@ -854,7 +855,8 @@ def test_the_card_tells_a_live_setup_from_a_settled_one():
     card = card[:card.index("</script>")]
     # The server joins each recent row to the book's result
     # (flip_outcomes.web_view: `state`); only rows the book says are OPEN
-    # become live cards, and the rest go to 剛結束 with the book's R.
+    # get a live line, and the rest stay on the strip with the book's R.
     assert "進行中" in card and "wolfSplitByState(d)" in card, "settled rows carry no outcome"
-    assert "wolfDoneStrip(done" in card and "剛結束" in card, "settled rows carry no outcome"
+    assert "z.state === 'open'" in card and "結果未知" in card, \
+        "a settled or unplaceable row can pass for a live one"
     assert "trend:with" in card, "the with-trend live split is not on the card"

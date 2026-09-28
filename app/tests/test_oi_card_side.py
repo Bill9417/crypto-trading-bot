@@ -25,7 +25,6 @@ would have passed against the broken version just as happily.
 """
 import json
 import os
-import re
 import shutil
 import subprocess
 
@@ -185,10 +184,10 @@ def test_the_card_passes_its_real_side_rather_than_a_constant():
     src = open(IDX, encoding="utf-8").read()
     i = src.index('data-card="oi"')
     block = src[i:src.index("wolfLive('oi'", i)]
-    assert "side: meta.bull ? 'long' : 'short'" in block, \
-        "the OI card is not passing its own side to the live repaint"
-    assert re.search(r"side:\s*'long'\s*,", block) is None, \
-        "a hardcoded side is back on the OI card"
+    assert "data-side=\"' + (m.bull ? 'long' : 'short')" in block, \
+        "the OI tile is not passing its own side to the live repaint"
+    assert 'data-side="long"' not in block and 'data-side="short"' not in block, \
+        "a hardcoded side is back on the OI tile"
 
 
 # ── the same shape, one board over ──────────────────────────────────────────

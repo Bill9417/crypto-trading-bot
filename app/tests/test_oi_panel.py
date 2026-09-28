@@ -47,18 +47,13 @@ def _oi_block(src):
 
 def test_the_dashboard_card_shows_the_first_alert_and_the_newest():
     b = _oi_block(_src(IDX))
-    # Anchored on the two lines that BUILD them, not on the words appearing
-    # anywhere in a 250-line block: 首次警報 is also the anchor-price label, so
-    # a looser match passed with the age label deleted.
-    age = re.search(r"age:\s*(.+?),\s*\n", b)
-    assert age, "the card no longer sets an age at all"
-    assert "first_ts" in age.group(1), "the age slot is not the FIRST alert"
-    assert "首次 " in age.group(1) and "first " in age.group(1), \
-        "the first-alert time carries no label to tell it from the newest"
-    last = re.search(r"sig-last[^;]+?wolfAgo\(r\.ts\)", b, re.S)
-    assert last, "the newest alert is not rendered beside the count"
-    assert "最新 " in last.group(0) and "latest " in last.group(0), \
-        "the newest-alert chip carries no label"
+    # Anchored on the expressions that BUILD them (the tile design of
+    # 2026-09-27): the newest alert on the size line, labelled once there is
+    # a second one, and the first alert beside the fire count.
+    assert re.search(r"\(multi \? T\('最新 ', 'latest '\) : ''\) \+ ago\(r\.ts\)", b), \
+        "the newest alert is not on the tile, or carries no label"
+    assert re.search(r"T\(' 次 · 首次 ', '× · first '\) \+ ago\(r\.first_ts\)", b), \
+        "the first alert is not on the tile, or carries no label"
 
 
 def test_a_single_alert_prints_one_time_not_the_same_one_twice():
@@ -89,12 +84,33 @@ def test_the_market_label_survives_the_repaint():
 
 # ── 2. both sides ───────────────────────────────────────────────────────────
 
-def test_the_board_is_split_by_side():
+def test_both_sides_stay_at_the_front_of_the_strip():
+    """One strip since 2026-09-27 (the other copy's tile design). In time
+    order a short build is buried behind the longs, so the sides alternate —
+    run under node, not grepped."""
+    import json
+    import shutil
+    import subprocess
+
+    import pytest
+    if shutil.which("node") is None:
+        pytest.skip("needs a JS runtime")
     b = _oi_block(_src(IDX))
-    assert "oi-side" in b and "['bull', 'bear']" in b, \
-        "the strip is not split into a long and a short side"
-    assert "偏多" in b and "偏空" in b
-    assert "Bullish" in b and "Bearish" in b, "the split is not bilingual"
+    i = b.index("var READ = {")
+    j = b.index("};", i) + 2
+    k = b.index("function interleave(")
+    body = b[k:b.index("return out;", k)] + "return out; }"
+    rows = [{"s": "longs_opening", "k": f"L{n}"} for n in range(5)] + \
+           [{"s": "shorts_opening", "k": "S0"}, {"s": "longs_closing", "k": "S1"}]
+    js = (b[i:j] + "\n" + body + "\nvar rows = " + json.dumps(rows) +
+          ".map(function (r) { return {state: r.s, k: r.k}; });\n" +
+          "console.log(JSON.stringify(interleave(rows).map(function (r) { return r.k; })));")
+    p = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
+    assert p.returncode == 0, p.stderr[-600:]
+    got = json.loads(p.stdout.strip().split("\n")[-1])
+    assert got[:4] == ["L0", "S0", "L1", "S1"], got
+    assert sorted(got) == sorted(r["k"] for r in rows), "a row was dropped"
+    assert "interleave(rows.filter(" in b, "the strip does not use it"
 
 
 def test_the_side_is_what_the_move_means_for_price_not_the_sign_of_oi():
@@ -102,7 +118,8 @@ def test_the_side_is_what_the_move_means_for_price_not_the_sign_of_oi():
     covering is bullish even though OI FELL. Splitting on the sign of the OI
     number would put those two on the wrong side of the board."""
     b = _oi_block(_src(IDX))
-    assert "m.bull === want" in b, "the split does not use the READ table's side"
+    assert "(m.bull ? 'bull' : 'bear')" in b, "the tile colour does not come from the READ table's side"
+    assert "(m.bull ? 'long' : 'short')" in b, "the live repaint is not given the read's side"
     src = _src(IDX)
     for state, bull in (("longs_opening", "true"), ("shorts_closing", "true"),
                         ("shorts_opening", "false"), ("longs_closing", "false")):
@@ -119,9 +136,10 @@ def test_each_side_states_how_many_it_is_not_showing():
     caller can still pass a limit, and a board that silently shows a subset is
     the failure this exists for."""
     b = _oi_block(_src(IDX))
-    assert "d.bull_n" in b and "d.bear_n" in b, "the true counts are not read"
-    assert re.search(r"total\s*!==\s*mine\.length[^;]*' / ' \+ total", b), \
-        "a side that is showing fewer rows than exist does not say so"
+    assert "rows.forEach(function (r) { counts[r.state]" in b, \
+        "the per-read counts are taken from the filtered subset, not the board"
+    assert re.search(r"d\.total_n !== rows\.length[^;]*/ ' \+ d\.total_n", b), \
+        "a board showing fewer rows than exist does not say so"
 
 
 def test_the_board_sends_every_row_and_hides_the_overflow_in_the_browser():

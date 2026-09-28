@@ -123,20 +123,27 @@ def _shared_fns():
 
 
 def _paint(payload):
+    """Run the REAL zones panel script under node and return its tiles.
+
+    Since 2026-09-27 the board is one strip of tiles (the owner's other
+    copy's design): open trades and recently settled ones side by side, told
+    apart by the status pill. A tile is LIVE when it carries data-sym, because
+    that is what the 5s price repaint keys on."""
     js = """
     global.window = global;
     global.WOLF = {long: 'LONG', short: 'SHORT', muted: 'MUTED', orange: 'OR'};
     var els = {};
-    function el(id) { return els[id] || (els[id] = {innerHTML: '', id: id}); }
+    function el(id) {
+      return els[id] || (els[id] = {innerHTML: '', id: id,
+        querySelectorAll: function () { return []; }, addEventListener: function () {}});
+    }
     global.document = { hidden: false, getElementById: el };
-    var cards = [];
-    global.wolfSigCard = function (c) { cards.push(c); return '<a class="sig-card">' + c.base + '</a>'; };
     global.wolfCapped = function (l) { return l.join(''); };
     global.wolfAgo = function (t) { return 'ago' + t; };
     global.wolfPx = function (v) { return '$' + v; };
     global.wolfT = function (zh) { return zh; };
     global.wolfLang = function () { return 'zh'; };
-    ['wolfVerdictChip','wolfFig','wolfCI','wolfGrid','wolfNote','wolfChips',
+    ['wolfFig','wolfCI','wolfGrid','wolfNote','wolfChips',
      'wolfFold','wolfBasis'].forEach(function (k) { global[k] = function () { return ''; }; });
     global.wolfEsc = function (t) {
       return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) {
@@ -154,11 +161,11 @@ def _paint(payload):
       } };
     };
     __PANEL__
-    console.log(JSON.stringify({cards: cards.map(function (c) { return c.base; }),
-                                meta: cards.map(function (c) { return c.meta; }),
-                                done: el('zone-done').innerHTML,
-                                sum: el('zone-sum').innerHTML,
-                                row: el('zone-row').innerHTML}));
+    var row = el('zone-row').innerHTML;
+    var tiles = row.split('<a ').slice(1).map(function (h) {
+      return {base: (h.match(/<b>([^<]*)<\\/b>/) || [])[1], live: /data-sym=/.test(h), html: h};
+    });
+    console.log(JSON.stringify({tiles: tiles, meta: el('zone-meta').innerHTML, row: row}));
     """.replace("__SHARED__", _shared_fns()) \
        .replace("__PAYLOAD__", json.dumps(payload)) \
        .replace("__PANEL__", _zone_script())
@@ -167,53 +174,65 @@ def _paint(payload):
     return json.loads([ln for ln in p.stdout.strip().split("\n") if ln.startswith("{")][-1])
 
 
+def _tile(out, base):
+    return next(t for t in out["tiles"] if t["base"] == base)
+
+
 needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="needs a JS runtime")
 
 
 @needs_node
 def test_only_open_trades_become_live_cards():
+    """The 5s price repaint writes a live move and verdict onto every tile
+    that carries data-sym — so only a trade the book says is OPEN may."""
     out = _paint(F.web_view(_store()))
-    assert out["cards"] == ["AAA"], (
-        f"a closed or unplaceable trade was drawn as a live card: {out['cards']}")
+    live = [t["base"] for t in out["tiles"] if t["live"]]
+    assert live == ["AAA"], f"a closed or unplaceable trade was drawn live: {live}"
 
 
 @needs_node
 def test_a_closed_trade_shows_the_books_result_not_a_live_verdict():
-    out = _paint(F.web_view(_store()))
-    assert "BBB" in out["done"] and "停損 -1.23R" in out["done"], out["done"]
-    assert "sig-card" not in out["done"], (
-        "a closed tile carries .sig-card, so the 5s price tick would repaint "
-        "a live verdict onto it")
+    t = _tile(_paint(F.web_view(_store())), "BBB")
+    assert "zn-status sl" in t["html"] and "-1.23R" in t["html"] and 'title="停損"' in t["html"], t["html"]
+    assert not t["live"] and "sig-mv" not in t["html"], (
+        "a settled tile carries a live line, so the price tick would repaint "
+        "a verdict onto a finished trade")
 
 
 @needs_node
 def test_an_unplaceable_trade_says_unknown_rather_than_a_result():
-    out = _paint(F.web_view(_store()))
-    assert "CCC" in out["done"] and "結果未知" in out["done"]
+    t = _tile(_paint(F.web_view(_store())), "CCC")
+    assert "結果未知" in t["html"] and not t["live"], t["html"]
 
 
 @needs_node
-def test_the_card_names_the_kind_and_the_5m_state():
-    out = _paint(F.web_view(_store()))
-    meta = out["meta"][0]
-    assert "反彈守住" in meta and "5m ✓" in meta and "強度 6" in meta, meta
+def test_the_tile_names_the_5m_state():
+    """Only 反彈守住 is recorded now (the header says so, and breakouts are
+    off), so the tile carries the 5m reading, not the kind."""
+    t = _tile(_paint(F.web_view(_store())), "AAA")
+    assert "5m✓" in t["html"], t["html"]
 
 
 @needs_node
 def test_an_unasked_5m_renders_nothing_rather_than_a_cross():
     st = _store()
     st["open"]["A:1"]["tf5"] = None
-    out = _paint(F.web_view(st))
-    assert "5m" not in out["meta"][0], out["meta"][0]
+    assert "5m" not in _tile(_paint(F.web_view(st)), "AAA")["html"]
     st["open"]["A:1"]["tf5"] = "unknown"
-    out = _paint(F.web_view(st))
-    assert "5m" not in out["meta"][0], "a failed 5m fetch rendered as a disagreement"
+    assert "5m" not in _tile(_paint(F.web_view(st)), "AAA")["html"], \
+        "a failed 5m fetch rendered as a disagreement"
 
 
 @needs_node
 def test_the_summary_counts_what_is_actually_open():
     out = _paint(F.web_view(_store()))
-    assert "進行中 1" in out["sum"] and "5m ✓ 1 / 1" in out["sum"], out["sum"]
+    assert "進行中 <b>1</b>" in out["meta"], out["meta"]
+
+
+@needs_node
+def test_open_trades_come_before_settled_ones():
+    bases = [t["base"] for t in _paint(F.web_view(_store()))["tiles"]]
+    assert bases.index("AAA") < bases.index("BBB") and bases.index("AAA") < bases.index("CCC"), bases
 
 
 @needs_node
@@ -225,4 +244,4 @@ def test_confirmed_setups_sort_first():
     }
     st["open"]["N:1"]["fired_ts"] = 9_999.0         # newer, but not confirmed
     out = _paint(F.web_view(st))
-    assert out["cards"][0] == "YES", out["cards"]
+    assert out["tiles"][0]["base"] == "YES", [t["base"] for t in out["tiles"]]
