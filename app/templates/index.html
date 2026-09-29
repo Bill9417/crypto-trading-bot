@@ -285,7 +285,7 @@
            the header's own 16px margin that was ~45px of blank band between
            the title and the filter bar. The negative margin gives one gap back. */
         #zn-sentinel { height: 1px; margin: 0 0 -15px; }
-        .zn-dock { position: sticky; top: 0; z-index: 700; margin: 0 0 10px; }
+        .zn-dock { position: sticky; top: 0; z-index: 700; margin: 0 0 10px; overflow-anchor: none; }
         /* Always visible: the search is useful at the top of the page too,
            and a box that appears only after you scroll is a box nobody finds. */
         .zn-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
@@ -9703,10 +9703,51 @@
         if (nowTxt && label && nowTxt.textContent !== label) nowTxt.textContent = label;
     }
 
+    /* THE DOCK MUST NOT CHANGE THE PAGE'S HEIGHT (owner, 2026-09-29: 「the web
+       is keeping jump abnormal」). Stuck, it is 80px instead of ~200px; that
+       shrank the document by ~120px, the browser's scroll anchoring moved
+       the page to compensate, the sentinel came back into view, the dock
+       un-stuck and grew again — measured 8-19 flips a second with the
+       scroll bouncing 123px, at 1440, 2000 and phone widths. The difference
+       is now held as bottom margin, so the flow height never moves and the
+       loop has nothing to feed on. */
+    var DOCK_H0 = 0, DOCK_MB = 10;
+    function reserveDock() {
+        if (!dock) return;
+        if (!dock.classList.contains('stuck')) {
+            dock.style.marginBottom = '';
+            DOCK_H0 = dock.offsetHeight;
+            return;
+        }
+        dock.style.marginBottom = (DOCK_MB + Math.max(0, DOCK_H0 - dock.offsetHeight)) + 'px';
+    }
+    if (dock) {
+        reserveDock();
+        window.addEventListener('resize', reserveDock);
+    }
+    // Anchoring is paused for the switch itself. Measuring the dock between
+    // the class change and the margin forces a layout, and Chrome applies
+    // its scroll-anchoring correction AT that layout: it saw a 122px shift
+    // that the margin was about to undo and moved the page to 0 — every
+    // wheel tick past the sentinel snapped back to the top (measured). Paused
+    // for two frames only; anchoring is what keeps the reader's place while
+    // the panels below re-render, so it stays on everywhere else.
+    function switchDock(fn) {
+        var root = document.documentElement;
+        root.style.overflowAnchor = 'none';
+        fn();
+        reserveDock();
+        requestAnimationFrame(function () {
+            requestAnimationFrame(function () { root.style.overflowAnchor = ''; });
+        });
+    }
     if (dock && sentinel && 'IntersectionObserver' in window) {
         new IntersectionObserver(function (es) {
-            dock.classList.toggle('stuck', !es[0].isIntersecting);
-            if (es[0].isIntersecting) dock.classList.remove('open');
+            switchDock(function () {
+                if (!es[0].isIntersecting && !dock.classList.contains('stuck')) DOCK_H0 = dock.offsetHeight;
+                dock.classList.toggle('stuck', !es[0].isIntersecting);
+                if (es[0].isIntersecting) dock.classList.remove('open');
+            });
         }, {threshold: 0}).observe(sentinel);
 
         // Scroll spy. rootMargin pins the "current" panel to the band just
@@ -9726,7 +9767,8 @@
 
     if (nowBtn) {
         nowBtn.addEventListener('click', function () {
-            var open = dock.classList.toggle('open');
+            var open;
+            switchDock(function () { open = dock.classList.toggle('open'); });
             nowBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
         });
     }
