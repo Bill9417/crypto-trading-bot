@@ -1147,6 +1147,12 @@ def main() -> None:
             daily_report.tick()
         except Exception as exc:  # noqa: BLE001 — report must never kill the loop
             print(f"[strategy2] daily report error: {exc}")
+        # 📊 Sunday evening: what the forward record says, and what changed.
+        try:
+            import weekly_evidence
+            weekly_evidence.tick()
+        except Exception as exc:  # noqa: BLE001 — report must never kill the loop
+            print(f"[strategy2] weekly evidence error: {exc}")
         # ☀️ Public morning brief — market-only snapshot into the group's
         # Report topic (the private report above goes to the owner's DM).
         try:

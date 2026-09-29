@@ -385,6 +385,8 @@
             esc(t('在我的瀏覽器重算', 'Re-check in my browser')) + '</button>' +
             '<a class="r-btn" href="/api/ledger" download="wolf-ledger.jsonl">' +
             esc(t('下載完整紀錄', 'Download the full ledger')) + '</a>' +
+            '<a class="r-btn" href="/record" target="_blank" rel="noopener">' +
+            esc(t('公開頁面（延遲 24 小時）↗', 'Public page (24h delay) ↗')) + '</a>' +
             '<span class="r-led-res" id="r-led-res"></span></div>' +
             (list.length ? '<div class="r-led-list">' + list.join('') + '</div>' : '');
         document.getElementById('r-led-go').onclick = function () {

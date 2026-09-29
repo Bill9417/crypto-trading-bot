@@ -221,3 +221,82 @@ def web_view(path: str = None, limit: int = 12) -> dict:
     return {"verify": v, "counts": counts, "since": (json.loads(recs[0]["data"]).get("t")
                                                       if recs else None),
             "consistency": consistency, "last": last}
+
+
+# ── the PUBLIC record (/record) ─────────────────────────────────────────────
+# Anyone can open it, so it shows the chain only up to PUBLIC_DELAY_SEC ago:
+# a prefix of a hash chain verifies exactly like the whole one, so the record
+# stays checkable, but a live signal is never handed out for free.
+PUBLIC_DELAY_SEC = float(os.getenv("RECORD_PUBLIC_DELAY_SEC", str(24 * 3600)))
+BOOK_ZH = {"flip": "壓力翻支撐", "zone": "供需區", "vegas": "隧道翻多", "thrust": "隧道上方爆量",
+           "s5": "順勢回檔", "s6": "美股回檔", "s7": "大幣波段", "s8": "三線動能", "s9": "趨勢突破"}
+
+
+def public_prefix(now: float = None, path: str = None) -> list:
+    """The records whose event is older than the public delay — a prefix."""
+    now = now if now is not None else time.time()
+    cut = now - PUBLIC_DELAY_SEC
+    out = []
+    for r in read(path):
+        if float(json.loads(r["data"]).get("t") or 0) > cut:
+            break
+        out.append(r)
+    return out
+
+
+def _result(d: dict):
+    """(value, unit) of an outcome event: R for bracket books, % otherwise."""
+    if isinstance(d.get("r"), (int, float)):
+        return d["r"], "R"
+    if isinstance(d.get("net_pct"), (int, float)):
+        return d["net_pct"], "%"
+    return None, None
+
+
+def _base_of_key(key) -> str:
+    """The coin from a book key when the trade's alert predates the ledger.
+    Keys differ per book — "SYM/USDT:USDT:ts", "s5|SYM/USDT:USDT|ts",
+    "s7|BTC|ts" — so take the part that names the market."""
+    parts = [p for p in str(key or "").replace("|", " ").split() if p]
+    for p in parts:
+        if "/" in p:
+            return p.split("/")[0]
+    named = [p for p in parts if not p.isdigit() and not p.startswith("s") or p.isupper()]
+    return (named[-1] if named else str(key or "")).split(":")[0]
+
+
+def public_view(now: float = None, path: str = None, limit: int = 60) -> dict:
+    recs = public_prefix(now, path)
+    v = verify(recs)
+    alerts, outcomes, books = {}, [], {}
+    for r in recs:
+        d = json.loads(r["data"])
+        if d.get("kind") in ("alert", "entry") and d.get("key"):
+            alerts.setdefault((d.get("book"), d["key"]), {}).update(
+                {k: d.get(k) for k in ("symbol", "ticker", "side", "entry", "fire_px", "t")
+                 if d.get(k) is not None})
+        elif d.get("kind") == "outcome":
+            val, unit = _result(d)
+            if val is None:
+                continue
+            a = alerts.get((d.get("book"), d.get("key"))) or {}
+            sym = a.get("symbol") or a.get("ticker") or _base_of_key(d.get("key"))
+            outcomes.append({"seq": r["seq"], "book": d.get("book"),
+                             "zh": BOOK_ZH.get(d.get("book"), d.get("book")),
+                             "base": str(sym).split("/")[0], "side": a.get("side"),
+                             "entry": a.get("entry"), "exit": d.get("exit_price"),
+                             "result": round(val, 4), "unit": unit,
+                             "outcome": d.get("outcome"), "t": d.get("t"),
+                             "alert_t": a.get("t")})
+            b = books.setdefault(d.get("book"), {"zh": BOOK_ZH.get(d.get("book"), d.get("book")),
+                                                  "unit": unit, "n": 0, "sum": 0.0, "wins": 0})
+            b["n"] += 1
+            b["sum"] = round(b["sum"] + val, 4)
+            b["wins"] += val > 0
+    for b in books.values():
+        b["mean"] = round(b["sum"] / b["n"], 4) if b["n"] else None
+        b["win_pct"] = round(100.0 * b["wins"] / b["n"], 1) if b["n"] else None
+    first = json.loads(recs[0]["data"]).get("t") if recs else None
+    return {"verify": v, "since": first, "delay_h": round(PUBLIC_DELAY_SEC / 3600, 1),
+            "through": json.loads(recs[-1]["data"]).get("t") if recs else None,
+            "books": books, "outcomes": outcomes[::-1][:limit], "n_outcomes": len(outcomes)}

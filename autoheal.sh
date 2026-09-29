@@ -52,6 +52,16 @@ notify() {
     curl -s --max-time 10 "https://api.telegram.org/bot${TOKEN}/sendMessage" \
         -d "chat_id=${CHAT}" ${THREAD:+-d "message_thread_id=${THREAD}"} \
         --data-urlencode "text=$1" >/dev/null
+    phone "$1"
+}
+# 📲 The same notice to the owner's phone (app/web_push.py). When the WHOLE
+# stack is down the in-process watchdog is dead too, so this agent is the only
+# thing left that can say so — 2026-09-29 it was down 9.5 hours unnoticed.
+phone() {
+    ( cd app && /Users/wolfman/miniforge3/bin/python -c '
+import sys, web_push
+web_push.send_all("🩺 Wolf Scanner", sys.argv[1], "/health", tag="wolf-autoheal")
+' "$1" >/dev/null 2>&1 ) || true
 }
 
 notify "🩺 auto-heal: ${MISSING[*]} 停止運行 — 自動重啟整個 stack"

@@ -6033,6 +6033,33 @@ def api_s7():
         return jsonify({"stats": {"n": 0}, "rows": [], "error": str(exc)[:200]}), 200
 
 
+@app.route("/record")
+def record_page():
+    """🔐 公開紀錄 — the tamper-evident ledger, readable by anyone.
+
+    PUBLIC like /tw and /us, and for the reason the ledger exists: a signal
+    service's record is only worth something if an outsider can check it.
+    Shows the chain up to alert_ledger.PUBLIC_DELAY_SEC ago (24h) — a prefix
+    verifies like the whole, and live signals are not given away. Carries no
+    balance, size or account data: only the paper books' trades and results."""
+    import alert_ledger
+    try:
+        view = alert_ledger.public_view()
+    except Exception as e:  # noqa: BLE001 — the page still renders, saying so
+        print(f"[record] view failed: {e}")
+        view = {"verify": None, "books": {}, "outcomes": [], "error": str(e)[:120]}
+    return render_template("record.html", v=view)
+
+
+@app.route("/record/ledger.jsonl")
+def record_ledger():
+    """The public prefix, byte for byte — what the page's verifier hashes."""
+    import alert_ledger
+    body = "".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n"
+                   for r in alert_ledger.public_prefix())
+    return app.response_class(body, mimetype="application/x-ndjson")
+
+
 @app.route("/us")
 def us_page():
     """美股．開盤前看盤 — the companion to /tw at the other end of the day.

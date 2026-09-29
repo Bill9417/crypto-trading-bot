@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="format-detection" content="telephone=no">
+    <title>公開紀錄．可驗證</title>
+    <meta name="theme-color" content="#0a0b0f">
+    {% include '_public_style.html' %}
+    <style>
+    /* 🔐 公開紀錄 — page-local only; cards, chips, tiles from _public_style. */
+    .rec-read { max-width: var(--read-max); margin: 0 auto; font-size: 14px; line-height: 1.85; }
+    .rec-status { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .rec-hash { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--muted);
+                word-break: break-all; }
+    .rec-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+    .rec-btn { min-height: 40px; padding: 0 16px; border-radius: 10px; cursor: pointer; font: inherit;
+               font-size: 14px; font-weight: 700; color: var(--text); text-decoration: none;
+               border: 1px solid var(--line); background: rgba(255,255,255,.05);
+               display: inline-flex; align-items: center; }
+    .rec-res { font-size: 14px; font-variant-numeric: tabular-nums; }
+    .rec-res.ok { color: var(--green); } .rec-res.bad { color: var(--red); }
+    .rec-books { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+    .rec-books .card { margin: 0; }
+    .rec-bn { font-weight: 800; }
+    .rec-bv { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 4px; }
+    .rec-bm { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .pos { color: var(--green); } .neg { color: var(--red); }
+    .rec-tbl { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+    .rec-tbl th, .rec-tbl td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: right; }
+    .rec-tbl th:nth-child(-n+3), .rec-tbl td:nth-child(-n+3) { text-align: left; }
+    .rec-tbl th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    .rec-scroll { overflow-x: auto; }
+    @media (max-width: 560px) { .rec-tbl .opt { display: none; } }
+    </style>
+</head>
+<body>
+<div class="wrap">
+
+    {% if current_user.is_authenticated %}
+    <div class="topbar"><a href="/" class="backlink">← 返回 Dashboard</a></div>
+    {% endif %}
+
+    <div class="head">
+        <h1>🔐 公開紀錄．可驗證</h1>
+        <div class="sub">每一筆被記錄的交易和它的結果 —— 任何人都能自己檢查有沒有被改過</div>
+    </div>
+
+    {% set vr = v.verify %}
+    <div class="card acc">
+        <div class="rec-status">
+            {% if vr and vr.n %}
+                <span class="chip {{ 'good' if vr.ok else 'bad' }}">{{ '鏈完整' if vr.ok else '第 %d 筆斷掉' % vr.broken_at }}</span>
+                <b>{{ vr.n }} 筆事件</b>
+                <span class="rec-bm">延遲 {{ v.delay_h|int }} 小時公開（即時訊號不公開）</span>
+            {% else %}
+                <span class="chip dim">還沒有可公開的紀錄</span>
+            {% endif %}
+        </div>
+        {% if vr and vr.head %}<div class="rec-hash" style="margin-top:8px">最新指紋 {{ vr.head }}</div>{% endif %}
+        <div class="rec-actions">
+            <button class="rec-btn" id="rec-go" type="button">在我的瀏覽器重算</button>
+            <a class="rec-btn" href="/record/ledger.jsonl" download="wolf-record.jsonl">下載完整紀錄</a>
+            <span class="rec-res" id="rec-res"></span>
+        </div>
+    </div>
+
+    <div class="rec-read">
+        <p><b>怎麼證明沒被改過：</b>每一筆交易被記錄時、以及它結算時，都會寫進一條鏈：這一行的 SHA-256
+           雜湊包含上一行的雜湊。改掉任何一筆 —— 把虧損改成獲利、刪掉一筆、調換順序 —— 後面每一行都會對不上。
+           上面的按鈕會在<b>你自己的瀏覽器</b>裡從原始資料重算每一個雜湊，不用相信這個網站說的話。
+           最新指紋每天也記在另一個地方（Telegram 訊息有時間戳），之後就能比對整條鏈有沒有被重寫。</p>
+        <p><b>這是什麼紀錄：</b>各策略的<b>紙上交易</b>（沒有真的下單），用真實 K 線結算，扣除手續費與滑價。
+           進場價是警報發出那一刻的價格。紀錄從 <span id="rec-since">—</span> 開始，
+           之前的歷史不在這條鏈裡。這不是投資建議，也不代表未來。</p>
+    </div>
+
+    {% if v.books %}
+    <div class="seclabel">各策略的結果 <small>只算這條鏈裡已結算的交易</small></div>
+    <div class="rec-books">
+        {% for key, b in v.books|dictsort %}
+        <div class="card">
+            <div class="rec-bn">{{ b.zh }}</div>
+            <div class="rec-bv {{ 'pos' if (b.mean or 0) > 0 else 'neg' if (b.mean or 0) < 0 else '' }}">
+                {{ '%+.3f'|format(b.mean) if b.unit == 'R' else '%+.2f'|format(b.mean) }}{{ 'R' if b.unit == 'R' else '%' }}
+                <span class="rec-bm">／筆</span></div>
+            <div class="rec-bm">{{ b.n }} 筆 · 賺錢的 {{ b.win_pct }}%{% if b.n < 30 %} · 樣本太少，還看不出什麼{% endif %}</div>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if v.outcomes %}
+    <div class="seclabel">最近結算的交易 <small>最新 {{ v.outcomes|length }} 筆，共 {{ v.n_outcomes }} 筆</small></div>
+    <div class="card rec-scroll">
+        <table class="rec-tbl">
+            <thead><tr><th>#</th><th>策略</th><th>幣種</th><th class="opt">方向</th><th class="opt">進場</th><th class="opt">出場</th><th>結果</th></tr></thead>
+            <tbody>
+            {% for o in v.outcomes %}
+            <tr>
+                <td>{{ o.seq }}</td><td>{{ o.zh }}</td><td>{{ o.base }}</td>
+                <td class="opt">{{ '做空' if o.side == 'short' else '做多' if o.side else '—' }}</td>
+                <td class="opt">{{ '%.6g'|format(o.entry) if o.entry is number else '—' }}</td>
+                <td class="opt">{{ '%.6g'|format(o.exit) if o.exit is number else '—' }}</td>
+                <td class="{{ 'pos' if o.result > 0 else 'neg' if o.result < 0 else '' }}">{{ '%+.2f'|format(o.result) }}{{ o.unit }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</div>
+<script>
+(function () {
+    var s = {{ (v.since or 0)|tojson }};
+    if (s) document.getElementById('rec-since').textContent =
+        new Date(s * 1000).toLocaleString('zh-TW', {year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'});
+})();
+/* Same verifier as /receipts: hashes the exact stored `data` strings. */
+function wolfVerifyLedger(text) {
+    var recs;
+    try { recs = String(text || '').split('\n').filter(function (l) { return l.trim(); })
+                   .map(function (l) { return JSON.parse(l); }); }
+    catch (e) { return Promise.resolve({ok: false, n: 0, broken_at: 1}); }
+    var enc = new TextEncoder();
+    function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) {
+        return ('0' + b.toString(16)).slice(-2); }).join(''); }
+    return Promise.all(recs.map(function (r) {
+        return crypto.subtle.digest('SHA-256', enc.encode(r.prev + '\n' + r.data)).then(hex);
+    })).then(function (hs) {
+        var prev = new Array(65).join('0');
+        for (var i = 0; i < recs.length; i++) {
+            if (recs[i].seq !== i + 1 || recs[i].prev !== prev || hs[i] !== recs[i].hash)
+                return {ok: false, n: i, broken_at: i + 1};
+            prev = recs[i].hash;
+        }
+        return {ok: true, n: recs.length, broken_at: null};
+    });
+}
+document.getElementById('rec-go').onclick = function () {
+    var res = document.getElementById('rec-res');
+    res.className = 'rec-res'; res.textContent = '重算中…';
+    if (!(window.crypto && crypto.subtle)) { res.className = 'rec-res bad'; res.textContent = '這個瀏覽器不支援 SHA-256 驗證'; return; }
+    fetch('/record/ledger.jsonl').then(function (r) { return r.text(); }).then(wolfVerifyLedger)
+        .then(function (x) {
+            res.className = 'rec-res ' + (x.ok ? 'ok' : 'bad');
+            res.textContent = x.ok ? '✓ 在你的瀏覽器重算了 ' + x.n + ' 筆 SHA-256，每一筆都接得上'
+                                   : '✗ 第 ' + x.broken_at + ' 筆對不上';
+        }).catch(function (e) { res.className = 'rec-res bad'; res.textContent = '無法驗證：' + e; });
+};
+</script>
+</body>
+</html>

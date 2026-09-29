@@ -437,6 +437,39 @@ def tick(self_name: str) -> list:
         return _tick(self_name)
 
 
+# ── stale data: a process that is alive but no longer producing ─────────────
+# A hung sweep keeps its process in the table, so the process check above
+# calls it healthy. The watchdog runs in BOTH scanners, so S3 can see S2 stop.
+# name -> (file, timestamp key, max age seconds, label)
+FEEDS = {
+    "feed:s2_sweep": ("strategy2_signals.json", "generated_at", 1200.0, "S2 掃描資料停止更新"),
+}
+
+
+def stale_feeds(now: float, base: str = None) -> list:
+    base = base or os.path.dirname(os.path.abspath(__file__))
+    out = []
+    for name, (fn, key, max_age, _label) in FEEDS.items():
+        try:
+            with open(os.path.join(base, fn), encoding="utf-8") as f:
+                ts = float((json.load(f) or {}).get(key) or 0)
+        except (OSError, ValueError):
+            continue                        # unreadable = unknown, never "stale"
+        if ts and now - ts > max_age:
+            out.append(name)
+    return out
+
+
+def _phone(title: str, body: str) -> None:
+    """📲 The same alert to the owner's phone (web_push). A phone that is
+    off or unsubscribed costs nothing; this never raises into the watchdog."""
+    try:
+        import web_push
+        web_push.send_all(title, body, "/health", tag="wolf-watchdog")
+    except Exception as exc:  # noqa: BLE001
+        print(f"[watchdog] phone push failed: {exc}")
+
+
 def _tick(self_name: str) -> list:
     now = time.time()
     state = _load_state()
@@ -455,6 +488,10 @@ def _tick(self_name: str) -> list:
         return []
     running.add(self_name)                       # we are obviously alive
     down = missing(running)
+    # Only while the producer itself is alive — a dead S2 is already "down",
+    # and "its data is stale" on top would be the same fact twice.
+    if "strategy2_scanner.py" not in down:
+        down = [*down, *stale_feeds(now)]
     if WATCH_TUNNEL and not tunnel_running(ps_text):
         down = [*down, TUNNEL_KEY]
     # Measured ONCE and reused for the message — probing again to describe the
@@ -510,6 +547,8 @@ def _tick(self_name: str) -> list:
     state["public_fix"] = attempts
 
     def _label(name):
+        if name in FEEDS:
+            return FEEDS[name][3]
         return EXPECTED.get(name, PUBLIC_LABEL if name == PUBLIC_KEY else TUNNEL_LABEL)
 
     for name in down:
@@ -527,13 +566,14 @@ def _tick(self_name: str) -> list:
                 if name == PUBLIC_KEY and pub else
                 f"🚨 看門狗: {name} ({_label(name)}) 已停止運行!\n重啟:  {fix}",
                 force=True, channel="private")
+            _phone(f"🚨 {_label(name)}", f"{name} 停止運行 — 點開看系統健康")
             print(f"[watchdog] ALERT: {name} is down")
     # Recovery is only claimable for things still being WATCHED. Turning a
     # check off drops its name from `down`, which is indistinguishable from the
     # thing coming back — and on 2026-08-03 that sent a "✅ cloudflared 已恢復
     # 運行" for a tunnel that had been retired, at the moment its check was
     # disabled. Unwatched names leave the state silently.
-    watched = (set(EXPECTED) | ({TUNNEL_KEY} if WATCH_TUNNEL else set())
+    watched = (set(EXPECTED) | set(FEEDS) | ({TUNNEL_KEY} if WATCH_TUNNEL else set())
                | ({PUBLIC_KEY} if WATCH_PUBLIC else set()))
     for name in sorted(was_down - set(down)):
         if name not in watched:
@@ -543,6 +583,7 @@ def _tick(self_name: str) -> list:
         telegram_utils.send_message(
             f"✅ 看門狗: {name} ({_label(name)}) 已恢復運行",
             force=True, channel="private")
+        _phone(f"✅ {_label(name)}", f"{name} 已恢復運行")
         print(f"[watchdog] recovered: {name}")
 
     # New code waiting to run. Deliberately after the down/recovery pass and

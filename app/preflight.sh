@@ -32,7 +32,7 @@ cd "$(dirname "$0")"
 PY=/Users/wolfman/miniforge3/bin/python
 STAMP=".preflight_green"
 # Tests that read live data rather than code. Never skipped.
-DATA_TESTS="tests/test_book_liveness.py tests/test_paper_book.py tests/test_live_feed.py"
+DATA_TESTS="tests/test_book_liveness.py tests/test_paper_book.py tests/test_live_feed.py tests/test_watchdog_phone.py"
 
 if [ "${SKIP_TESTS:-0}" = "1" ]; then
   echo "⚠  SKIP_TESTS=1 — skipping the test suite (launching unchecked)."
