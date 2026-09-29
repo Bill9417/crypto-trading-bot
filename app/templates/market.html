@@ -606,7 +606,7 @@
                     '<i class="s" style="width:' + sp.toFixed(0) + '%"></i></div></div>';
             }
             el.innerHTML = rows.map(r => {
-                const div = r.divergence ? ' <span class="div-chip" title="Whales and the crowd are leaning opposite ways">⚠ Diverge</span>' : '';
+                const div = r.divergence ? ' <span class="div-chip" title="' + wolfT('巨鯨和散戶站在相反的方向', 'Whales and the crowd are leaning opposite ways') + '">⚠ ' + wolfT('背離', 'Diverge') + '</span>' : '';
                 const tr = r.taker_ratio;
                 const taker = (tr == null) ? '<span class="muted">—</span>'
                     : '<b class="' + (tr >= 1 ? 'up' : 'down') + '">' + tr.toFixed(2) + '</b>';
@@ -798,7 +798,7 @@
                 const st = n.sentiment || 'neutral';
                 return '<div class="news-item"><div class="news-rail" style="background:' + sc + ';"></div>' +
                     '<span class="news-sent ' + st + '" title="headline mood: ' + st + '">' + glyph[st] + '</span><div>' +
-                    '<a href="' + n.link + '" target="_blank" rel="noopener">' + esc(n.title) + '</a>' +
+                    '<a href="' + n.link + '" target="_blank" rel="noopener" data-i18n-content>' + esc(n.title) + '</a>' +
                     '<div class="news-meta"><span class="news-src" style="color:' + sc + ';">' + esc(n.source) + '</span> · ' + esc(agoTxt(n.published)) + '</div>' +
                     '</div></div>';
             }).join('') || '<div class="skeleton">No news.</div>';
@@ -888,9 +888,11 @@
                         const m = l.match(/https?:\S+/);
                         if (m) {
                             const pre = esc(l.slice(0, m.index));
-                            return pre + '<a href="' + m[0].replace(/"/g, '') + '" target="_blank" rel="noopener" class="news-link">link</a>';
+                            return pre + '<a href="' + m[0].replace(/"/g, '') + '" target="_blank" rel="noopener" class="news-link">' + wolfT('連結', 'link') + '</a>';
                         }
-                        return esc(l);
+                        // Quoted material (headline, ↳ summary) stays in its
+                        // outlet's language; our own label lines translate.
+                        return /^來源/.test(l) ? esc(l) : '<span data-i18n-content>' + esc(l) + '</span>';
                     }).filter(Boolean).join('<br>');
                     return '<div style="padding:8px 0; border-top:1px solid rgba(255,255,255,.045); font-size:.78rem;">' +
                         '<div style="display:flex; justify-content:space-between; gap:10px;">' +

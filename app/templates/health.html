@@ -374,11 +374,11 @@ function render(h) {
             ? '<span class="log-err-pill has">' + l.recent_errors + ' error line(s) near end</span>'
             : '<span class="log-err-pill">no recent errors</span>';
         const lastErr = l.last_error
-            ? '<div class="log-line err mono"><span class="tag">last error</span>' + esc(l.last_error) + '</div>' : '';
+            ? '<div class="log-line err mono"><span class="tag">last error</span>' + '<span data-i18n-content>' + esc(l.last_error) + '</span>' + '</div>' : '';
         return '<div class="logrow">' +
             '<div class="log-top"><span class="log-name mono">' + esc(l.name) + '</span>' +
             '<span class="log-meta">wrote ' + fmtAgo(l.written_ago_sec) + ' · ' + fmtB(l.size) + '</span>' + pill + '</div>' +
-            (l.last_line ? '<div class="log-line mono"><span class="tag">last line</span>' + esc(l.last_line) + '</div>' : '') +
+            (l.last_line ? '<div class="log-line mono"><span class="tag">last line</span>' + '<span data-i18n-content>' + esc(l.last_line) + '</span>' + '</div>' : '') +
             lastErr + '</div>';
     }).join('');
 }
@@ -416,7 +416,7 @@ function renderPipeline(p) {
         }
     }
     rows.push(row('📱', 'LINE push quota',
-                  'family 台股 messages · billed per group member · resets monthly',
+                  'family Taiwan-stock messages · billed per group member · resets monthly',
                   lnStats, lnDot));
 
     // Site link

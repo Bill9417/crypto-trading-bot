@@ -383,6 +383,15 @@ KEEP_AS_IS = {"切換語言 / Switch language"}
 # that no entry here occurs inside another key of the table, which is exactly
 # the 專區-inside-幣種專區 mistake that made this rule necessary.
 SUB_OK = {
+    # 2026-09-29 audit: short pieces that sit INSIDE number-bearing sentences
+    # (coin_analysis notes, the books' basis texts). Each is specific enough
+    # that it cannot be the inside of a longer, different word.
+    "進場價 − ": "entry − ", "訊號價 ± ": "signal price ± ", "訊號價 + ": "signal price + ",
+    "相較 BTC 弱 ": "weaker than BTC by ", "相較 BTC 強 ": "stronger than BTC by ",
+    "散戶 ": "retail ", "信心 ≥ ": "confidence ≥ ", "與 BTC 同向": "aligned with BTC", "回測 ": "backtest ",
+    " 天・累計 ": " days · cumulative ", " 張 (1 張 = ": " lots (1 lot = ", "volume in 張": "volume in lots", " 有趨勢（≥": " trending (≥", "+DI 領先": "+DI leading", "−DI 領先": "−DI leading",
+    "%，在 ": "% of price, under the ", "%，高於 ": "% of price, above the ",
+    "資金費 ": "funding ", "%/天": "%/day",
     "資料 ": "data ",
     "分鐘前": " min ago", "小時前": "h ago",
     "分前": "m ago", "秒前": "s ago", "天前": "d ago",
@@ -953,10 +962,164 @@ CARDS_0927 = {
 }
 
 
+# ── 2026-09-29: the two-way audit's leftovers (English mode) ────────────────
+# Owner: 「make sure all pages will be full English or Chinese based on the
+# mode」. These are the 中文 strings a real English-mode render still showed.
+# Sentences built around numbers are split into FRAGMENTS long enough (4+
+# 中文 characters) to be replaced safely inside the node; the number stays
+# where it was. Anything shorter goes through SUB_OK or a pattern in
+# static/i18n_en_zh.js (WOLF_ZH_EN_PATTERNS).
+CARDS_0929 = {
+    # dashboard
+    "行情專區": "Market", "中樞": "Hub", "台灣50指數": "Taiwan 50 Index",
+    "同一根 K 同時碰到停損和停利 → 算停損": "a bar touching both stop and target → counted as the stop",
+    "未平倉本身無法指認誰是主動方。": "OI alone cannot name the aggressor. ",
+    "罕見度 = 跟該幣自己過去 10 天、同樣長度的變化比的排名，不是機率 （2h／6h／12h／24h 各自比自己，取最短的那個）。":
+        "Rarity = rank against the coin's own changes of the same length over the past 10 days, not a probability (2h/6h/12h/24h each against itself, the shortest shown).", "遊戲 / 元宇宙": "Gaming / Metaverse", "發出時已失效": "void at alert time",
+    "中樞＝連續三段走勢重疊出來的價格區間，也就是市場真的待過的地方。區間的上下緣由重疊決定，不是均線；但要看幾天是設定的，這裡用近 600 根日線。":
+        "A hub is the price range three consecutive swings overlap in — where the market actually spent time. Its edges come from the overlap, not a moving average; how far back to look is a setting — here the last 600 daily bars.",
+    "強力區域被刺穿後收回原側 = 區域守住。突破訊號已停用（實測方向比擲硬幣還差）。":
+        "A strong zone pierced and then reclaimed = the zone held. Break signals are off (their direction measured worse than a coin flip). ",
+    "= 5 分線在同一個價位也有強區間": "= the 5m chart has a strong zone at the same level",
+    # the books' basis texts (strategy4_outcomes, flip/zone/vegas_outcomes, trade_costs)
+    "發出警報那一刻的價格（2026-09-28 起；之前的紀錄用訊號那根 K 的收盤價，平均樂觀約 0.1R）。發出時已失效的訊號（已過停損／停利，或停損距離不符規則）不發警報、不計分，只計數":
+        "the price when the alert was published (since 2026-09-28; earlier rows used the signal candle's close, ~0.1R optimistic on average). Signals already void at alert time (past the stop or target, or a stop distance outside the rules) are not alerted or scored, only counted",
+    "發出警報那一刻的價格（2026-09-28 起；之前的紀錄用下一根 K 的開盤價）。N 小時 = 警報後至少 N 小時收盤的那根 K":
+        "the price when the alert was published (since 2026-09-28; earlier rows used the next candle's open). N hours = the first candle closing at least N hours after the alert",
+    "進場價 − ": "entry − ", "停損距離": "stop distance",
+    "區間另一側再加緩衝（結構性停損；距離不在 ": "beyond the zone's far side plus a buffer (structural stop; no trade when the distance is outside ",
+    " 之間就不進場）": ")",
+    "翻轉區下緣再往下 0.15%（結構性停損，不是固定百分比）": "0.15% below the flip zone's lower edge (a structural stop, not a fixed percentage)",
+    "訊號價 ± ": "signal price ± ", "訊號價 + ": "signal price + ",
+    "（價位固定；R 從發出價重算）": " (levels fixed; R re-measured from the alert price)",
+    "（價位固定；R 從發出價重算，所以不一定是 2）": " (levels fixed; R re-measured from the alert price, so not always 2)",
+    "資金費率未計入 R —— 實測影響很小：最近 70 筆平均 ": "Funding is not in R — measured to be tiny: last 70 trades average ",
+    "R／筆，最差一筆 ": "R/trade, worst single trade ",
+    "R（2026-09-28，Binance 真實資金費率）": "R (2026-09-28, Binance's real funding rates)",
+    "資金費率（持倉過夜的成本）尚未計入": "funding (the cost of holding overnight) is not included",
+    "已扣手續費": "net of fee",
+    # /coin factor notes (coin_analysis)
+    "沒有足夠的資金費率歷史": "not enough funding history",
+    "在常態範圍內（中位 ": "within its normal range (median ", "），不做多空偏見": ") — no long/short bias",
+    "多單付錢給空單且異常高 —— 擁擠的多方": "longs paying shorts, unusually high — a crowded long side",
+    "空單付錢給多單且異常高 —— 擁擠的空方": "shorts paying longs, unusually high — a crowded short side",
+    "K 線不足，無法算出基準": "not enough candles to set a baseline",
+    "資金流在基準之上（近 200 根的第 ": "money flow above its baseline (percentile ",
+    "資金流在基準之下（近 200 根的第 ": "money flow below its baseline (percentile ",
+    " 百分位） · 來源：": " of the last 200 bars) · source: ",
+    "資金流在基準之上": "money flow above its baseline", "資金流在基準之下": "money flow below its baseline",
+    "真實主動買賣": "real taker trades", "收盤位置估算": "estimated from close position",
+    " —— 只看不投票：當方向濾網實測每筆 ": " — shown, never votes: as a direction filter it measured per trade ",
+    "沒有成交量資料": "no volume data",
+    "主動買盤佔 ": "takers buying ", "% —— 買方主導": "% — buyers in control",
+    "主動買盤僅 ": "takers buying only ", "% —— 賣方主導": "% — sellers in control",
+    "主動買賣接近均衡（買 ": "taker buying and selling roughly balanced (buy ",
+    "未平倉歷史不足，沒有讀數": "not enough open-interest history — no reading",
+    "沒有多空比資料": "no long/short ratio data",
+    " 倍偏多 —— 過度擁擠（反向解讀）": "× long — overcrowded (read contrarian)",
+    " 倍偏空 —— 過度擁擠（反向解讀）": "× short — overcrowded (read contrarian)",
+    "多空情緒均衡（多方 ": "long/short sentiment balanced (longs ",
+    "缺少大戶或散戶多空比，沒有讀數": "missing whale or retail long/short ratio — no reading",
+    "24 小時資料不足": "not enough 24h data",
+    "% —— 幣種本身存在額外賣壓": "% — extra selling of its own", "% —— 幣種本身有額外買盤": "% — extra buying of its own",
+    "與 BTC 同步（差 ": "moving with BTC (difference ",
+    "壓力翻支撐成立（": "resistance flipped to support (", " 回踩不破）": " held on the retest)",
+    "上方無前高壓力（區間新高）": "no prior high overhead (range high)",
+    "上方最近壓力還有 ": "nearest resistance above: ",
+    "BTC 1h 站在上升的 EMA50 之上 —— 順勢做多。實測：與大盤同向的訊號 57% 先到 TP1，逆勢只有 41%":
+        "BTC 1h is above a rising EMA50 — trade with it, long. Measured: signals aligned with it reach TP1 first 57% of the time, counter-regime 41%",
+    "BTC 1h 跌破下降的 EMA50 —— 順勢做空。實測：與大盤同向的訊號 57% 先到 TP1，逆勢只有 41%":
+        "BTC 1h is below a falling EMA50 — trade with it, short. Measured: signals aligned with it reach TP1 first 57% of the time, counter-regime 41%",
+    "BTC 盤整 —— 沒有方向濾網；⭐ 精選要求與大盤同向，所以此刻不會發":
+        "BTC is ranging — no direction filter; ⭐ premium requires alignment with the market, so none fire right now",
+    "K 線不足以算 4H EMA50 / 1H EMA200": "not enough candles for 4H EMA50 / 1H EMA200",
+    "4H EMA50 與 1H EMA200 之上 —— S1 的 4H 濾網和 S2/S4 的 EMA200 門檻都同意做多":
+        "above the 4H EMA50 and 1H EMA200 — S1's 4H filter and the S2/S4 EMA200 gate both agree on long",
+    "4H EMA50 與 1H EMA200 之下 —— 兩個時框都同意做空": "below the 4H EMA50 and 1H EMA200 — both timeframes agree on short",
+    "時框不一致（4H 在上、1H 在下）—— S1 的 4H 濾網會擋掉其中一邊": "timeframes disagree (4H above, 1H below) — S1's 4H filter will block one side",
+    "時框不一致（4H 在下、1H 在上）—— S1 的 4H 濾網會擋掉其中一邊": "timeframes disagree (4H below, 1H above) — S1's 4H filter will block one side",
+    "K 線不足以算 ADX": "not enough candles for ADX",
+    " —— 盤整；共振訊號在這裡最常失準（⭐ 精選要求 ≥": " — ranging; confluence signals miss most here (⭐ premium requires ≥",
+    "價格正在強支撐區內 —— 供需區引擎的 LONG 條件。": "Price is inside a strong demand zone — the zone engine's LONG condition. ",
+    "價格正在強壓力區內 —— 供需區引擎的 SELL 條件。": "Price is inside a strong supply zone — the zone engine's SELL condition. ",
+    "實測順勢 +0.175R / 逆勢 −0.032R（3,653 筆重播），帳本 2026-08-20 重算中":
+        "measured with-trend +0.175R / counter-trend −0.032R (3,653 replayed); book being recomputed since 2026-08-20",
+    "不在任何強區間內 · ": "not inside any strong zone · ", "上方壓力區 +": "resistance zone above +",
+    "下方支撐區 −": "support zone below −", "附近沒有強的供需區": "no strong zone nearby",
+    "K 線不足以算 ATR": "not enough candles for ATR", "K 線不足以比較量能": "not enough candles to compare volume",
+    "1h ATR 是價格的 ": "1h ATR is ", "天花板之下 —— S1 實驗室唯一一致的改善：天花板越緊期望值越高（31 檔、多空皆轉正）":
+        "ceiling — the one consistent improvement in the S1 lab: the tighter the ceiling, the higher the expectancy (31 coins, both sides turn positive)",
+    " —— S1 的訊號在高波動幣種上歷史上是虧的": " — S1's signals have historically lost on high-volatility coins",
+    "最近一小時成交量是過去 24h 平均的 ": "last hour's volume is the 24h average × ",
+    " 倍 —— 沒有量能確認": " — no volume confirmation",
+    " 倍 —— 量能是隧道翻多唯一有效的濾網（+0.12R，以 1h ≥3× 量）；但單獨追量能實測 −0.054R，它是確認、不是理由":
+        " — volume is the only filter that works for the tunnel reclaim (+0.12R at 1h ≥3×); chasing volume alone measured −0.054R: a confirmation, not a reason",
+    "儀表沒有讀數": "no meter reading", "近一小時價格方向": "price direction, last hour", "近一日價格方向": "price direction, last day",
+    "資金流 CVD · 主動買賣累積": "Money flow CVD · cumulative taker delta", "價格結構": "Price structure",
+    "動能 1H": "Momentum 1H", "動能 24H": "Momentum 24H", "資金費率": "Funding rate",
+    "與 BTC 同向": "aligned with BTC", "未平倉量": "Open interest", "Binance 永續": "Binance perp",
+    "OI / 市值": "OI / market cap", "24h 成交額": "24h turnover", "📈 圖表 · 1h": "📈 Chart · 1h",
+    "壓力支撐（隱藏）": "Levels (hidden)", "壓力支撐": "Levels", "信心分數 0–100": "Confidence score 0–100",
+    "本系統的策略怎麼看": "What this system's strategies say", "S9 趨勢突破": "S9 Trend Breakout",
+    "S9 突破通道（僅參考）": "S9 Breakout Channel (reference only)", "S7 大幣波段": "S7 Large-Cap Swing",
+    "S2 儀表": "S2 Meter", "S4 五道關卡": "S4 Five Gates",
+    "唯一通過無後見之明測試的規則：BTC/ETH 2018–2026 年化 +36%、最大回撤 −37%（現貨 1x）· 紙上追蹤中":
+        "The only rule that passed the no-hindsight test: BTC/ETH 2018–2026 +36%/yr, max drawdown −37% (spot 1x) · paper-tracked",
+    "這條規則只在 BTC/ETH 驗證過；放到其他幣做無後見之明測試是虧的（5 檔組合年化 −15%）":
+        "This rule is only validated on BTC/ETH; on other coins the no-hindsight test loses (5-coin basket −15%/yr)",
+    "今日前 40 大回測 +3.1%/筆，但改用當時的前 40 大只剩 +1.27%，區間含 0 —— 紙上":
+        "Backtest on today's top 40: +3.1%/trade — on the top 40 of the time only +1.27%, interval includes 0 — paper",
+    "實測扣成本後為負（毛利 +0.164 ATR < 成本 0.772 ATR）—— 只當參考":
+        "Negative after costs as measured (gross +0.164 ATR < cost 0.772 ATR) — reference only",
+    " 筆，信賴區間仍含 0 —— 未驗證": " trades, the interval still includes 0 — unproven",
+    "流動性→三角→EMA200 斜率→結構位→背離 全過；紀錄自 2026-08-19 重新累積，尚無把握":
+        "liquidity → triangle → EMA200 slope → structure → divergence all passed; the record restarted 2026-08-19, no confidence yet",
+    "五道關卡由便宜到昂貴依序檢查，第一道沒過的就是答案（未平倉那關需 Bybit 資料，此處未查）":
+        "The five gates run cheapest first; the first one that fails is the answer (the OI gate needs Bybit data and is not checked here)",
+    "💥 爆倉地圖 · 模型推估，不是成交紀錄": "💥 Liquidation map · a model estimate, not recorded fills",
+    "⚠️ 這頁是「現在的條件」，不是預測。每個因子都是實際量到的數字，但把它們加權成一個分數等於宣稱知道哪個因子比較重要 —— 本專案沒有量過，所以這裡只數「幾項偏多、幾項偏空」。前三項（大盤趨勢、時框一致、ADX）和品質旗標是本專案量過確實有差的條件；其餘是慣例讀法。本專案量過 48 組高勝率設定有 46 組在賠錢。":
+        "⚠️ This page shows current conditions, not a prediction. Every factor is a measured number, but weighting them into one score would claim to know which matters more — this project has not measured that, so it only counts how many lean long and how many lean short. The first three (market trend, timeframe agreement, ADX) and the quality flags are conditions this project measured to matter; the rest are conventional reads. This project measured 48 high-win-rate setups: 46 lose money.",
+    # /strategies
+    "中位數那筆": "median trade", "（這條的中位數是正的 —— 一半以上的單子直接賺）": " (this rule's median is positive — more than half its trades make money)",
+    "平均持有 ": "average hold ", " 筆還太少，看不出回測那個數字。": " trades is too few to show the backtest's number.",
+    "已扣成本 ": "net of costs ",
+    # /reality
+    "1R 後移動停利": "trail after 1R", "抱到底": "hold", "TP1 減半": "half at TP1", "TP1 全出": "all out at TP1",
+    "減半 + 保本": "half + breakeven", "TP1 後移到成本": "breakeven after TP1", "高信心": "high conviction", "⭐ 精選": "⭐ premium",
+    # /market
+    "未平倉上升 = 有人開新倉；下降 = 有人平倉。配合價格方向推測是哪一邊 —— 這是":
+        "OI rising = new positions opening; falling = positions closing. Paired with price direction it suggests which side — this is ",
+    "， 未平倉本身無法指認誰是主動方。罕見度 = 跟該幣自己過去 10 天、同樣長度的變化比的排名，不是機率 （2h／6h／12h／24h 各自比自己，取最短的那個）。":
+        ", OI alone cannot name the aggressor. Rarity = rank against the coin's own changes of the same length over the past 10 days, not a probability (2h/6h/12h/24h each against itself, the shortest one shown).",
+    # /stocks, /bybit, /health, /copy
+    "Constituents ≈ 台灣50指數 (top 50 by market cap, list as of 2026-07). Quotes from TWSE; volume in 張 (1 張 = 1,000 shares).":
+        "Constituents ≈ the Taiwan 50 Index (top 50 by market cap, list as of 2026-07). Quotes from TWSE; volume in lots (1 lot = 1,000 shares).",
+    "⟳ 重啟": "⟳ Restart",
+    "跟隨 Strategy 3 · Bybit 自動交易（XAUT）": "Follow Strategy 3 · automatic Bybit trading (XAUT)",
+    "— 不會真的下單，只記錄。管理員開啟 COPY_TRADING_LIVE 後才會真實執行。": "— no real orders, recording only. Real execution starts only after the admin turns on COPY_TRADING_LIVE.",
+    "權限 — 這樣別人拿到也搬不走你的錢。": "permission — so anyone who gets the key still cannot move your money.",
+    "（只允許本系統的伺服器）。": " (only this system's server is allowed).",
+    "③ 金鑰在伺服器以加密方式保存，不會出現在畫面、紀錄或訊息裡。": "③ Keys are stored encrypted on the server and never appear on screen, in logs or in messages.",
+    "⚠️ 這是真實資金交易，可能虧損。": "⚠️ This trades real money and can lose.",
+    "過去績效不代表未來，請自行評估、量力而為，本服務不構成投資建議。": "Past performance does not predict the future. Judge for yourself and risk only what you can afford; this service is not investment advice.",
+    "我的跟單設定": "My copy settings",
+    "系統每次真實進出場，會用你的保證金在你自己的帳戶下同方向單": "Every time the system really enters or exits, it places the same-direction order in your own account with your margin",
+    "只需「derivatives trading」權限，關閉提現。金鑰驗證只做唯讀查詢，不會下單。": "Only the “derivatives trading” permission, withdrawals off. Key verification makes read-only calls and never places an order.",
+    "每筆保證金（USDT）": "Margin per trade (USDT)", "提交並驗證金鑰": "Submit and verify keys",
+    "管理員 · 跟單者名單": "Admin · followers", "目前沒有人提交金鑰。": "Nobody has submitted keys yet.",
+    "開啟一位跟單者＝核准他用真實資金跟單（還需系統主開關 COPY_TRADING_LIVE=true）。": "Turning a follower on = approving them to copy with real money (the master switch COPY_TRADING_LIVE=true is also required).",
+    "貼上 API Key": "Paste API Key", "貼上 API Secret": "Paste API Secret",
+    # attributes
+    "Edit layout — 排序、隱藏看板": "Edit layout — reorder and hide boards",
+    "搜尋幣種：篩選所有看板，Enter 開啟分析": "Find a coin: filter every board, Enter opens the analysis",
+    "⭐ 高品質訊號推播到這支手機": "Push ⭐ high-quality signals to this phone", "篩選": "Filter",
+}
+
+
 def table() -> dict:
     """The whole ZH → EN map."""
     out = {}
-    for part in (TITLES, SUBTITLES, VERDICTS, STATES, WORDS, HUB, CARDS_0927, SUB_OK):
+    for part in (TITLES, SUBTITLES, VERDICTS, STATES, WORDS, HUB, CARDS_0927, CARDS_0929, SUB_OK):
         out.update(part)
     return out
 

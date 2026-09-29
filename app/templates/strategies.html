@@ -95,7 +95,9 @@
         .lu td { padding: 9px 10px 9px 0; border-top: 1px solid var(--border);
                  vertical-align: middle; white-space: nowrap; }
         .lu .lu-name { font-weight: 800; color: var(--wolf-text); }
-        .lu .lu-en { display: block; font-size: 0.68rem; color: var(--wolf-muted);
+        /* ONE language per mode (owner, 2026-09-29) — the other-language
+           name under each strategy is no longer shown. */
+        .lu .lu-en { display: none; font-size: 0.68rem; color: var(--wolf-muted);
                      font-weight: 600; letter-spacing: .02em; }
         .lu .num { font-variant-numeric: tabular-nums; font-weight: 800; }
         .lu .ci { font-size: .68rem; color: var(--wolf-muted);
@@ -256,6 +258,7 @@
         .ritem .rwhy small { display: block; color: var(--muted); font-size: .7rem; margin-top: 3px; }
         /* English mode: the English line becomes the headline, the 中文 one goes. */
         .rlist.en .l-zh { display: none; }
+        .rlist:not(.en) small { display: none; }   /* 中文 mode: 中文 only */
         .rlist.en .rname small { font-size: .86rem; font-weight: 800; color: var(--text); }
         .rlist.en .rwhy small { font-size: .76rem; color: #cdd6e2; margin-top: 0; }
     </style>
@@ -1500,6 +1503,15 @@ function load(btn) {
 }
 setInterval(function () { if (!document.hidden) load(); }, 30000);
 document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
+
+/* Tab labels read 「策略 7」 in 中文 mode. The tabs opt out of the phrase table
+   (they render their own bilingual copy), so the number label is set here. */
+(function () {
+  if (window.wolfLang && window.wolfLang() === 'en') return;
+  document.querySelectorAll('#tabs .tnum').forEach(function (el) {
+    el.textContent = el.textContent.replace(/^\s*Strategy\s+(\d+)\s*$/, '策略 $1');
+  });
+})();
 </script>
 </body>
 </html>

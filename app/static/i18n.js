@@ -223,6 +223,23 @@
       "來自合格交易紀錄的精簡分析"
   };
 
+  // Second table + number-bearing patterns (static/i18n_en_zh.js, 2026-09-29).
+  (function () {
+    var more = window.WOLF_EN_ZH || {};
+    for (var k in more) {
+      if (Object.prototype.hasOwnProperty.call(more, k) && !Object.prototype.hasOwnProperty.call(DICT, k)) {
+        DICT[k] = more[k];
+      }
+    }
+  })();
+
+  // ONE observer config for all three attach points — the re-attach after
+  // each pass used to be a separate literal, so a new option would have
+  // silently lasted only until the first translation.
+  var OBSERVE = {
+    childList: true, subtree: true, characterData: true,
+    attributes: true, attributeFilter: ["title", "placeholder", "aria-label"]
+  };
   var LANG_KEY = "wolfLang";
   var translating = false;
   var observer = null;
@@ -248,7 +265,7 @@
         // it again is not a no-op: /strategies deliberately prints the other
         // language as a secondary label, and the substring pass rewrote
         // 順勢回檔 back into "Trend Pullback" so the row showed English twice.
-        if (p.closest && p.closest("[data-i18n-skip]"))
+        if (p.closest && p.closest("[data-i18n-skip],[data-i18n-content]"))
           return NodeFilter.FILTER_REJECT;
         return node.nodeValue && node.nodeValue.trim()
           ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
@@ -258,21 +275,36 @@
     while ((n = walker.nextNode())) {
       var raw = n.nodeValue;
       var key = raw.trim();
+      // Normalised: a paragraph written across template lines, or with an
+      // &nbsp;, is the same phrase as the table's one-line key.
+      var norm = key.replace(/\s+/g, " ");
       if (Object.prototype.hasOwnProperty.call(DICT, key)) {
         n.nodeValue = raw.replace(key, DICT[key]);
+      } else if (norm !== key && Object.prototype.hasOwnProperty.call(DICT, norm)) {
+        n.nodeValue = raw.replace(key, DICT[norm]);
+      } else {
+        var viaP = byPattern(window.WOLF_EN_ZH_PATTERNS, raw);
+        if (viaP !== null && viaP !== raw) n.nodeValue = viaP;
       }
     }
   }
 
   // Translate a few attributes that surface as visible text (tooltips/inputs).
   function translateAttrs(root) {
-    var els = root.querySelectorAll("[title],[placeholder]");
+    // aria-label too: a screen reader in 中文 mode read English labels.
+    var els = root.querySelectorAll("[title],[placeholder],[aria-label]");
     for (var i = 0; i < els.length; i++) {
       var el = els[i];
-      ["title", "placeholder"].forEach(function (attr) {
+      if (el.closest && el.closest("[data-i18n-skip]")) continue;
+      ["title", "placeholder", "aria-label"].forEach(function (attr) {
         var v = el.getAttribute(attr);
-        if (v && Object.prototype.hasOwnProperty.call(DICT, v.trim())) {
-          el.setAttribute(attr, DICT[v.trim()]);
+        if (!v) return;
+        var vk = v.trim().replace(/\s+/g, " ");
+        if (Object.prototype.hasOwnProperty.call(DICT, vk)) {
+          el.setAttribute(attr, DICT[vk]);
+        } else {
+          var viaP = byPattern(window.WOLF_EN_ZH_PATTERNS, v);
+          if (viaP !== null && viaP !== v) el.setAttribute(attr, viaP);
         }
       });
     }
@@ -306,6 +338,21 @@
   var WHOLE_MAX = 3;
   var SPLIT = null;
 
+  // (Hoisted: translateTextNodes above calls it too.) A whole trimmed node through a pattern list, or null. First match wins.
+  function byPattern(list, text) {
+    var key = text.trim();
+    if (!key || !list) return null;
+    var norm = key.replace(/\s+/g, " ");
+    for (var i = 0; i < list.length; i++) {
+      var re = list[i][0];
+      if (re.test(norm)) {
+        return text.replace(key, norm.replace(re, list[i][1]));
+      }
+    }
+    return null;
+  }
+
+
   function zhEnPairs() {
     if (SPLIT) return SPLIT;
     var table = window.WOLF_ZH_EN || {};
@@ -325,6 +372,14 @@
   }
 
   function toEnglish(text) {
+    // Number-bearing nodes first: 「持有中 +3.4%」 is one phrase, not two words.
+    var viaP = byPattern(window.WOLF_ZH_EN_PATTERNS, text);
+    if (viaP !== null) return viaP;
+    // Collapsed for matching (an &nbsp; or a template line break inside a
+    // phrase is the same phrase); the original is returned untouched when
+    // nothing matched, so an untranslatable node keeps its exact spacing.
+    var original = text;
+    text = text.replace(/[\s\u00a0]+/g, " ");
     var t = zhEnPairs();
     // A short phrase only counts when it IS the node.
     var trimmed = text.trim();
@@ -336,6 +391,15 @@
       if (out.indexOf(t.sub[i][0]) >= 0) {
         out = out.split(t.sub[i][0]).join(t.sub[i][1]);
       }
+    }
+    if (out === text) return original;
+    // Fully English now? Then its punctuation should be too — a translated
+    // sentence ending in 「）」 or 「，」 still reads as a mixture.
+    if (!/[\u4e00-\u9fff]/.test(out)) {
+      out = out.replace(/（/g, " (").replace(/）/g, ")").replace(/，/g, ", ")
+               .replace(/：/g, ": ").replace(/；/g, "; ").replace(/、/g, ", ")
+               .replace(/。/g, ". ").replace(/／/g, "/").replace(/ {2,}/g, " ")
+               .replace(/\( /g, "(").replace(/ \)/g, ")");
     }
     return out;
   }
@@ -352,7 +416,9 @@
       // Same opt-out as the zh path. These are two separate walkers, and
       // adding the check to only one is why /strategies read correctly in
       // Chinese and still showed English twice in English.
-      if (p && p.closest && p.closest("[data-i18n-skip]")) continue;
+      // data-i18n-content: quoted material (headlines, raw log lines) stays
+      // in its own language in either mode.
+      if (p && p.closest && p.closest("[data-i18n-skip],[data-i18n-content]")) continue;
       hits.push(node);
     }
     for (var i = 0; i < hits.length; i++) {
@@ -377,9 +443,7 @@
       translateToEnglish(document.body);
       document.documentElement.setAttribute("lang", "en");
     } finally {
-      if (observer) observer.observe(document.body, {
-        childList: true, subtree: true, characterData: true
-      });
+      if (observer) observer.observe(document.body, OBSERVE);
       translating = false;
     }
   }
@@ -411,9 +475,7 @@
       translateAttrs(document.body);
       document.documentElement.setAttribute("lang", "zh-Hant");
     } finally {
-      if (observer) observer.observe(document.body, {
-        childList: true, subtree: true, characterData: true
-      });
+      if (observer) observer.observe(document.body, OBSERVE);
       translating = false;
     }
   }
@@ -430,9 +492,10 @@
         if (getLang() === "zh") { applyZh(); } else { applyEn(); }
       }, 150);
     });
-    observer.observe(document.body, {
-      childList: true, subtree: true, characterData: true
-    });
+    // Attributes too: tooltips set by page scripts after load (the /market
+    // crowding read, heatmap titles) stayed English in 中文 mode. Only the
+    // three that carry visible text, so ordinary class/style churn is ignored.
+    observer.observe(document.body, OBSERVE);
   }
 
   // The button shows the language you'll switch TO.
