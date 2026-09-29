@@ -198,3 +198,15 @@ def test_every_star_board_is_wired():
                                                   encoding="utf-8").read()
     assert "web_push.star_oi(row)" in open(os.path.join(APP, "crowd_radar.py"),
                                            encoding="utf-8").read()
+
+
+def test_the_jwt_apple_accepts_a_real_sub_and_a_one_hour_expiry(files):
+    """2026-09-29: web.push.apple.com answered 403 BadJwtToken until the
+    claims carried the site's real https address and exp ≤ 1h."""
+    import time
+    W.subscribe(SUB)
+    fake = _Fake()
+    W.send_all("t", "b", webpush=fake)
+    c = fake.calls[0]["vapid_claims"]
+    assert c["sub"].startswith("https://") and "wolfscanner.local" not in c["sub"]
+    assert 0 < c["exp"] - time.time() <= 3600

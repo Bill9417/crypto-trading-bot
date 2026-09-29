@@ -127,8 +127,17 @@ def count() -> int:
 
 # ── sending ─────────────────────────────────────────────────────────────────
 def _claims_sub() -> str:
-    # Apple requires `sub` to be a mailto: or https: URL.
+    # Apple requires `sub` to be a mailto: or https: URL — a real one: the
+    # placeholder below is what Apple answered 403 BadJwtToken to on
+    # 2026-09-29, so .env is read here too in case the caller never loaded it.
     base = (os.getenv("PUBLIC_BASE_URL") or "").strip().rstrip("/")
+    if not base:
+        try:
+            from dotenv import dotenv_values
+            base = (dotenv_values(os.path.join(HERE, ".env")).get("PUBLIC_BASE_URL")
+                    or "").strip().rstrip("/")
+        except Exception:  # noqa: BLE001
+            base = ""
     return base if base.startswith("https://") else "https://wolfscanner.local"
 
 
@@ -141,7 +150,11 @@ def _send_one(sub: dict, payload: str, k: dict, webpush=None) -> str:
     try:
         _wp(subscription_info={"endpoint": sub["endpoint"], "keys": sub["keys"]},
             data=payload, vapid_private_key=k["private"],
-            vapid_claims={"sub": _claims_sub()}, ttl=TTL_SEC, timeout=10)
+            # exp one hour out, explicitly: pywebpush defaults to 12h, and
+            # Apple's first send here was refused (403 BadJwtToken) until
+            # both this and a real `sub` were set.
+            vapid_claims={"sub": _claims_sub(), "exp": int(time.time()) + 3600},
+            ttl=TTL_SEC, timeout=10)
         return "ok"
     except WebPushException as exc:
         code = getattr(getattr(exc, "response", None), "status_code", None)
