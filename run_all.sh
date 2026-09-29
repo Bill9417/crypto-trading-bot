@@ -282,22 +282,36 @@ for f in "$LOG_DIR"/*.log; do
   fi
 done
 
-# --- DETACHED mode: launch with nohup + disown, print status, exit ---------
-# These processes have no controlling terminal, so closing the terminal or
-# pressing Ctrl+C cannot stop them. Stop them explicitly with: ./run_all.sh stop
+# --- DETACHED mode: each process in its OWN SESSION, print status, exit ----
+# nohup + disown survives a hangup, NOT a launcher tearing down its process
+# group — and both launchers do exactly that. 2026-09-29: the stack died when
+# the shell that launched it went away (00:35), then the auto-heal agent
+# relaunched it 111 times in a morning and every relaunch died seconds later,
+# because launchd kills the whole process group of a job when the job exits
+# (autoheal.sh exits right after launching). The site was down ~9.5 hours.
+# setsid() puts each process in a new session and process group, so no
+# launcher — a terminal, a launchd job, an agent's shell — can take it down
+# on its way out. macOS has no setsid(1); Python's os.setsid is the same call.
+# The exec keeps the command line "python -u app.py", which every ps pattern
+# here (stop, status, auto-heal) matches on.
+detach() {
+    nohup "$PYTHON" -c 'import os, sys; os.setsid(); os.execv(sys.argv[1], sys.argv[1:])' \
+        "$PYTHON" "$@" < /dev/null
+}
 if [ "$MODE" = "bg" ]; then
     echo "Starting DETACHED — live engine: $ENGINE_NAME"
-    nohup "$PYTHON" -u app.py >> "$LOG_DIR/app.log" 2>&1 & disown
-    nohup "$PYTHON" -u "$ENGINE_CMD" >> "$ENGINE_LOG" 2>&1 & disown
+    detach -u app.py >> "$LOG_DIR/app.log" 2>&1 & disown
+    detach -u "$ENGINE_CMD" >> "$ENGINE_LOG" 2>&1 & disown
     if [ "$START_ALERT_SCANNER" = "1" ]; then
-        nohup "$PYTHON" -u strategy2_scanner.py >> "$LOG_DIR/strategy2.log" 2>&1 & disown
+        detach -u strategy2_scanner.py >> "$LOG_DIR/strategy2.log" 2>&1 & disown
     fi
     if [ "$START_S3_COMPANION" = "1" ]; then
-        nohup "$PYTHON" -u strategy3_scanner.py >> "$LOG_DIR/strategy3.log" 2>&1 & disown
+        detach -u strategy3_scanner.py >> "$LOG_DIR/strategy3.log" 2>&1 & disown
     fi
     if [ "$START_SCANONLY_S1" = "1" ]; then
         echo "  + $S1_COMPANION_DESC"
-        env "$S1_COMPANION_ENV" nohup "$PYTHON" -u bot.py >> "$LOG_DIR/bot.log" 2>&1 & disown
+        # env applies to this one launch only; detach inherits it.
+        ( export "${S1_COMPANION_ENV?}"; detach -u bot.py >> "$LOG_DIR/bot.log" 2>&1 & disown )
     fi
     sleep 3
     echo ""

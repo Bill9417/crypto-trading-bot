@@ -30,6 +30,12 @@
         <string>/bin/bash</string>
         <string>__PROJECT_DIR__/autoheal.sh</string>
     </array>
+    <!-- Without this, launchd kills every process in the job's group when
+         autoheal.sh exits — i.e. the stack it just launched. 2026-09-29: 111
+         relaunches in one morning, each dead within seconds. run_all.sh also
+         setsid()s every process now; this is the second guard. -->
+    <key>AbandonProcessGroup</key>
+    <true/>
     <key>RunAtLoad</key>
     <true/>
     <key>StartInterval</key>

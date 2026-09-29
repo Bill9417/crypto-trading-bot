@@ -38,7 +38,7 @@ def test_a_restart_does_not_inherit_the_test_db(monkeypatch):
 def test_both_launchers_unset_it_before_starting_anything():
     run_all = open(os.path.join(ROOT, "run_all.sh"), encoding="utf-8").read()
     assert run_all.index("unset WOLF_USERS_DB_URI WOLF_SIGNALS_DB_URI") < \
-        run_all.index('nohup "$PYTHON" -u app.py'), "run_all.sh launches before it unsets"
+        run_all.index('detach -u app.py'), "run_all.sh launches before it unsets"
     restart = open(os.path.join(ROOT, "restart.sh"), encoding="utf-8").read()
     assert restart.index("unset WOLF_USERS_DB_URI WOLF_SIGNALS_DB_URI") < \
         restart.index("\n./run_all.sh bg"), "restart.sh hands them to run_all.sh"   # the call, not the header comment
@@ -61,3 +61,24 @@ def test_no_test_can_start_a_real_restart(monkeypatch, tmp_path):
 def test_the_liveness_test_stubs_the_restart():
     src = open(os.path.join(HERE, "tests", "test_tg_command_liveness.py"), encoding="utf-8").read()
     assert 'monkeypatch.setattr(restart_ctl, "request"' in src
+
+
+def test_every_detached_process_gets_its_own_session():
+    """2026-09-29: nohup + disown did not survive the launcher tearing down its
+    process group — the stack died with the shell that started it, and the
+    auto-heal agent's 111 relaunches each died as the agent exited (~9.5h
+    down). Every bg launch must go through detach(), which setsid()s."""
+    run_all = open(os.path.join(ROOT, "run_all.sh"), encoding="utf-8").read()
+    bg = run_all[run_all.index('if [ "$MODE" = "bg" ]'):]
+    bg = bg[:bg.index("sleep 3")]
+    assert "os.setsid()" in run_all
+    assert "nohup \"$PYTHON\" -u" not in bg, "a bg launch bypasses detach()"
+    for script in ("app.py", "strategy2_scanner.py", "strategy3_scanner.py", "bot.py"):
+        assert f"detach -u {script}" in bg or script == "bot.py" and "detach -u bot.py" in bg
+
+
+def test_the_autoheal_agent_does_not_kill_what_it_launched():
+    plist = open(os.path.join(ROOT, "launchd", "com.wolfman.wolfscanner.autoheal.plist"),
+                 encoding="utf-8").read()
+    i = plist.index("<key>AbandonProcessGroup</key>")
+    assert plist[i:i + 80].split("</key>")[1].strip().startswith("<true/>")

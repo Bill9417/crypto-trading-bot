@@ -32,10 +32,23 @@ done
 echo "[$(date '+%F %T')] auto-heal: ${MISSING[*]} down — relaunching stack"
 
 TOKEN=$(grep '^TELEGRAM_BOT_TOKEN=' app/.env 2>/dev/null | cut -d= -f2)
-CHAT=$(grep '^TELEGRAM_GROUP_CHAT_ID=' app/.env 2>/dev/null | cut -d= -f2)
-THREAD=$(grep '^TELEGRAM_ALERTS_THREAD_ID=' app/.env 2>/dev/null | cut -d= -f2)
+# The OWNER's chat, not the public group. An ops notice is for whoever can
+# fix it — and on 2026-09-29 a crash loop posted ~220 of these into the group
+# in one morning. Falls back to the group only when no private chat is set.
+CHAT=$(grep '^TELEGRAM_CHAT_ID=' app/.env 2>/dev/null | cut -d= -f2)
+THREAD=""
+if [ -z "$CHAT" ]; then
+    CHAT=$(grep '^TELEGRAM_GROUP_CHAT_ID=' app/.env 2>/dev/null | cut -d= -f2)
+    THREAD=$(grep '^TELEGRAM_ALERTS_THREAD_ID=' app/.env 2>/dev/null | cut -d= -f2)
+fi
+# At most one notice an hour: a loop that fails every 5 minutes is ONE fact.
+STAMP="app/logs/.autoheal_notified"
 notify() {
     [ -n "$TOKEN" ] && [ -n "$CHAT" ] || return 0
+    local now last
+    now=$(date +%s); last=$(cat "$STAMP" 2>/dev/null || echo 0)
+    [ $((now - last)) -lt 3600 ] && return 0
+    echo "$now" > "$STAMP"
     curl -s --max-time 10 "https://api.telegram.org/bot${TOKEN}/sendMessage" \
         -d "chat_id=${CHAT}" ${THREAD:+-d "message_thread_id=${THREAD}"} \
         --data-urlencode "text=$1" >/dev/null
