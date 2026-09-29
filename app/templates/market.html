@@ -242,7 +242,7 @@
         .cb-stat b.up { color: var(--long); }
         .cb-stat b.down { color: var(--short); }
 
-        .errbar { background: color-mix(in srgb, var(--short) 12%, transparent); border: 1px solid color-mix(in srgb, var(--short) 30%, transparent); color: var(--down-soft); font-size: 0.75rem; padding: 9px 13px; border-radius: var(--r-md); margin-bottom: 12px; }
+        .errbar { background: color-mix(in srgb, var(--wolf-gold) 8%, transparent); border: 1px solid color-mix(in srgb, var(--wolf-gold) 26%, transparent); color: var(--wolf-muted); font-size: 0.75rem; padding: 9px 13px; border-radius: var(--r-md); margin-bottom: 12px; }
         .skeleton { color: var(--wolf-muted); padding: 18px 0; text-align: center; font-size: 0.8rem; }
 
         @media (max-width: 940px) { .analytics-grid { grid-template-columns: 1fr; } }
@@ -282,12 +282,12 @@
             <div class="brand">
                 <div class="brand-icon">🐺</div>
                 <div>
-                    <h1>MARKET <span>INTEL</span></h1>
+                    <h1>MARKET<span style="margin-left:.28em">INTEL</span></h1>
                     <div class="brand-sub"><span class="dot"></span><span id="updated">Futures · On-chain · News</span></div>
                 </div>
             </div>
             <div class="top-actions">
-                <button class="btn-wolf" onclick="refreshIntel()">Refresh</button>
+                <button class="btn-ghost" onclick="refreshIntel()" title="頁面會自動更新；這是立即重抓">↻ Refresh</button>
             </div>
         </div>
 
@@ -358,7 +358,7 @@
             <div style="overflow-x:auto;">
             <table style="width:100%;border-collapse:collapse;font-size:.76rem;">
                 <thead><tr style="text-align:left;opacity:.55;font-size:0.68rem;text-transform:uppercase;letter-spacing:.04em;">
-                    <th style="padding:6px 8px;">Symbol</th><th style="padding:6px 8px;">判讀</th>
+                    <th style="padding:6px 8px;white-space:nowrap;">Symbol</th><th style="padding:6px 8px;white-space:nowrap;">判讀</th>
                     <th style="padding:6px 8px;text-align:right;">未平倉</th>
                     <th style="padding:6px 8px;text-align:right;">價格</th>
                     <th style="padding:6px 8px;text-align:right;">期間</th>
@@ -626,7 +626,14 @@
             // page; showing it with the same ⚠ as a dead feed was what made a
             // transient 429 read as a breakage.
             var bar = (d.errors && d.errors.length)
-                ? '<div class="errbar">⚠ Some sources had issues: ' + d.errors.slice(0, 4).map(esc).join(' · ') + '</div>'
+                // Which SOURCE, not its exception text: 「coingecko global: The
+                // read operation timed out」 in a red box read as the page being
+                // broken, when one of seven feeds was slow and the rest were live.
+                ? '<div class="errbar" title="' + esc(d.errors.slice(0, 4).join(' · ')) + '">⚠ ' +
+                  wolfT('暫時沒回應的資料來源：', 'Sources not responding right now: ') +
+                  esc(Array.from(new Set(d.errors.slice(0, 4).map(function (e) {
+                      return String(e).split(':')[0].trim(); }))).join('、')) +
+                  wolfT(' —— 其他資料照常即時更新', ' — everything else is live') + '</div>'
                 : '';
             var stale = d.news_stale_sources || [];
             if (stale.length) {
@@ -769,7 +776,9 @@
             renderNews(d.news || [], d.news_sentiment || null);
 
             if (d.generated_at) {
-                document.getElementById('updated').textContent = 'updated ' + new Date(d.generated_at * 1000).toLocaleTimeString();
+                document.getElementById('updated').textContent = wolfT('更新於 ', 'updated ') +
+                    new Date(d.generated_at * 1000).toLocaleTimeString(
+                        wolfT('zh-TW', 'en-US'), {hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false});
             }
         }
 

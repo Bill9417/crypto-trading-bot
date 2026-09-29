@@ -61,10 +61,16 @@
         }
         .btn-wolf:hover { filter: brightness(1.08); transform: translateY(-1px); }
         .btn-danger {
-            background: transparent; border: 1.5px solid color-mix(in srgb, var(--short) 35%, transparent); color: var(--short);
-            font-weight: 700; font-size: .76rem; padding: 8px 14px; border-radius: var(--r-md); cursor: pointer;
+            background: transparent; border: 1px solid var(--wolf-border); color: var(--wolf-muted);
+            font-weight: 600; font-size: .72rem; min-height: 34px; padding: 0 12px; border-radius: var(--r-md); cursor: pointer;
         }
-        .btn-danger:hover { background: color-mix(in srgb, var(--short) 12%, transparent); }
+        .btn-danger:hover { color: var(--short); border-color: color-mix(in srgb, var(--short) 45%, transparent);
+                            background: color-mix(in srgb, var(--short) 10%, transparent); }
+        .btn-quiet {
+            background: rgba(255,255,255,.04); border: 1px solid var(--wolf-border); color: var(--wolf-text);
+            font-weight: 700; font-size: .78rem; min-height: 36px; padding: 0 14px; border-radius: var(--r-md); cursor: pointer;
+        }
+        .btn-quiet:hover { border-color: var(--wolf-border-hi); }
 
         /* ── Circuit banner (compact) ── */
         .cb {
@@ -386,13 +392,16 @@
                     <option value="{{ s.key }}" {% if s.key == perf_strategy.selected %}selected{% endif %}>{{ s.name }}</option>
                     {% endfor %}
                 </select>
+                <button class="btn-quiet refresh-btn" onclick="fetchPerformanceLive()">↻ Refresh</button>
                 {% if user.is_admin %}
-                <form method="POST" action="{{ url_for('clear_all_signals') }}" style="display:inline;" onsubmit="return confirm('WARNING: This permanently deletes ALL tracked signal history and queued entries. Continue?')">
+                {# Destructive, so it is the quietest control here and the last one —
+                   it used to sit first, outlined in red, beside the page's main button. #}
+                <form method="POST" action="{{ url_for('clear_all_signals') }}" style="display:inline;"
+                      onsubmit="return confirm(wolfT('警告：這會永久刪除所有追蹤中的訊號紀錄與排隊中的進場。確定要繼續？', 'WARNING: This permanently deletes ALL tracked signal history and queued entries. Continue?'))">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="btn-danger">Clear History</button>
                 </form>
                 {% endif %}
-                <button class="btn-wolf refresh-btn" onclick="fetchPerformanceLive()">Refresh</button>
             </div>
         </header>
 

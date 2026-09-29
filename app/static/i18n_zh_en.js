@@ -230,6 +230,7 @@ window.WOLF_ZH_EN = {
   "盤整；共振訊號在這裡最常失準": "ranging; confluence signals fail most often here",
   "這是「持倉位置」不是進場訊號": "this is POSITIONING, not an entry signal",
   "這是模型推估，不是實際資料。": "This is a model estimate, not real data.",
+  "頁面會自動更新；這是立即重抓": "The page refreshes itself; this fetches now",
   "「幾個引擎」不等於幾個證據": "engine count is not evidence count",
   "上方無前高壓力（區間新高）": "no prior high overhead (range high)",
   "低 → 高預估清算量 · ": "low → high estimated liquidation volume · ",

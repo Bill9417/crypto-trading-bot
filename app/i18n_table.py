@@ -971,7 +971,7 @@ CARDS_0927 = {
 # static/i18n_en_zh.js (WOLF_ZH_EN_PATTERNS).
 CARDS_0929 = {
     # dashboard
-    "行情專區": "Market", "中樞": "Hub", "台灣50指數": "Taiwan 50 Index",
+    "行情專區": "Market", "中樞": "Hub", "頁面會自動更新；這是立即重抓": "The page refreshes itself; this fetches now", "台灣50指數": "Taiwan 50 Index",
     "同一根 K 同時碰到停損和停利 → 算停損": "a bar touching both stop and target → counted as the stop",
     "未平倉本身無法指認誰是主動方。": "OI alone cannot name the aggressor. ",
     "罕見度 = 跟該幣自己過去 10 天、同樣長度的變化比的排名，不是機率 （2h／6h／12h／24h 各自比自己，取最短的那個）。":

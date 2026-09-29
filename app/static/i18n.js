@@ -575,7 +575,13 @@
     if (!isFinite(v) || v === 0) return "—";
     var a = Math.abs(v);
     var d = a >= 1000 ? 1 : a >= 1 ? 3 : a >= 0.01 ? 5 : 7;
-    return (bare ? "" : "$") + v.toFixed(d);
+    // Thousands grouped: 「$83080.4」 beside the dashboard's 「$83,075」 read as
+    // two different formats for one price. Only ≥1000 — small prices have no
+    // groups to separate, and toFixed keeps their exact digits.
+    var body = a >= 1000
+      ? v.toLocaleString("en-US", {minimumFractionDigits: d, maximumFractionDigits: d})
+      : v.toFixed(d);
+    return (bare ? "" : "$") + body;
   };
 
   window.wolfT = function (zh, en) { return getLang() === "en" ? en : zh; };

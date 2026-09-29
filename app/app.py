@@ -834,7 +834,7 @@ def sync_record_states_in_scan_data() -> None:
 # this ONE value whenever app.css / i18n.js change and every template busts its
 # cache — no more hunting down 10 hardcoded copies (which once shipped an
 # unstyled page to users). Templates reference it as ?v={{ asset_ver }}.
-ASSET_VER = "20261003"   # two-way i18n · strategy2 explainer i18n · [hidden] wins site-wide, dashboard header gap, performance labels
+ASSET_VER = "20261004"   # UX pass · two-way i18n · strategy2 explainer i18n · [hidden] wins site-wide, dashboard header gap, performance labels
 
 
 @app.context_processor

@@ -32,7 +32,7 @@ window.WOLF_EN_ZH = {
   "full page →": "完整頁面 →", "No open positions.": "目前沒有持倉。",
   "No open orders.": "目前沒有掛單。", "Main navigation": "主選單",
   "What it measured": "實際量到的", "Charting by TradingView": "圖表由 TradingView 提供",
-  "L1 Chains": "L1 公鏈",
+  "L1 Chains": "L1 公鏈", "MARKET": "市場", "INTEL": "脈動", "PERFORMANCE": "績效",
 
   // ── /market ────────────────────────────────────────────────────────────
   "Total 24h Volume": "24 小時總成交量", "Total Open Interest": "總未平倉量",

@@ -390,6 +390,9 @@
             border:1px solid color-mix(in srgb, var(--wolf-gold) 40%, transparent); }
         .zn-precise.on { color:var(--wolf-gold); background:color-mix(in srgb, var(--wolf-gold) 12%, transparent); }
         .precise-note { font-size:.72rem; color:var(--wolf-muted); margin:0 0 8px 2px; }
+        /* Explains the mode at the top of the page; once the bar is pinned it
+           only took two lines of every screen (~18% of a phone with the bar). */
+        .zn-dock.stuck .precise-note { display:none; }
         .precise-note b { color:var(--wolf-gold); }
         html.wolf-precise #oi-row, html.wolf-precise #zone-row, html.wolf-precise #flip-row,
         html.wolf-precise #flip-done, html.wolf-precise #vegas-row, html.wolf-precise #thrust-row,
@@ -4798,6 +4801,10 @@
         .fab:focus-visible { outline:2px solid #fff; outline-offset:3px; }
         .fab-i { font-size:.98rem; line-height:1; }
         .fab.mini { padding:0; width:48px; min-height:48px; justify-content:center; }
+        .fab.away { transform:translateY(calc(100% + 28px)); opacity:0; pointer-events:none; }
+        .fab { transition:transform .22s ease, opacity .22s ease, box-shadow .15s ease; }
+        /* Room at the end of the page, so the last card can scroll clear of it. */
+        .page-wrap { padding-bottom:calc(84px + env(safe-area-inset-bottom)); }
         .fab.mini .fab-t { display:none; }
         .fab.mini .fab-i { font-size:1.15rem; }
         @media (prefers-reduced-motion: reduce) {
@@ -9983,10 +9990,18 @@
 (function () {
     var B = document.getElementById('fab');
     if (!B) return;
-    var ticking = false;
+    var ticking = false, lastY = window.scrollY;
+    /* …and steps out of the way while you READ (owner, 2026-09-30: better
+       UI/UX; on the phone it sat on top of card text). Scrolling down hides
+       it, any scroll up brings it back — the pattern every phone app uses.
+       Never hidden near the top, and never while its sheet is open. */
     function sync() {
         ticking = false;
-        B.classList.toggle('mini', window.scrollY > 480);
+        var y = window.scrollY, open = B.getAttribute('aria-expanded') === 'true';
+        B.classList.toggle('mini', y > 480);
+        if (y < 200 || open || y < lastY - 4) B.classList.remove('away');
+        else if (y > lastY + 4) B.classList.add('away');
+        lastY = y;
     }
     window.addEventListener('scroll', function () {
         if (!ticking) { ticking = true; requestAnimationFrame(sync); }
