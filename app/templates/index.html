@@ -3408,6 +3408,7 @@
         <nav class="zones-nav" id="zones-nav" aria-label="專區">
             <button type="button" class="zn-all on" data-zone="">全部</button>
             <button type="button" class="zn-precise" id="zn-precise" aria-pressed="true">⭐ 只看高品質</button>
+            <button type="button" class="zn-precise zn-push" id="zn-push" aria-pressed="false" title="⭐ 高品質訊號推播到這支手機">📲 通知</button>
             {% for title, items in nav_groups %}
             <div class="zn-group">
                 <div class="zn-label">{{ title }}</div>
@@ -7996,7 +7997,83 @@
 
     {# ~400 KB of signals for a list the user has hidden is the single largest
        thing this page used to ship. #}
-    <script id="initial-signals" type="application/json">{{ ([] if 'hunting' in (hidden_cards or []) else signals)|tojson }}</script>
+    <script>
+/* 📲 ⭐ 高品質 → phone notifications (web_push.py). iPhone delivers Web Push
+   only to the HOME-SCREEN app (iOS 16.4+), and permission must be asked from
+   a tap — so the button explains that step when it is missing instead of
+   failing silently. One subscription per device; the server sends only the
+   rows each board stars. */
+(function () {
+    var btn = document.getElementById('zn-push');
+    if (!btn) return;
+    var CSRF_P = "{{ csrf_token() }}";
+    var T = window.wolfT || function (zh) { return zh; };
+    var ok = ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window);
+    var ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    var standalone = window.navigator.standalone === true ||
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    function b64(s) {
+        var p = '='.repeat((4 - s.length % 4) % 4), raw = atob((s + p).replace(/-/g, '+').replace(/_/g, '/'));
+        var out = new Uint8Array(raw.length);
+        for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+        return out;
+    }
+    function post(url, body) {
+        return fetch(url, {method: 'POST', credentials: 'same-origin',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': CSRF_P},
+            body: JSON.stringify(body)}).then(function (r) { return r.json(); });
+    }
+    function show(on) {
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        btn.classList.toggle('on', !!on);
+        btn.textContent = on ? T('📲 通知：開', '📲 Alerts: on') : T('📲 通知', '📲 Alerts');
+    }
+    function reg() { return navigator.serviceWorker.register('/sw.js', {scope: '/'})
+        .then(function () { return navigator.serviceWorker.ready; }); }
+    var SUB = null;
+    if (ok) {
+        reg().then(function (r) { return r.pushManager.getSubscription(); })
+            .then(function (s) { SUB = s; show(!!s && Notification.permission === 'granted'); })
+            .catch(function () { show(false); });
+    } else {
+        show(false);
+    }
+    btn.addEventListener('click', function () {
+        if (!ok) {
+            alert(ios && !standalone
+                ? T('iPhone 要從「主畫面」的 Wolf Scanner 圖示打開才能收通知：\nSafari → 分享 → 加入主畫面，再從那個圖示打開這頁，按「📲 通知」。',
+                    'On iPhone, notifications work only from the Home Screen app:\nSafari → Share → Add to Home Screen, open it from that icon, then tap 📲 Alerts.')
+                : T('這個瀏覽器不支援推播通知。', 'This browser does not support push notifications.'));
+            return;
+        }
+        if (SUB) {
+            if (!confirm(T('關閉這支手機的 ⭐ 通知？', 'Turn off ⭐ alerts on this device?'))) return;
+            var ep = SUB.endpoint;
+            SUB.unsubscribe().catch(function () {}).then(function () {
+                return post('/api/push/unsubscribe', {endpoint: ep});
+            }).then(function () { SUB = null; show(false); });
+            return;
+        }
+        btn.disabled = true;
+        Notification.requestPermission().then(function (perm) {
+            if (perm !== 'granted') {
+                throw new Error(T('通知權限沒有打開（設定 → 通知 → Wolf Scanner）', 'permission not granted'));
+            }
+            return Promise.all([reg(), fetch('/api/push/key', {credentials: 'same-origin'}).then(function (r) { return r.json(); })]);
+        }).then(function (x) {
+            return x[0].pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64(x[1].public)});
+        }).then(function (s) {
+            SUB = s;
+            return post('/api/push/subscribe', {subscription: s.toJSON()}).then(function () {
+                return post('/api/push/test', {endpoint: s.endpoint});
+            });
+        }).then(function () { show(true); })
+          .catch(function (e) { alert(T('無法開啟通知：', 'Could not turn on alerts: ') + (e && e.message || e)); show(false); })
+          .then(function () { btn.disabled = false; });
+    });
+})();
+</script>
+<script id="initial-signals" type="application/json">{{ ([] if 'hunting' in (hidden_cards or []) else signals)|tojson }}</script>
     <script id="initial-dashboard-summary" type="application/json">{{ dashboard_summary|tojson }}</script>
     <script>
         // Which of this script's cards are hidden (see wolfCardOff in <head>).

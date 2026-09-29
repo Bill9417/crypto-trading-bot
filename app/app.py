@@ -4656,6 +4656,44 @@ def api_ledger():
     return app.response_class(body, mimetype="application/x-ndjson")
 
 
+# ── 📲 phone notifications for ⭐ signals (web_push) ───────────────────────
+@app.route("/api/push/key")
+@login_required
+def api_push_key():
+    import web_push
+    ep = request.args.get("endpoint") or ""
+    return jsonify({"public": web_push.keys()["public"],
+                    "subscribed": bool(ep) and web_push.subscribed(ep)})
+
+
+@app.route("/api/push/subscribe", methods=["POST"])
+@login_required
+def api_push_subscribe():
+    import web_push
+    sub = (request.get_json(silent=True) or {}).get("subscription") or {}
+    ok = web_push.subscribe(sub, getattr(current_user, "id", None),
+                            request.headers.get("User-Agent", ""))
+    return jsonify({"ok": ok}), (200 if ok else 400)
+
+
+@app.route("/api/push/unsubscribe", methods=["POST"])
+@login_required
+def api_push_unsubscribe():
+    import web_push
+    ep = (request.get_json(silent=True) or {}).get("endpoint") or ""
+    return jsonify({"ok": web_push.unsubscribe(ep)})
+
+
+@app.route("/api/push/test", methods=["POST"])
+@login_required
+def api_push_test():
+    import web_push
+    ep = (request.get_json(silent=True) or {}).get("endpoint") or ""
+    r = web_push.send_to(ep, "📲 Wolf Scanner 通知已開啟",
+                         "之後每一個 ⭐ 高品質訊號都會送到這支手機。", "/")
+    return jsonify({"result": r})
+
+
 @app.route("/api/ledger/view")
 @login_required
 def api_ledger_view():

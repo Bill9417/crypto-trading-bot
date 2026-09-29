@@ -528,6 +528,16 @@ def _load_cooldowns(now: float = None) -> dict:
     return {tuple(k.split("|")): t for k, t in _fresh(d.get("alert"), now).items()}
 
 
+def _push(fn: str, *args) -> None:
+    """📲 A ⭐ signal to the subscribed phones (web_push). Never raises into
+    the sweep — a notification is never worth a signal."""
+    try:
+        import web_push
+        getattr(web_push, fn)(*args)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[push] {fn} failed: {exc}")
+
+
 def _at_fire(client, sym: str, ohlcv: list, sig: dict, stop_bounds: tuple = None):
     """Re-plan a fired flip or zone from the price when its alert goes out.
 
@@ -658,6 +668,7 @@ def scan_once(client, recent: list, last_alert: dict, pending: list) -> list:
                 # ever settle whether this pattern pays.
                 import flip_outcomes
                 flip_outcomes.note(_bf)
+                _push("star_flip", _bf)
                 # …and into the UNCAPPED log. flip_outcomes declines a signal
                 # when its 8 slots are full — 824 declined against 82 taken —
                 # so its book cannot answer "what would a different rule have
@@ -705,6 +716,7 @@ def scan_once(client, recent: list, last_alert: dict, pending: list) -> list:
                 LATEST_ZONES[sym] = {**_zs, "tv_url": _tv_url(sym)}
                 import zone_outcomes
                 zone_outcomes.note(_zs)
+                _push("star_zone", _zs)
                 try:
                     import trade_log
                     trade_log.note(_zs, "zone")
@@ -918,6 +930,7 @@ def scan_once(client, recent: list, last_alert: dict, pending: list) -> list:
                     thrust_outcomes.note(_ts, time.time())
                 except Exception as exc:  # noqa: BLE001 — never kill the sweep
                     print(f"[thrust] outcome record failed: {exc}")
+                _push("star_volume", "thrust", _ts, vol_thrust.MEASURED.get("dose"))
                 print(f"[thrust] {_sym} 隧道上方 +{_ts['above_pct']:.2f}% · "
                       f"這小時量 {_ts['vol_mult']:.1f}x · "
                       f"買方 {100 * (_ts['buy_share'] or 0):.0f}% · "

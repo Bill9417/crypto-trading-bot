@@ -14,7 +14,7 @@
 // A phone that cannot be talked out of an old build is the worst possible
 // failure mode for a dashboard someone trades from, so the rule is now what
 // the comment always said: icons and the manifest, nothing else.
-const CACHE = 'wolf-static-v2';
+const CACHE = 'wolf-static-v2';   // push handlers added 2026-09-29
 
 // Precisely the installability assets. Extensions, not a path prefix — a
 // prefix is what quietly swallowed the app's code.
@@ -44,3 +44,31 @@ self.addEventListener('fetch', (e) => {
   }
   // Everything else — HTML, APIs, CSS, JS — goes to the network, always.
 });
+
+// 📲 ⭐ 高品質 signals (web_push.py). The server sends {title, body, url, tag};
+// the phone shows it and a tap opens that coin's page, reusing an open window.
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { title: 'Wolf Scanner', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Wolf Scanner', {
+    body: d.body || '',
+    tag: d.tag || undefined,
+    icon: '/static/icon-192.png',
+    badge: '/static/icon-192.png',
+    data: { url: d.url || '/' },
+  }));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || '/';
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
+      for (const w of wins) {
+        if ('focus' in w) { w.navigate(url).catch(() => {}); return w.focus(); }
+      }
+      return self.clients.openWindow(url);
+    })
+  );
+});
+
