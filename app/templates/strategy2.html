@@ -65,10 +65,10 @@
         .rec-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
         @media (min-width: 700px) { .rec-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
         .rec { background: rgba(255,255,255,.03); border: 1px solid var(--wolf-border); border-radius: 12px; padding: 10px 12px; min-width: 0; }
-        .rec .k { font-size: .6rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--wolf-muted); }
+        .rec .k { font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--wolf-muted); }
         .rec .v { font-size: 1.15rem; font-weight: 900; margin-top: 3px; font-variant-numeric: tabular-nums; color: var(--wolf-champagne); }
         .rec .v.pos { color: var(--long); } .rec .v.neg { color: var(--short); }
-        .rec .n { font-size: .64rem; color: var(--wolf-muted); margin-top: 2px; }
+        .rec .n { font-size: .68rem; color: var(--wolf-muted); margin-top: 2px; }
         .rec-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 9px 0; border-top: 1px solid rgba(255,255,255,.06); font-size: .78rem; }
         .rec-row:first-of-type { border-top: none; }
         .rec-row .lab { font-weight: 700; }
@@ -133,7 +133,9 @@
         .sig-sym { font-weight: 800; font-size: .9rem; }
         .sig-score { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--wolf-text); }
         .sig-age { font-size: .68rem; color: var(--wolf-muted); }
-        .sig-tv { font-size: 0.68rem; font-weight: 700; color: var(--wolf-blue); text-decoration: none; }
+        .sig-tv { font-size: 0.68rem; font-weight: 700; color: var(--wolf-blue); text-decoration: none;
+                  /* 32px tap floor: was a 14px-tall text link, 60 of them on one screen. */
+                  display: inline-flex; align-items: center; min-height: 32px; padding: 0 8px; }
     </style>
 </head>
 <body>
@@ -185,15 +187,11 @@
                 </div>
 
                 <div>
-                    <div class="spark-label">Recent score</div>
+                    <div class="spark-label">Recent score · last 24h (hourly close)</div>
                     <svg class="sparkline" id="s2-spark" viewBox="0 0 100 46" preserveAspectRatio="none"><polyline points=""></polyline></svg>
                 </div>
 
-                <p class="note">A confluence METER, not a prediction or a trade command — it mirrors the on-chart
-                   indicator: 0–100 directional agreement across EMA stack, price vs EMA200, SMC structure, Vegas
-                   slope, the Double Tunnel, volume bias and (chart-only) trendline breaks. The trendline engine has
-                   no server-side equivalent, so that factor <em>abstains</em> — its weight leaves the denominator
-                   rather than counting as a neutral vote, which is why 0 and 100 are reachable.</p>
+                <p class="note">A confluence meter, not a prediction or a trade command. It mirrors the on-chart indicator: 0-100 agreement across the EMA stack, price vs EMA200, SMC structure, Vegas slope, the Double Tunnel, volume bias and trendline breaks. Trendline breaks exist only on the chart, so that factor abstains: its weight leaves the total instead of counting as a neutral vote, which is why 0 and 100 are reachable.</p>
             </div>
 
             <!-- ── Lightweight-Charts TV.pine mirror (candles + colour-coded EMA stack) ── -->
@@ -327,8 +325,16 @@
                 row.appendChild(left); row.appendChild(st);
                 facWrap.appendChild(row);
             });
-            history.push(score);
-            if (history.length > 40) history.shift();
+            // The server's 24 closed hourly scores + the live one — the same
+            // chart on every visit, instead of one that fills only while the
+            // page stays open.
+            if (d.recent && d.recent.length) {
+                history = d.recent.map(function (x) { return x.score; });
+                history.push(score);
+            } else {
+                history.push(score);
+                if (history.length > 40) history.shift();
+            }
             drawSpark();
             // (freshly-painted factor text is re-translated automatically by the
             // i18n MutationObserver; there is no wolfApplyLang hook to call.)

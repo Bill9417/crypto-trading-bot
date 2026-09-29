@@ -138,7 +138,12 @@
         .note { font-size: .68rem; color: var(--muted); line-height: 1.55; margin: 8px 2px 6px; }
         .note b { color: var(--text); }
         .foot { text-align: center; font-size: 0.68rem; color: var(--muted); margin-top: 6px; }
-    </style>
+            .perp-only { margin-left: auto; min-height: 32px; padding: 0 12px; border-radius: 999px; cursor: pointer;
+                     font: inherit; font-size: .74rem; font-weight: 700; color: var(--muted, #93a3b8);
+                     border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.04); }
+        .perp-only.on { color: var(--gold, #e5b567); border-color: color-mix(in srgb, var(--gold, #e5b567) 45%, transparent);
+                        background: color-mix(in srgb, var(--gold, #e5b567) 12%, transparent); }
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -188,6 +193,7 @@
         <div class="card-head">
             <h2>🇺🇸 US TOP 100 <span style="color:var(--gold)">vs BINANCE PERPS</span></h2>
             <span class="sub" id="us-asof"></span>
+            <button type="button" class="perp-only" id="perp-only" aria-pressed="false"></button>
         </div>
         <div class="gaps" id="gaps"></div>
         <div class="tbl-wrap">
@@ -305,6 +311,15 @@ function gapCell(v) {
     return '<span class="gap ' + pctCls(v) + hot + '">' + fmtPct(v) + '</span>';
 }
 
+let PERP_ONLY = false;
+try { PERP_ONLY = localStorage.getItem('wolf.stocks.perpOnly') === '1'; } catch (e) { /* private mode */ }
+document.addEventListener('click', function (e) {
+    if (!e.target || e.target.id !== 'perp-only') return;
+    PERP_ONLY = !PERP_ONLY;
+    try { localStorage.setItem('wolf.stocks.perpOnly', PERP_ONLY ? '1' : '0'); } catch (x) { /* ignore */ }
+    render();
+});
+
 function render() {
     const d = DATA || {};
     renderSession('tw', d.tw && d.tw.market);
@@ -337,7 +352,16 @@ function render() {
         '<span class="gapchip ' + pctCls(r.perp_diff_pct) + '">' + esc(r.ticker) + ' ' + fmtPct(r.perp_diff_pct) +
         '<small>perp ' + fmtPx(r.perp_price) + '</small></span>').join('');
 
-    document.querySelector('#tbl-us tbody').innerHTML = sortedRows(usRows, SORT.us).map((r, i) =>
+    // 只看有永續: ~2/3 of the US 100 have no Binance perp, so the gap column
+    // was mostly 「—」 and the rows that DO trade 24/7 were buried. Off by
+    // default (nothing is hidden unasked), remembered per browser.
+    const withPerp = usRows.filter(r => r.perp_price != null).length;
+    const pb = document.getElementById('perp-only');
+    pb.textContent = (PERP_ONLY ? '✓ ' : '') + wolfT('只看有永續 ', 'perps only ') + withPerp + '/' + usRows.length;
+    pb.setAttribute('aria-pressed', PERP_ONLY ? 'true' : 'false');
+    pb.classList.toggle('on', PERP_ONLY);
+    const shownUs = PERP_ONLY ? usRows.filter(r => r.perp_price != null) : usRows;
+    document.querySelector('#tbl-us tbody').innerHTML = sortedRows(shownUs, SORT.us).map((r, i) =>
         '<tr><td class="l rk num">' + (i + 1) + '</td>' +
         '<td class="l tick">' + esc(r.ticker) + '</td>' +
         '<td class="l nm">' + esc(r.name) + '</td>' +

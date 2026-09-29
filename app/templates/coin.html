@@ -89,7 +89,7 @@ body { background: var(--wolf-slate); background-image: var(--page-bg-glow);
    compute. Each count carries its own label so it cannot be read as one. */
 .lean-counts { display: flex; gap: 12px; align-items: baseline; }
 .lean-counts .lc { display: flex; flex-direction: column; align-items: center;
-                   font-size: .62rem; letter-spacing: .04em; opacity: .75; }
+                   font-size: .68rem; letter-spacing: .04em; opacity: .75; }
 .lean-counts .lc b { font-size: 1.15rem; font-weight: 800; line-height: 1.1;
                      font-variant-numeric: tabular-nums; opacity: 1; }
 .lean-counts .lc.up b { color: var(--wolf-green, var(--long)); }
@@ -141,10 +141,10 @@ details[open] > .fold-h::before { content: '▾ '; }
 .pg.hot{border-color:color-mix(in srgb, var(--long) 30%, transparent);
         background:linear-gradient(180deg,color-mix(in srgb, var(--long) 6%, transparent),#11141d 62%)}
 .pg-hd{display:flex;align-items:center;gap:9px;margin-bottom:9px;flex-wrap:wrap}
-.pg-ax{font-size:.6rem;letter-spacing:.09em;text-transform:uppercase;font-weight:800;
+.pg-ax{font-size:.68rem;letter-spacing:.09em;text-transform:uppercase;font-weight:800;
        color:var(--wolf-dim);border:1px solid #262c3c;border-radius:var(--r-sm);padding:1px 6px}
 .pg-hd b{font-size:.84rem;font-weight:800;color:var(--wolf-text);letter-spacing:.01em}
-.pg-n{font-size:.66rem;font-weight:800;color:var(--wolf-muted);border:1px solid #2a2f3a;
+.pg-n{font-size:.68rem;font-weight:800;color:var(--wolf-muted);border:1px solid #2a2f3a;
       border-radius:var(--r-pill);padding:2px 9px;font-variant-numeric:tabular-nums}
 .pg-n.hot{color:#0b1020;border-color:transparent;
           background:linear-gradient(135deg,var(--long),var(--up-soft));
@@ -257,7 +257,8 @@ details[open] > .fold-h::before { content: '▾ '; }
         /* Chart panel. Height in vh so a phone gets a usable picture without
            pushing the analysis below the fold on a desktop. */
         .chart-card .hd { display:flex; align-items:center; justify-content:space-between; }
-        .tv-out { font-size:.7rem; color:var(--wolf-muted, var(--wolf-muted)); text-decoration:none; }
+        .tv-out { font-size:.7rem; color:var(--wolf-muted, var(--wolf-muted)); text-decoration:none;
+                  display:inline-flex; align-items:center; min-height:32px; padding:0 6px; }
         .tv-out:hover { color:#22d3ee; }
         .lwc-box { position:relative; width:100%; height:min(46vh,380px); }
         #coin-lwc { width:100%; height:100%; }
@@ -273,7 +274,7 @@ details[open] > .fold-h::before { content: '▾ '; }
         .lv-btn {
             margin-left:auto; margin-right:10px; cursor:pointer;
             font-family:inherit; font-size:0.68rem; font-weight:700; letter-spacing:.02em;
-            padding:4px 9px; border-radius:var(--r-sm); color:var(--wolf-text);
+            padding:4px 9px; min-height:32px; border-radius:var(--r-sm); color:var(--wolf-text);
             border:1px solid color-mix(in srgb, var(--wolf-champagne) 30%, transparent);
             background:linear-gradient(180deg, color-mix(in srgb, var(--wolf-champagne) 16%, transparent), color-mix(in srgb, var(--wolf-champagne) 5%, transparent));
         }

@@ -2,6 +2,7 @@ import gzip
 import json
 import os
 import sys
+import threading
 import re
 import secrets
 import time
@@ -833,7 +834,7 @@ def sync_record_states_in_scan_data() -> None:
 # this ONE value whenever app.css / i18n.js change and every template busts its
 # cache — no more hunting down 10 hardcoded copies (which once shipped an
 # unstyled page to users). Templates reference it as ?v={{ asset_ver }}.
-ASSET_VER = "20261001"   # [hidden] wins site-wide, dashboard header gap, performance labels
+ASSET_VER = "20261002"   # strategy2 explainer i18n · [hidden] wins site-wide, dashboard header gap, performance labels
 
 
 @app.context_processor
@@ -3448,6 +3449,18 @@ def api_strategy2(symbol="BTC/USDT:USDT"):
         return jsonify({"symbol": symbol, "error": f"fetch failed: {exc}"}), 200
     meter = strategy2_meter.compute_meter(ohlcv)
     meter["symbol"] = symbol
+    # 近期分數, from the candles already in hand: the score at each of the
+    # last 24 CLOSED hourly bars (the forming bar is excluded). The sparkline
+    # used to collect only while the page stayed open, so every visit opened
+    # on an empty chart. ~60ms for 24, no extra exchange call.
+    try:
+        rows = ohlcv or []
+        meter["recent"] = [{"ts": int(rows[len(rows) - k - 1][0]),
+                            "score": strategy2_meter.compute_meter(rows[:len(rows) - k])["score"]}
+                           for k in range(24, 0, -1) if len(rows) - k - 1 >= 0]
+    except Exception as exc:  # noqa: BLE001 — the live score still renders
+        print(f"[strategy2] recent scores failed: {exc}")
+        meter["recent"] = []
     return jsonify(meter)
 
 
@@ -4350,6 +4363,51 @@ def api_balance_history():
     return jsonify({"history": hist})
 
 
+# ── /market: served from a snapshot, refreshed behind the reader ────────────
+# market_intel() waits on seven outside feeds (futures, DeFi, news, calendar…)
+# whenever their caches have lapsed, so a cold /market took 4-6 s (measured
+# 2026-09-29: 5.7 s, 4.1 s). The page now gets the last snapshot at once and
+# a refresh starts in the background when it is older than MARKET_SNAP_TTL;
+# the snapshot carries generated_at, which the page already prints, so a
+# stale view is labelled, never passed off as live. Warmed at startup, so the
+# first visitor after a restart does not pay for it either.
+MARKET_SNAP_TTL = 60.0
+_MARKET_SNAP = {"data": None, "ts": 0.0, "busy": False}
+_MARKET_LOCK = threading.Lock()
+
+
+def _market_refresh():
+    try:
+        data = market_intel.market_intel(top_n=15)
+        with _MARKET_LOCK:
+            _MARKET_SNAP.update(data=data, ts=time.time())
+    except Exception as e:  # noqa: BLE001 — the last good snapshot stays
+        print(f"[market] refresh failed: {e}")
+    finally:
+        _MARKET_SNAP["busy"] = False
+
+
+def market_snapshot() -> dict:
+    with _MARKET_LOCK:
+        data, age = _MARKET_SNAP["data"], time.time() - _MARKET_SNAP["ts"]
+        start = age > MARKET_SNAP_TTL and not _MARKET_SNAP["busy"]
+        if start:
+            _MARKET_SNAP["busy"] = True
+    if data is None:                       # nothing yet: build it now, once
+        _market_refresh()
+        return _MARKET_SNAP["data"] or market_intel.market_intel(top_n=15)
+    if start:
+        threading.Thread(target=_market_refresh, name="market-snap", daemon=True).start()
+    return data
+
+
+def warm_market_snapshot() -> None:
+    """Started by the server (see __main__), never on import — a CLI that
+    imports app must not go fetching seven market feeds."""
+    _MARKET_SNAP["busy"] = True
+    threading.Thread(target=_market_refresh, name="market-warm", daemon=True).start()
+
+
 @app.route("/market")
 @login_required
 def market():
@@ -4360,7 +4418,7 @@ def market():
     the page then auto-refreshes from /api/market_intel.
     """
     try:
-        intel = market_intel.market_intel(top_n=15)
+        intel = market_snapshot()
     except Exception as e:  # noqa: BLE001 — never let this page break
         print(f"Market intel error: {e}")
         intel = {"generated_at": 0, "futures": [], "onchain": {"chains": [], "total_tvl": 0.0},
@@ -5188,7 +5246,7 @@ def api_crowd_radar():
 @login_required
 def api_market_intel():
     try:
-        return jsonify(market_intel.market_intel(top_n=15))
+        return jsonify(market_snapshot())
     except Exception as e:  # noqa: BLE001
         return jsonify({"generated_at": 0, "futures": [], "onchain": {"chains": [], "total_tvl": 0.0},
                         "news": [], "errors": [str(e)]}), 200
@@ -6229,6 +6287,7 @@ if __name__ == "__main__":
     # "is this error current?" unanswerable — see log_stamp.
     import log_stamp
     log_stamp.install()
+    warm_market_snapshot()
 
     with app.app_context():
         db.create_all() # Create database tables for all binds

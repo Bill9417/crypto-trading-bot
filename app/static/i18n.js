@@ -97,6 +97,8 @@
     "abstain": "無意見",
     "Live chart": "即時圖表",
     "Recent score": "近期分數",
+    "Recent score · last 24h (hourly close)": "近 24 小時分數（每小時收盤）",
+    "A confluence meter, not a prediction or a trade command. It mirrors the on-chart indicator: 0-100 agreement across the EMA stack, price vs EMA200, SMC structure, Vegas slope, the Double Tunnel, volume bias and trendline breaks. Trendline breaks exist only on the chart, so that factor abstains: its weight leaves the total instead of counting as a neutral vote, which is why 0 and 100 are reachable.": "這是「共識儀表」，不是預測、也不是下單指令。它鏡像圖上的指標：0–100 分，衡量 EMA 排列、價格 vs EMA200、SMC 結構、Vegas 斜率、雙隧道、成交量偏向與趨勢線突破的同向程度。趨勢線突破只存在於圖上，所以這一項「無意見」：它的權重從總分移除，而不是算成中性票——所以 0 分和 100 分都有可能出現。",
 
     // ── Top bar / header ───────────────────────────────────────
     "BOT IDLE": "機器人閒置",
