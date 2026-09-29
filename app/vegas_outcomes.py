@@ -162,6 +162,9 @@ def note(sig: dict, now_ts: float = None, path: str = None) -> bool:
     added = record(sig, store, now_ts)
     if added or int(store.get("skipped_no_slot") or 0) != before:
         save(store, path)
+    if added:
+        _ledger("alert", path, store["open"].get(key_of(sig)) or {},
+                LEDGER_ALERT_FIELDS)
     return added
 
 
@@ -266,6 +269,26 @@ def settle(row: dict, candles: list, now_ts: float,
             "settled_ts": now_ts, **bracket, **out}
 
 
+def _book_of(path: str = None) -> str:
+    """Which book a path is, for the ledger: thrust_outcomes shares this
+    module and passes its own file."""
+    return "thrust" if path and "thrust" in os.path.basename(path) else "vegas"
+
+
+def _ledger(kind: str, path: str, row: dict, fields: tuple) -> None:
+    import alert_ledger
+    extra = {k: v for k, v in row.items() if k.startswith("fwd_")} \
+        if kind == "outcome" else {}
+    alert_ledger.append(kind, book=_book_of(path),
+                        **{k: row.get(k) for k in fields}, **extra)
+
+
+LEDGER_ALERT_FIELDS = ("key", "symbol", "side", "close", "fire_px", "fire_lag_s",
+                       "bar_ts", "fired_ts", "atr_pct", "vol_mult", "loud")
+LEDGER_OUTCOME_FIELDS = ("key", "entry", "entry_basis", "outcome", "r", "r_gross",
+                         "cost_r", "exit_price", "exit_ts")
+
+
 def evaluate_open(client=None, store: dict = None, now_ts: float = None,
                   max_eval: int = None, horizons: tuple = None,
                   path: str = None, timeframe: str = None,
@@ -307,6 +330,7 @@ def evaluate_open(client=None, store: dict = None, now_ts: float = None,
             continue
         store["open"].pop(row["key"], None)
         store["closed"].append(closed)
+        _ledger("outcome", path, closed, LEDGER_OUTCOME_FIELDS)
         done["settled"] += 1
     if len(store["closed"]) > KEEP_CLOSED:
         store["closed"] = store["closed"][-KEEP_CLOSED:]
@@ -407,6 +431,6 @@ def web_view(store: dict = None, limit: int = 20) -> dict:
             "tie": "同一根 K 同時碰到停損和停利 → 算停損",
             "hold": f"{TRACK_HOURS:.0f} 小時內沒觸發就用最後收盤價結算",
             "costs": __import__("trade_costs").describe(),
-            "not_modelled": "資金費率（持倉過夜的成本）尚未計入",
+            "not_modelled": __import__("trade_costs").funding_note("vegas"),
         },
     }

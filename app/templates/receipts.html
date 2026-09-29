@@ -110,6 +110,26 @@
         .r-foot { margin-top: 22px; font-size: .74rem; color: var(--r-dim); line-height: 1.75; }
         .r-sec-t { font-size: 1.02rem; font-weight: 700; color: var(--r-text); margin: 26px 0 10px; }
 
+        /* 🔐 the tamper-evident ledger (alert_ledger.py) */
+        .r-led { border: 1px solid var(--r-border); border-radius: var(--r-lg);
+                 background: var(--r-card); padding: 13px 15px; margin: 16px 0 6px; }
+        .r-led-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .r-led-t { font-size: .98rem; font-weight: 700; margin: 0; color: var(--r-text); }
+        .r-led-s { font-size: .76rem; color: var(--r-muted); line-height: 1.6;
+                   font-variant-numeric: tabular-nums; margin-top: 6px; }
+        .r-led-s code { font-size: .74rem; color: var(--r-text); word-break: break-all; }
+        .r-led-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+        .r-btn { min-height: 34px; padding: 0 13px; border-radius: var(--r-sm);
+                 border: 1px solid var(--r-border); background: rgba(255,255,255,.04);
+                 color: var(--r-text); font-size: .79rem; font-weight: 600; cursor: pointer;
+                 text-decoration: none; display: inline-flex; align-items: center; }
+        .r-led-res { font-size: .78rem; font-variant-numeric: tabular-nums; }
+        .r-ok { color: var(--r-good); } .r-bad { color: var(--r-bad); }
+        .r-led-list { margin-top: 10px; display: grid; gap: 4px; }
+        .r-led-list div { font-size: .74rem; color: var(--r-muted); font-variant-numeric: tabular-nums;
+                          display: flex; gap: 8px; flex-wrap: wrap; }
+        .r-led-list b { color: var(--r-text); font-weight: 700; }
+
         @media (max-width: 640px) {
             .r-vs { grid-template-columns: 1fr; }
             .r-title { font-size: 1.25rem; }
@@ -124,6 +144,7 @@
             <p class="r-lede" id="r-lede"></p>
             <div class="r-sub" id="r-sub">載入中…</div>
         </div>
+        <div class="r-led" id="r-led"></div>
         <div class="r-tabs" id="r-tabs"></div>
         <div id="r-kinds"></div>
         <h2 class="r-sec-t" id="r-cards-t"></h2>
@@ -308,6 +329,89 @@
             'people the calls that worked.'));
     }
 
+    /* ── 🔐 the tamper-evident ledger ─────────────────────────────────────
+       Every book writes each trade it records, and each result, onto a hash
+       chain: sha256(prev + "\n" + data). The button re-computes every link
+       HERE, from the raw bytes, so the verdict does not rest on this server's
+       word — the reason the chain exists at all. */
+    var BOOK = {flip: '壓力翻支撐', zone: '供需區', vegas: '隧道翻多', thrust: '隧道上方爆量',
+                s5: 'S5', s6: 'S6', s7: 'S7', s8: 'S8', s9: 'S9'};
+    function renderLedger(v) {
+        var box = document.getElementById('r-led');
+        var vr = v && v.verify;
+        if (!vr || !vr.n) {
+            box.innerHTML = '<div class="r-led-h"><h2 class="r-led-t">' +
+                esc(t('🔐 可驗證紀錄', '🔐 Verifiable record')) + '</h2></div>' +
+                '<div class="r-led-s">' + esc(t('還沒有事件。下一筆被記錄的交易會開始這條鏈。',
+                    'No events yet. The next trade a book records starts the chain.')) + '</div>';
+            return;
+        }
+        var c = v.counts || {};
+        var head = (v.verify.head || '');
+        var cons = Object.keys(v.consistency || {}).map(function (k) {
+            var x = v.consistency[k];
+            return (BOOK[k] || k) + ' ' + x.genesis + ' + ' + x.logged + ' = ' + x.now +
+                   (x.ok ? ' ✓' : ' ✗');
+        });
+        var list = (v.last || []).map(function (e) {
+            var what = e.kind === 'outcome'
+                ? (e.r != null ? (e.r >= 0 ? '+' : '') + Number(e.r).toFixed(2) + 'R'
+                   : e.net_pct != null ? (e.net_pct >= 0 ? '+' : '') + Number(e.net_pct).toFixed(2) + '%'
+                   : (e.outcome || ''))
+                : e.kind === 'alert' ? t('記錄', 'recorded') : e.kind === 'entry' ? t('成交', 'filled') : '';
+            var who = String(e.symbol || e.ticker || e.key || '').split('/')[0].split(':')[0];
+            return '<div><b>#' + e.seq + '</b><span>' + esc(BOOK[e.book] || e.book || '') + '</span>' +
+                '<span>' + esc(who) + '</span><span>' + esc(what) + '</span><span>' +
+                esc(ago(e.t)) + '</span></div>';
+        });
+        box.innerHTML =
+            '<div class="r-led-h"><h2 class="r-led-t">' + esc(t('🔐 可驗證紀錄', '🔐 Verifiable record')) +
+            '</h2><span class="r-chip ' + (vr.ok ? 'v-positive' : 'v-negative') + '">' +
+            esc(vr.ok ? t('鏈完整', 'chain intact') : t('第 ' + vr.broken_at + ' 筆斷掉', 'broken at #' + vr.broken_at)) +
+            '</span></div>' +
+            '<div class="r-led-s">' + esc(t(
+                '每一筆被記錄的交易和它的結果，寫入時都帶著前一筆的 SHA-256 —— 改掉任何一筆，後面全部對不上。' +
+                '最新指紋每天記在每日報告裡。',
+                'Every recorded trade and its result is written with the previous line\'s SHA-256 — change ' +
+                'any one and every line after it stops matching. The latest fingerprint goes into the ' +
+                'daily report each day.')) + '<br>' +
+            esc(t('共 ', '')) + vr.n + esc(t(' 筆（記錄 ', ' events (recorded ')) + (c.alert || 0) +
+            esc(t(' · 結果 ', ' · results ')) + (c.outcome || 0) + esc(t(' · 成交 ', ' · fills ')) + (c.entry || 0) +
+            esc(t('）· 自 ', ') · since ')) + esc(v.since ? new Date(v.since * 1000).toLocaleDateString() : '—') +
+            '<br>' + esc(t('最新指紋 ', 'head ')) + '<code>' + esc(head.slice(0, 16)) + '…</code>' +
+            (cons.length ? '<br>' + esc(t('總數核對（起點 + 記錄 = 現在）：', 'Totals (start + logged = now): ')) +
+                esc(cons.join(' · ')) : '') + '</div>' +
+            '<div class="r-led-row"><button class="r-btn" id="r-led-go">' +
+            esc(t('在我的瀏覽器重算', 'Re-check in my browser')) + '</button>' +
+            '<a class="r-btn" href="/api/ledger" download="wolf-ledger.jsonl">' +
+            esc(t('下載完整紀錄', 'Download the full ledger')) + '</a>' +
+            '<span class="r-led-res" id="r-led-res"></span></div>' +
+            (list.length ? '<div class="r-led-list">' + list.join('') + '</div>' : '');
+        document.getElementById('r-led-go').onclick = function () {
+            var res = document.getElementById('r-led-res');
+            res.className = 'r-led-res';
+            res.textContent = t('重算中…', 'checking…');
+            fetch('/api/ledger').then(function (r) { return r.text(); })
+                .then(window.wolfVerifyLedger)
+                .then(function (x) {
+                    res.className = 'r-led-res ' + (x.ok ? 'r-ok' : 'r-bad');
+                    res.textContent = x.ok
+                        ? t('✓ 在你的瀏覽器重算了 ' + x.n + ' 筆 SHA-256，每一筆都接得上',
+                            '✓ ' + x.n + ' SHA-256 links re-computed in your browser, all match')
+                        : t('✗ 第 ' + x.broken_at + ' 筆對不上', '✗ link #' + x.broken_at + ' does not match');
+                })
+                .catch(function (e) {
+                    res.className = 'r-led-res r-bad';
+                    res.textContent = t('無法驗證：', 'could not verify: ') + e;
+                });
+        };
+    }
+    function ledgerLoad() {
+        fetch('/api/ledger/view', { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); }).then(renderLedger)
+            .catch(function () { /* the follow-through board still renders */ });
+    }
+
     function load() {
         var q = HOURS ? ('?hours=' + HOURS) : '';
         fetch('/api/followthrough' + q, { headers: { 'Accept': 'application/json' } })
@@ -319,8 +423,38 @@
             });
     }
     load();
-    setInterval(function () { if (!document.hidden) load(); }, 180000);
+    ledgerLoad();
+    setInterval(function () { if (!document.hidden) { load(); ledgerLoad(); } }, 180000);
 })();
+</script>
+<script>
+/* The verifier, on its own so it can be run anywhere (tests run it under
+   node): the raw ledger text in, {ok, n, broken_at} out. Hashes exactly the
+   stored `data` string — never re-serialised numbers. */
+window.wolfVerifyLedger = function (text) {
+    var lines = String(text || '').split('\n').filter(function (l) { return l.trim(); });
+    var recs;
+    try { recs = lines.map(function (l) { return JSON.parse(l); }); }
+    catch (e) { return Promise.resolve({ok: false, n: 0, broken_at: 1}); }
+    var enc = new TextEncoder();
+    function hex(buf) {
+        return Array.prototype.map.call(new Uint8Array(buf), function (b) {
+            return ('0' + b.toString(16)).slice(-2); }).join('');
+    }
+    return Promise.all(recs.map(function (r) {
+        return crypto.subtle.digest('SHA-256', enc.encode(r.prev + '\n' + r.data)).then(hex);
+    })).then(function (hs) {
+        var prev = new Array(65).join('0');
+        for (var i = 0; i < recs.length; i++) {
+            var r = recs[i];
+            if (r.seq !== i + 1 || r.prev !== prev || hs[i] !== r.hash) {
+                return {ok: false, n: i, broken_at: i + 1};
+            }
+            prev = r.hash;
+        }
+        return {ok: true, n: recs.length, broken_at: null};
+    });
+};
 </script>
 </body>
 </html>

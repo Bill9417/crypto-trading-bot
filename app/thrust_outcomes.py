@@ -77,7 +77,8 @@ def web_view(limit: int = 20) -> dict:
         "settled": len(store.get("closed") or []),
         # Same assumptions as the vegas book — it is the same settle code — so
         # the card can say what its R actually means.
-        "basis": V.web_view().get("basis") or {},
+        "basis": {**(V.web_view().get("basis") or {}),
+                  "not_modelled": __import__("trade_costs").funding_note("thrust")},
         "max_concurrent": V.MAX_CONCURRENT,
         "skipped_no_slot": int(store.get("skipped_no_slot") or 0),
     }

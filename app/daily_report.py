@@ -147,7 +147,26 @@ def build_report(data: dict, now: datetime) -> str:
         lines += ["", "🧪 引擎週檢 — 策略要持續賺到它的位置"]
         lines += _engine_verdict("Binance S1/S2", data.get("binance_pnl"))
         lines += _engine_verdict("Bybit S3", data.get("bybit_pnl"))
+    fp = _ledger_line()
+    if fp:
+        lines += ["", fp]
     return "\n".join(lines)
+
+
+def _ledger_line() -> str:
+    """🔐 Today's fingerprint of the tamper-evident ledger (alert_ledger).
+
+    Telegram timestamps this message and the ledger's writer cannot edit it,
+    so a later rewrite of the chain would disagree with a line already sitting
+    in this chat. '' while the ledger is empty or unreadable."""
+    try:
+        import alert_ledger
+        h = alert_ledger.head()
+    except Exception:  # noqa: BLE001 — the report must still go out
+        return ""
+    if not h.get("hash"):
+        return ""
+    return f"🔐 紀錄指紋 #{h['seq']} · {h['hash'][:16]}"
 
 
 def _engine_verdict(name: str, s: dict) -> list:

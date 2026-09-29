@@ -95,7 +95,16 @@ def note(sig: dict, symbol: str, base: str = None, store: dict = None,
     })
     if store.get("since") is None:
         store["since"] = now_ts
+    _ledger("alert", store["rows"][-1], ("key", "symbol", "side", "entry",
+                                         "signal_close", "entry_basis", "rsi",
+                                         "bar_ts", "fired_ts", "due_ts"))
     return True
+
+
+def _ledger(kind: str, row: dict, fields: tuple) -> None:
+    """Onto the tamper-evident ledger (alert_ledger); never raises."""
+    import alert_ledger
+    alert_ledger.append(kind, book="s5", **{k: row.get(k) for k in fields})
 
 
 def _exit_price(client, symbol: str, due_ts: float):
@@ -132,6 +141,8 @@ def settle(store: dict, client, now_ts: float = None) -> int:
         row["exit_ts"] = ts
         row["gross_pct"] = round(gross, 4)
         row["net_pct"] = round(gross - row["cost_pct"], 4)
+        _ledger("outcome", row, ("key", "exit_price", "exit_ts", "gross_pct",
+                                 "net_pct"))
         done += 1
     return done
 

@@ -102,6 +102,30 @@ def net_r(gross_r: float, stop_pct: float) -> tuple:
         return gross_r, 0.0
 
 
+# FUNDING IS NOT IN ANY BOOK'S R — measured instead of left as a bare "not
+# included" (2026-09-28): the last 70 settled trades of each book against
+# Binance's real funding history (/fapi/v1/fundingRate, mark-price weighted,
+# signed by side). These books hold ≤48h, so the median trade crosses 0-1
+# funding stamps and the effect is two orders of magnitude below the fee
+# charge. A card that only said 「尚未計入」 left the size to the imagination.
+FUNDING_MEASURED = {
+    "on": "2026-09-28",
+    "zone": {"n": 70, "mean_r": -0.0018, "worst_r": -0.143},
+    "flip": {"n": 70, "mean_r": -0.0001, "worst_r": -0.035},
+    "vegas": {"n": 70, "mean_r": 0.0055, "worst_r": -0.025},
+    "thrust": {"n": 70, "mean_r": 0.0002, "worst_r": -0.031},
+}
+
+
+def funding_note(book: str) -> str:
+    m = FUNDING_MEASURED.get(book)
+    if not isinstance(m, dict):
+        return "資金費率（持倉過夜的成本）尚未計入"
+    return (f"資金費率未計入 R —— 實測影響很小：最近 {m['n']} 筆平均 "
+            f"{m['mean_r']:+.4f}R／筆，最差一筆 {m['worst_r']:+.2f}R"
+            f"（{FUNDING_MEASURED['on']}，Binance 真實資金費率）")
+
+
 def describe() -> str:
     return (f"手續費 {TAKER_FEE*100:.3f}%/邊 + 滑價 {SLIPPAGE*1e4:.0f}bp/邊，"
             f"來回成本 ÷ 停損距離 = 每筆扣掉的 R")

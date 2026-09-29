@@ -33,13 +33,13 @@ def note(sig: dict, now_ts: float = None) -> bool:
     """Record one alerted zone entry. False if it was already there, or if
     every slot was full when it fired — and the skip is PERSISTED either way
     (see flip_outcomes.note)."""
-    return F.note(sig, now_ts, path=STORE_FILE)
+    return F.note(sig, now_ts, path=STORE_FILE, book="zone")
 
 
 def tick(client=None, now_ts: float = None) -> dict:
     """Settle whatever is due. Same cadence and caps as the flip book."""
     store = load()
-    done = F.evaluate_open(client, store, now_ts)
+    done = F.evaluate_open(client, store, now_ts, book="zone")
     save(store)
     return {**done, "open": len(store["open"]), "closed": len(store["closed"])}
 
@@ -197,6 +197,7 @@ def basis() -> dict:
               f"{zones.MIN_STOP_PCT * 100:.1f}%–{zones.MAX_STOP_PCT * 100:.1f}% "
               "之間就不進場）",
         "tp": f"訊號價 ± 停損距離 × {zones.TP_R:g}（價位固定；R 從發出價重算）",
+        "not_modelled": __import__("trade_costs").funding_note("zone"),
         # Which of the indicator's two signals is recorded, and since when —
         # the lifetime tally before this date holds both kinds.
         "kinds": ("只記錄「反彈守住」；突破訊號自 " + zones.KINDS_SINCE +

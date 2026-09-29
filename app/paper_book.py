@@ -127,12 +127,27 @@ class Book:
         _since = store.get("since")
         if not isinstance(_since, (int, float)) or not (PROJECT_EPOCH < _since <= now_ts):
             store["since"] = now_ts
+        self._ledger("alert", row)
         return True
+
+    # ── the tamper-evident ledger (alert_ledger) ────────────────────────────
+    _LEDGER_FIELDS = {
+        "alert": ("key", "ticker", "side", "signal_close", "bar_ts", "fired_ts"),
+        "entry": ("key", "entry", "entry_ts"),
+        "outcome": ("key", "exit_price", "exit_ts", "exit_reason", "held_days",
+                    "gross_pct", "net_pct"),
+    }
+
+    def _ledger(self, kind: str, row: dict) -> None:
+        import alert_ledger
+        alert_ledger.append(kind, book=self.prefix,
+                            **{k: row.get(k) for k in self._LEDGER_FIELDS[kind]})
 
     def open_at(self, store: dict, key: str, price: float, ts: float) -> bool:
         for r in store["rows"]:
             if r.get("key") == key and r.get("entry") is None:
                 r["entry"], r["entry_ts"] = float(price), float(ts)
+                self._ledger("entry", r)
                 return True
         return False
 
@@ -146,6 +161,7 @@ class Book:
                          exit_reason=reason, held_days=int(held),
                          gross_pct=round(g, 4),
                          net_pct=round(g - r["cost_pct"], 4))
+                self._ledger("outcome", r)
                 return True
         return False
 
@@ -189,7 +205,17 @@ class Book:
         if now_ts - last_settle < self.settle_every_sec:
             return {"settled": 0, "open": len(waiting),
                     "rows": len(store["rows"])}
+        # paper_settle writes rows directly, not through open_at/close_at, so
+        # what it filled or closed is found by comparing before and after.
+        before = {r.get("key"): (r.get("entry"), r.get("exit_price"))
+                  for r in store["rows"]}
         n = self.settle(store, client, now_ts)
+        for r in store["rows"]:
+            was = before.get(r.get("key"), (None, None))
+            if was[0] is None and r.get("entry") is not None:
+                self._ledger("entry", r)
+            if was[1] is None and r.get("exit_price") is not None:
+                self._ledger("outcome", r)
         store["settled_ts"] = now_ts
         self.save(store)
         open_n = sum(1 for r in store["rows"] if r.get("exit_price") is None)

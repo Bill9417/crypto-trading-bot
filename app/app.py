@@ -4641,6 +4641,32 @@ def receipts_page():
     return render_template("receipts.html", user=current_user)
 
 
+@app.route("/api/ledger")
+@login_required
+def api_ledger():
+    """🔐 The raw tamper-evident ledger, one JSON line per event — exactly the
+    bytes the hashes were computed over, so a reader can re-check every link
+    without trusting this server's own verdict. See alert_ledger."""
+    import alert_ledger
+    try:
+        with open(alert_ledger.LEDGER_FILE, encoding="utf-8") as f:
+            body = f.read()
+    except OSError:
+        body = ""
+    return app.response_class(body, mimetype="application/x-ndjson")
+
+
+@app.route("/api/ledger/view")
+@login_required
+def api_ledger_view():
+    try:
+        import alert_ledger
+        return jsonify(_json_safe(alert_ledger.web_view()))
+    except Exception as e:  # noqa: BLE001 — the receipts page must still render
+        print(f"[ledger] view failed: {e}")
+        return jsonify({"verify": None, "error": str(e)[:150]}), 200
+
+
 @app.route("/api/followthrough")
 @login_required
 def api_followthrough():

@@ -197,8 +197,21 @@ def _actionable(row: dict):
     return int(t * 1000) if isinstance(t, (int, float)) and t > 0 else None
 
 
+# What an "alert" line in the tamper-evident ledger carries for these books.
+LEDGER_ALERT_FIELDS = ("key", "symbol", "side", "entry", "sl", "tp", "plan_entry",
+                       "entry_basis", "fire_px", "fire_lag_s", "stop_pct", "rr",
+                       "bar_ts", "fired_ts", "segment", "full_setup")
+LEDGER_OUTCOME_FIELDS = ("key", "outcome", "r", "r_gross", "cost_r",
+                         "exit_price", "exit_ts")
+
+
+def _ledger(kind: str, book: str, row: dict, fields: tuple) -> None:
+    import alert_ledger
+    alert_ledger.append(kind, book=book, **{k: row.get(k) for k in fields})
+
+
 def evaluate_open(client=None, store: dict = None, now_ts: float = None,
-                  max_eval: int = None) -> dict:
+                  max_eval: int = None, book: str = "flip") -> dict:
     """Settle what has resolved, least-recently-checked first.
 
     The ordering is the same lesson strategy4_outcomes learned the hard way:
@@ -234,6 +247,7 @@ def evaluate_open(client=None, store: dict = None, now_ts: float = None,
         store["open"].pop(trade["key"], None)
         store["closed"].append(closed)
         S4O.accumulate(store, closed)
+        _ledger("outcome", book, closed, LEDGER_OUTCOME_FIELDS)
         done["settled"] += 1
 
     if len(store["closed"]) > KEEP_CLOSED:
@@ -248,7 +262,8 @@ def tick(client=None, now_ts: float = None) -> dict:
     return {**done, "open": len(store["open"]), "closed": len(store["closed"])}
 
 
-def note(sig: dict, now_ts: float = None, path: str = None) -> bool:
+def note(sig: dict, now_ts: float = None, path: str = None,
+         book: str = "flip") -> bool:
     """Record one flip and persist immediately — called from the sweep.
 
     Persists when the SKIP COUNTER moves too, not only when a row is added.
@@ -267,6 +282,9 @@ def note(sig: dict, now_ts: float = None, path: str = None) -> bool:
     added = record(sig, store, now_ts)
     if added or _counts() != before:
         save(store, path)
+    if added:
+        _ledger("alert", book, store["open"].get(key_of(sig)) or {},
+                LEDGER_ALERT_FIELDS)
     return added
 
 
@@ -308,7 +326,7 @@ def basis(plan_desc: dict = None) -> dict:
         "tie": "同一根 K 同時碰到停損和停利 → 算停損",
         "hold": f"{TRACK_HOURS:.0f} 小時內沒觸發就用最後收盤價結算",
         "costs": trade_costs.describe(),
-        "not_modelled": "資金費率（持倉過夜的成本）尚未計入",
+        "not_modelled": trade_costs.funding_note("flip"),
     }
     out.update(plan_desc or {})
     return out
