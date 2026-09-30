@@ -174,7 +174,12 @@
             .chips { grid-template-columns: repeat(2,1fr); }
             .pstats { text-align: left; }
         }
-    </style>
+        /* a full-size tap target (32px floor, tests/test_touch_and_type.py) */
+    .sec-go { display: inline-flex; align-items: center; min-height: 36px; margin-top: 10px; padding: 0 12px;
+              border-radius: 10px; border: 1px solid var(--wolf-border); color: var(--wolf-text);
+              text-decoration: none; font-size: .8rem; font-weight: 700; }
+    .sec-go:hover { border-color: var(--wolf-border-hi); }
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -231,8 +236,9 @@
 
     <div class="card">
         <div class="card-h"><span class="ic">🔐</span><h2>Login security</h2></div>
-        <p class="hint">Wrong passwords are counted per address, per account and per signed-in device, and survive restarts. A device that has signed in before is judged only on its own attempts, so someone else's guessing can never lock you out of your own phone. Manage accounts on the <a href="/admin/users">Users</a> page.</p>
+        <p class="hint">Wrong passwords are counted per address, per account and per signed-in device, and survive restarts. A device that has signed in before is judged only on its own attempts, so someone else's guessing can never lock you out of your own phone.</p>
         <div id="loginsec"></div>
+        <a class="sec-go" href="/admin/users">Manage accounts on the Users page →</a>
     </div>
 
     <div class="card">
