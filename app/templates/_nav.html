@@ -153,6 +153,11 @@
     <svg class="wsb-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#{{ _wsb_cur[1] }}"/></svg>
     <span class="wsb-top-title">{{ _wsb_cur[0] }}</span>
   </span>
+  {# The dashboard's 🕐 ↻ — here on a phone because this bar never scrolls
+     away, and a home-screen app has no reload button of its own. #}
+  {% if request.endpoint == 'index' %}
+  {% with where='in-top' %}{% include '_dash_now.html' %}{% endwith %}
+  {% endif %}
   {# Not shown on the dashboard itself — a link to the page you are on is
      noise, and it would be the one control people learn to ignore. #}
   {% if request.endpoint != 'index' %}

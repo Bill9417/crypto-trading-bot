@@ -240,3 +240,43 @@ def test_it_survives_a_page_with_no_fetch():
     """Some pages never call fetch. The module must not throw at load."""
     out = _run("return {ok: typeof window.wolfFeedHealth === 'object'};")
     assert out["ok"] is True
+
+
+# ── what the dashboard's ↻ reads ─────────────────────────────────────────────
+def test_mark_and_since_count_the_calls_asked_answered_and_still_in_flight():
+    """The ↻ spins until the calls it set off have ANSWERED — so the count
+    must go up on ask, down on answer, and never below zero."""
+    out = _run("""
+        const H = window.wolfFeedHealth;
+        const m = H.mark();
+        __setNext({status: 200});
+        const p1 = fetch('/api/a');
+        const p2 = fetch('/api/b');
+        fetch('/static/app.css');                 // not an /api/ call: not counted
+        const mid = H.since(m);
+        await p1; await p2;
+        const end = H.since(m);
+        return {mid: mid, end: end};
+    """)
+    assert out["mid"]["asked"] == 2 and out["mid"]["inflight"] == 2
+    assert out["end"]["answered"] == 2 and out["end"]["inflight"] == 0
+    assert out["end"]["failed"] == []
+
+
+def test_since_names_only_failures_after_the_mark():
+    """A feed that failed BEFORE the refresh is not the refresh's failure,
+    even inside the same millisecond (compared by sequence, not clock); one
+    that failed after is, and one that recovered after is not."""
+    out = _run("""
+        const H = window.wolfFeedHealth;
+        __setNext({status: 404}); await fetch('/api/old');
+        const m = H.mark();                       // same ms as the 404, often
+        __setNext({status: 500}); await fetch('/api/new');
+        __setNext({reject: 'offline'});
+        try { await fetch('/api/net'); } catch (e) {}
+        __setNext({status: 500}); await fetch('/api/healed');
+        __setNext({status: 200}); await fetch('/api/healed');
+        return H.since(m);
+    """)
+    assert sorted(out["failed"]) == ["/api/net", "/api/new"]
+    assert out["inflight"] == 0 and out["asked"] == 4

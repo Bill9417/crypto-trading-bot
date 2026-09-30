@@ -834,12 +834,46 @@ def sync_record_states_in_scan_data() -> None:
 # this ONE value whenever app.css / i18n.js change and every template busts its
 # cache — no more hunting down 10 hardcoded copies (which once shipped an
 # unstyled page to users). Templates reference it as ?v={{ asset_ver }}.
-ASSET_VER = "20261004"   # UX pass · two-way i18n · strategy2 explainer i18n · [hidden] wins site-wide, dashboard header gap, performance labels
+ASSET_VER = "20261005"   # 🕐 ↻ dashboard clock+refresh (poll.js wolfPollNow, feedhealth mark/since) · UX pass · two-way i18n · strategy2 explainer i18n · [hidden] wins site-wide, dashboard header gap, performance labels
 
 
 @app.context_processor
 def inject_csrf_token():
-    return {"csrf_token": csrf_token, "asset_ver": ASSET_VER}
+    return {"csrf_token": csrf_token, "asset_ver": ASSET_VER, "page_build": page_build}
+
+
+# ↻ on the dashboard reloads every board in place. That brings new DATA but not
+# a new PAGE: an iPhone home-screen app has no reload button, and it kept a
+# dashboard open for days across deploys. The page carries the build it was
+# rendered from, and ↻ does a full reload only when the server's differs.
+# Templates hot-reload and ASSET_VER is bumped by hand, so the build is the
+# newest mtime of the files the page is made of, not ASSET_VER.
+_PAGE_BUILD = {"at": 0.0, "v": ""}
+
+
+def page_build() -> str:
+    if time.time() - _PAGE_BUILD["at"] > 5:
+        here = os.path.dirname(os.path.abspath(__file__))
+        paths = [os.path.join(here, "templates", n) for n in ("index.html", "_nav.html", "_dash_now.html")]
+        sdir = os.path.join(here, "static")
+        try:
+            paths += [os.path.join(sdir, n) for n in os.listdir(sdir) if n.endswith((".js", ".css"))]
+        except OSError:
+            pass
+        m = 0
+        for p in paths:
+            try:
+                m = max(m, int(os.path.getmtime(p)))
+            except OSError:
+                pass
+        _PAGE_BUILD.update(at=time.time(), v=f"{ASSET_VER}.{m}")
+    return _PAGE_BUILD["v"]
+
+
+@app.route("/api/page_ver")
+@login_required
+def api_page_ver():
+    return jsonify({"ver": page_build()})
 
 
 # ── gzip responses ──────────────────────────────────────────────────────────

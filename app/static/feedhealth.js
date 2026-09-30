@@ -39,7 +39,10 @@
   // is a badge people learn to ignore.
   var MIN_FAILS = 2;
 
-  var feeds = {};          // path -> {fails, status, kind, last, lastOk}
+  var feeds = {};          // path -> {fails, status, kind, last, lastOk, seq}
+  var failSeq = 0;         // numbers every failure; since() compares these, not
+                           // clock times — a failure in the same millisecond as
+                           // mark() was once counted as the refresh's own
   var el = null;
   var open = false;
 
@@ -60,7 +63,7 @@
     if (!f) {
       var keys = Object.keys(feeds);
       if (keys.length >= MAX_TRACKED) delete feeds[keys[0]];
-      f = feeds[path] = { fails: 0, status: 0, kind: "", last: 0, lastOk: 0 };
+      f = feeds[path] = { fails: 0, status: 0, kind: "", last: 0, lastOk: 0, seq: 0 };
     }
     if (kind === "ok") {
       // Recovery clears the count outright. A feed that answers is healthy;
@@ -68,6 +71,7 @@
       f.fails = 0; f.kind = ""; f.status = 0; f.lastOk = Date.now();
     } else {
       f.fails += 1; f.kind = kind; f.status = status || 0; f.last = Date.now();
+      f.seq = ++failSeq;
     }
     render();
   }
@@ -135,8 +139,14 @@
   var native = window.fetch;
   if (typeof native !== "function") return;     // nothing to wrap
 
+  // /api/ calls asked and not yet answered, and every one ever asked/answered.
+  // The dashboard's ↻ reads these to know when the boards it poked have all
+  // answered, and how many did, instead of spinning for a guessed duration.
+  var inflight = 0, asked = 0, answered = 0;
+
   window.fetch = function (input, init) {
     var path = pathOf(input);
+    var watched = !!path && WATCH.test(path);
     var p;
     try {
       p = native.apply(this, arguments);
@@ -145,11 +155,15 @@
       throw e;
     }
     if (!p || typeof p.then !== "function") return p;
+    if (watched) { inflight++; asked++; }
+    function done() { if (watched) { inflight = Math.max(0, inflight - 1); answered++; } }
     return p.then(function (resp) {
+      done();
       // Redirects and 304s are not failures.
       note(path, resp && resp.ok ? "ok" : "http", resp && resp.status);
       return resp;                              // unchanged, always
     }, function (err) {
+      done();
       // An aborted request is a navigation or a deliberate cancel, not an
       // outage — counting it would light the badge every time a page unloads.
       var aborted = err && (err.name === "AbortError" || err.code === 20);
@@ -164,6 +178,17 @@
     feeds: feeds,
     broken: broken,
     reason: reason,
-    reset: function () { for (var k in feeds) delete feeds[k]; render(); }
+    reset: function () { for (var k in feeds) delete feeds[k]; render(); },
+    // mark() → since(mark): what happened to /api/ calls after the mark.
+    // `failed` names the feeds whose LAST answer since then was a failure.
+    mark: function () { return { seq: failSeq, asked: asked, answered: answered }; },
+    since: function (m) {
+      var failed = [];
+      for (var p in feeds) {
+        if (feeds[p].fails > 0 && feeds[p].seq > m.seq) failed.push(p);
+      }
+      return { asked: asked - m.asked, answered: answered - m.answered,
+               inflight: inflight, failed: failed };
+    }
   };
 })();

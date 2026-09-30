@@ -2118,6 +2118,42 @@
         .pg-sub b { color: var(--wolf-text); font-weight: 700; }
         .pg-head-r { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-left: auto; }
 
+        /* 🕐 ↻ — the clock and the refresh (_dash_now.html). One copy in the
+           phone's fixed top bar, one in this header; each layout shows one.
+           Tabular figures and a fixed-height two-line block: a clock that
+           changes every second must never nudge what sits beside it. */
+        .dash-now { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+        .dash-clock { display: flex; flex-direction: column; align-items: flex-end;
+                      line-height: 1.15; font-variant-numeric: tabular-nums; cursor: default; }
+        .dash-clock-t { font-size: .95rem; font-weight: 800; letter-spacing: .02em; color: var(--wolf-text); }
+        .dash-clock-d, .dash-clock-n { font-size: .68rem; font-weight: 600; color: var(--wolf-muted);
+                                       white-space: nowrap; min-height: 1.15em; }
+        .dash-clock-n, .dash-now.has-note .dash-clock-d { display: none; }
+        .dash-now.has-note .dash-clock-n { display: block; }
+        .dash-now.ok .dash-clock-n { color: var(--long); }
+        .dash-now.warn .dash-clock-n { color: var(--wolf-amber); }
+        .dash-refresh { flex: 0 0 auto; width: 38px; height: 36px; padding: 0; cursor: pointer;
+                        display: inline-grid; place-items: center; border-radius: var(--r-md);
+                        color: var(--wolf-text); border: 1px solid var(--wolf-border);
+                        background: linear-gradient(180deg, rgba(255,255,255,.09), rgba(255,255,255,.035));
+                        box-shadow: inset 0 1px 0 rgba(255,255,255,.08);
+                        -webkit-tap-highlight-color: transparent; }
+        .dash-refresh:hover { border-color: var(--wolf-border-hi); }
+        .dash-refresh:active { transform: scale(.94); }
+        .dash-refresh svg { width: 17px; height: 17px; fill: none; stroke: currentColor;
+                            stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+        .dash-now.busy .dash-refresh { color: var(--wolf-champagne); cursor: progress; }
+        .dash-now.busy .dash-refresh svg { animation: dash-spin .8s linear infinite; }
+        .dash-now.ok .dash-refresh { color: var(--long); }
+        .dash-now.warn .dash-refresh { color: var(--wolf-amber); }
+        @keyframes dash-spin { to { transform: rotate(360deg); } }
+        @media (prefers-reduced-motion: reduce) {
+            .dash-now.busy .dash-refresh svg { animation: none; opacity: .55; }
+        }
+        /* The phone's top bar holds it below 1020px (app.css shows that bar
+           from there down), the page header above. */
+        @media (max-width: 1020px) { .dash-now.in-head { display: none; } }
+
         /* 🔍 幣種分析 suggestions — under the dock's one search box. */
         .zn-search { position: relative; flex: 1 1 auto; min-width: 0; display: flex; }
         .zn-search .zn-find { flex: 1 1 auto; }
@@ -3356,13 +3392,14 @@
                  which was which. It is now the dock's one box — typing filters
                  every board, the list under it offers each coin's analysis. -->
             <div class="pg-head-r">
-                {# 規則 explains S1's lights and ↻ refreshes the signal list's
-                   prices. Both act on 搜尋訊號 and on nothing else, so with
-                   that card hidden they were buttons that did nothing you
-                   could see. #}
+                {% with where='in-head' %}{% include '_dash_now.html' %}{% endwith %}
+                {# 規則 explains S1's lights, and acts on 搜尋訊號 and nothing
+                   else, so with that card hidden it was a button that did
+                   nothing you could see. Its old neighbour, a "↻ 更新" that
+                   refreshed only that list's prices, is gone: the 🕐 ↻ beside
+                   it refreshes every board, that list included. #}
                 {% if 'hunting' not in (hidden_cards or []) %}
                 <button class="btn btn-ghost" onclick="openStrategyModal()">規則</button>
-                <button class="btn btn-ghost refresh-btn" onclick="fetchLivePrices()">↻ 更新</button>
                 {% endif %}
                 {% if current_user.is_admin %}
                 <button class="layout-btn" id="layout-toggle" type="button"
@@ -3370,6 +3407,162 @@
                 {% endif %}
             </div>
         </header>
+        <script>
+        /* 🕐 ↻ The dashboard's clock and refresh — owner, 2026-09-30: 「add a
+           clock and a refresh on the dashboard」.
+
+           THE CLOCK is this device's clock, and says whose: 台北時間 only when
+           the device's zone IS Asia/Taipei, otherwise 本機時間 with its offset,
+           and UTC in the tooltip because every daily close here is 00:00 UTC.
+
+           THE REFRESH updates every board IN PLACE — no page reload, so the
+           scroll position and anything you opened stay where they are (a full
+           reload repaints the page top-down, the jump this page was rebuilt to
+           stop). Every board already registers its poller with wolfPoll, so
+           wolfPollNow() reaches all of them with no list to keep in step.
+           It spins until the /api/ calls it set off have ANSWERED (feedhealth
+           counts them), not for a guessed duration, and then says what
+           happened: ✓ with the time, or which feeds failed.
+
+           Two cases where in place is not enough, so it reloads instead:
+             · the page is older than the code on the server (a home-screen
+               app keeps one page open for days across deploys) — the page
+               carries its build, /api/page_ver says the current one;
+             · the session has expired — the check comes back as the login
+               page, and a reload takes you to it instead of leaving every
+               board quietly failing. */
+        (function () {
+            // `is defined`: templates hot-reload but app.py does not, so for the
+            // minutes between saving this and the restart the helper is absent —
+            // and calling it anyway 500'd the whole dashboard.
+            var PAGE_BUILD = {{ (page_build() if page_build is defined else '')|tojson }};
+            var boxes = [].slice.call(document.querySelectorAll('[data-dash-now]'));
+            if (!boxes.length) return;
+            var T = window.wolfT || function (zh) { return zh; };
+            var zh = !window.wolfLang || window.wolfLang() !== 'en';
+            var WK = zh ? ['週日', '週一', '週二', '週三', '週四', '週五', '週六']
+                        : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+            var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+            var hms = function (d) {
+                return window.wolfClock ? window.wolfClock(d)
+                    : p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds());
+            };
+            var tz = '';
+            try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+
+            function zoneTitle(d) {
+                var off = -d.getTimezoneOffset(), a = Math.abs(off);
+                var utc = 'UTC' + (off < 0 ? '−' : '+') + Math.floor(a / 60) + (a % 60 ? ':' + p2(a % 60) : '');
+                var u = p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes());
+                return tz === 'Asia/Taipei'
+                    ? T('台北時間（' + utc + '）· UTC ' + u, 'Taipei time (' + utc + ') · ' + u + ' UTC')
+                    : T('本機時間（' + (tz ? tz + ' ' : '') + utc + '）· UTC ' + u,
+                        'Device time (' + (tz ? tz + ' ' : '') + utc + ') · ' + u + ' UTC');
+            }
+
+            var lastMin = -1;
+            function paint() {
+                if (document.hidden) return;
+                var d = new Date(), t = hms(d);
+                var day = zh ? p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + WK[d.getDay()]
+                             : WK[d.getDay()] + ' ' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+                var newMin = d.getMinutes() !== lastMin;
+                lastMin = d.getMinutes();
+                boxes.forEach(function (b) {
+                    b.querySelector('[data-clock-t]').textContent = t;
+                    if (newMin) {
+                        b.querySelector('[data-clock-d]').textContent = day;
+                        b.querySelector('.dash-clock').title = zoneTitle(d);
+                    }
+                });
+            }
+            // On the second boundary, so the display never lags the real
+            // second by up to a whole one.
+            (function loop() { paint(); setTimeout(loop, 1000 - (Date.now() % 1000) + 8); })();
+            document.addEventListener('visibilitychange', paint);
+
+            var IDLE = T('重新整理：所有看板立即更新（不會重新載入頁面）',
+                         'Refresh: every board updates now (no page reload)');
+            var busy = false, noteTimer = null;
+            function show(state, note, title) {
+                boxes.forEach(function (b) {
+                    b.classList.remove('busy', 'ok', 'warn');
+                    if (state) b.classList.add(state);
+                    b.classList.toggle('has-note', !!note);
+                    b.querySelector('[data-clock-n]').textContent = note || '';
+                    var btn = b.querySelector('[data-refresh]');
+                    btn.setAttribute('aria-busy', state === 'busy' ? 'true' : 'false');
+                    btn.title = title || IDLE;
+                });
+            }
+            boxes.forEach(function (b) {
+                var btn = b.querySelector('[data-refresh]');
+                btn.setAttribute('aria-label', T('重新整理', 'Refresh'));
+                btn.title = IDLE;
+                btn.addEventListener('click', refresh);
+            });
+
+            // Resolves once every /api/ call in flight has answered (checked
+            // twice, 150ms apart, since a board may fetch again after its first
+            // answer), after at least 500ms so the tap is visibly taken, and
+            // never later than 15s.
+            function settle(FH, mark, t0) {
+                return new Promise(function (done) {
+                    var calm = 0;
+                    (function check() {
+                        var s = mark ? FH.since(mark) : null, age = Date.now() - t0;
+                        calm = s && s.inflight === 0 ? calm + 1 : 0;
+                        if ((calm >= 2 && age >= 500) || age >= 15000 || (!s && age >= 1000)) return done(s);
+                        setTimeout(check, 150);
+                    })();
+                });
+            }
+
+            async function refresh() {
+                if (busy) return;
+                busy = true;
+                clearTimeout(noteTimer);
+                show('busy', T('更新中…', 'Refreshing…'));
+                var t0 = Date.now();
+                try {
+                    var r = await fetch('/api/page_ver', {cache: 'no-store', headers: {'Accept': 'application/json'}});
+                    var json = (r.headers.get('content-type') || '').indexOf('json') >= 0;
+                    var v = r.ok && json ? await r.json() : null;
+                    if (r.redirected || (r.ok && !json) || (v && v.ver && v.ver !== PAGE_BUILD)) {
+                        show('busy', v ? T('載入新版…', 'Loading the new version…') : T('重新登入…', 'Signing in again…'));
+                        location.reload();
+                        return;                     // stays busy until the page goes
+                    }
+                } catch (e) { /* offline: the boards below will fail and say so */ }
+
+                var FH = window.wolfFeedHealth;
+                var mark = FH && FH.mark ? FH.mark() : null;
+                if (window.wolfPollNow) window.wolfPollNow();
+                var s = await settle(FH, mark, t0);
+
+                var at = hms(new Date());
+                if (s && s.inflight > 0) {
+                    show('warn', T('⚠ 有資料還沒回來', '⚠ some data still loading'),
+                         T('15 秒內沒有全部回來的資料會照常在下一輪輪詢更新', 'Anything that did not answer within 15s updates on its next poll as usual'));
+                } else if (s && s.failed.length) {
+                    var why = s.failed.map(function (p) {
+                        var f = FH.feeds[p];
+                        return p + (f && FH.reason ? ' · ' + FH.reason(f) : '');
+                    }).join('\n');
+                    show('warn', T('⚠ ' + s.failed.length + ' 個來源失敗', '⚠ ' + s.failed.length + ' feed(s) failed'),
+                         T('這次更新失敗：\n', 'Failed this refresh:\n') + why);
+                } else {
+                    show('ok', T('✓ 已更新 ', '✓ updated ') + at, IDLE + T(' · 上次 ', ' · last ') + at);
+                }
+                // After a success the tooltip keeps when it last ran; a
+                // failure's list is about THIS refresh and leaves with its note.
+                var ok = boxes[0].classList.contains('ok');
+                var keepTitle = ok ? boxes[0].querySelector('[data-refresh]').title : IDLE;
+                noteTimer = setTimeout(function () { show('', '', keepTitle); }, ok ? 3500 : 8000);
+                busy = false;
+            }
+        })();
+        </script>
 
         <!-- 🧭 專區 — grouped navigator over the panels below.
              The board is sixteen panels of scroll; this jumps to the one you
@@ -8686,20 +8879,16 @@
 
         async function fetchLivePrices() {
             // Live prices for the signal list's rows, and nothing else.
+            // (It used to relabel a header "↻ 更新" button to the English
+            // 'Updating...' / 'Refresh' every 15s — in 中文 mode too. That
+            // button is gone; the dashboard's ↻ now reaches this poller.)
             if (document.hidden || cardOff('hunting')) return;
-            const btn = document.querySelector('.refresh-btn');
-            btn.disabled = true;
-            btn.innerText = 'Updating...';
-
             try {
                 const response = await fetch('/api/live_prices');
                 const data = await response.json();
                 data.forEach(applyLivePrice);
             } catch (error) {
                 console.error('Error fetching live prices:', error);
-            } finally {
-                btn.disabled = false;
-                btn.innerText = 'Refresh';
             }
         }
 
@@ -8785,7 +8974,7 @@
             } catch (e) { el.style.display = 'none'; }
         }
         checkProtection();
-        setInterval(checkProtection, 15000);
+        (window.wolfPoll || setInterval.bind(window))(checkProtection, 15000);
         {% endif %}
 
         fetchLivePrices();
@@ -8812,8 +9001,9 @@
             setInterval(refreshTopEntries, 15000);
         }
         // Live prices are NOT a state file — nothing can push them, and 15s is
-        // the cadence the quotes themselves move at. Left exactly as it was.
-        setInterval(fetchLivePrices, 15000);
+        // the cadence the quotes themselves move at. Through wolfPoll (not a
+        // bare setInterval) only so the header's ↻ can reach it.
+        (window.wolfPoll || setInterval.bind(window))(fetchLivePrices, 15000);
         // Coming back to the tab → refresh everything once, immediately (all the
         // pollers no-op while the tab is hidden, so data may be stale).
         document.addEventListener('visibilitychange', () => {
@@ -8842,7 +9032,7 @@
             } catch (e) { /* fail-soft — leave whatever is shown */ }
         }
         loadHeadlines();
-        setInterval(loadHeadlines, 300000);
+        (window.wolfPoll || setInterval.bind(window))(loadHeadlines, 300000);
 
         // 📊 Today's Briefing — computed read of BTC, US indices & alt breadth.
         async function loadBriefing() {
@@ -8921,7 +9111,7 @@
             } catch (e) { /* fail-soft */ }
         }
         loadBriefing();
-        setInterval(loadBriefing, 120000);
+        (window.wolfPoll || setInterval.bind(window))(loadBriefing, 120000);
 
         // Live account snapshot strip (admin only). Mirrors the Account page so
         // the home dashboard shows REAL Binance equity/positions right next to
@@ -8949,7 +9139,7 @@
             } catch (e) { /* leave hidden on error */ }
         }
         loadAccountStrip();
-        setInterval(loadAccountStrip, 15000);
+        (window.wolfPoll || setInterval.bind(window))(loadAccountStrip, 15000);
 
         // Live Bybit snapshot strip (admin only) — Strategy 3's real account,
         // shown right next to Binance so both live-money accounts sit side by
@@ -8985,7 +9175,7 @@
             } catch (e) { /* leave hidden on error */ }
         }
         loadBybitStrip();
-        setInterval(loadBybitStrip, 15000);
+        (window.wolfPoll || setInterval.bind(window))(loadBybitStrip, 15000);
 
         // Cumulative realized-P&L sparkline in the account strip (admin-only; the
         // element only exists for admins, so the guard hides it for everyone else).
@@ -9027,7 +9217,7 @@
             } catch (e) { /* leave as-is on error */ }
         }
         loadAccountSpark();
-        setInterval(loadAccountSpark, 60000);
+        (window.wolfPoll || setInterval.bind(window))(loadAccountSpark, 60000);
 
         // ── Main-coin hero tiles (BTC/ETH) — 24h heat tint + 1h sparkline ──
         function ctFmtUsd(v) {
@@ -9109,7 +9299,7 @@
             } catch (e) { /* tiles keep last values on error */ }
         }
         loadMainCoins();
-        setInterval(loadMainCoins, 60000);
+        (window.wolfPoll || setInterval.bind(window))(loadMainCoins, 60000);
 
         // PWA: register service worker so the dashboard is installable on phone.
         if ('serviceWorker' in navigator) {

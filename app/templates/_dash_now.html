@@ -1,0 +1,15 @@
+{# 🕐 ↻ The dashboard's clock and refresh (owner, 2026-09-30).
+   Rendered twice on the dashboard — in the phone's fixed top bar, which never
+   scrolls away, and in the desktop page header — and CSS shows one. The
+   script after the header in index.html drives every copy; it fills the
+   labels, so nothing here needs the phrase table. #}
+<div class="dash-now {{ where }}" data-dash-now>
+  <span class="dash-clock">
+    <b class="dash-clock-t" data-clock-t>--:--:--</b>
+    <span class="dash-clock-d" data-clock-d></span>
+    <span class="dash-clock-n" data-clock-n aria-live="polite"></span>
+  </span>
+  <button type="button" class="dash-refresh" data-refresh>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+  </button>
+</div>

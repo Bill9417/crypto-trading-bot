@@ -56,4 +56,18 @@
       }
     };
   };
+
+  /* Every poller on the page, once, now — the dashboard's ↻. Because every
+     board already registers here (directly or through wolfLive), this reaches
+     all of them without a list to keep in step. The timers are left alone:
+     the next scheduled tick still comes, it is simply not waited for.
+     Returns how many pollers ran. */
+  window.wolfPollNow = function () {
+    var ran = 0, list = registry.slice();
+    for (var i = 0; i < list.length; i++) {
+      list[i].missed = false;
+      try { list[i].fn(); ran++; } catch (e) { /* one bad poller must not stop the rest */ }
+    }
+    return ran;
+  };
 })();
