@@ -63,3 +63,13 @@ def test_only_a_confirmed_send_marks_the_week_done(monkeypatch, tmp_path):
     assert W.tick(NOW.timestamp()) is False and W._load() == {}
     monkeypatch.setattr(W.telegram_utils, "send_message", lambda *a, **k: True)
     assert W.tick(NOW.timestamp()) is True and W._load()["last_week"] == W.week_key(NOW)
+
+
+def test_the_report_says_what_reaches_the_phone():
+    """phone_gate's one line rides along, so a quiet phone is explained weekly."""
+    import weekly_evidence as WE
+    from datetime import datetime
+    msg = WE.build({"engines": []}, {}, {}, datetime(2026, 10, 4, 20, tzinfo=WE.TZ),
+                   phone="目前沒有策略通過，手機只會收到系統異常通知")
+    assert "📲 目前沒有策略通過" in msg
+    assert "📲" not in WE.build({"engines": []}, {}, {}, datetime(2026, 10, 4, 20, tzinfo=WE.TZ))

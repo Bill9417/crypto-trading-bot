@@ -1,0 +1,269 @@
+"""
+📲 The phone gets only what has EARNED it — one evidence gate between a book's
+alert and the iPhone.
+
+Asked 2026-09-30: 「My phone will just receive the best and high quality
+signal」. "Best" here is MEASURED, never chosen.
+
+WHY THE ⭐ PUSHES WERE REMOVED. Until today the phone received each board's ⭐
+row: the best cut of an in-sample ladder, picked on the data it was scored on.
+An audit of all 13 signal sources that day (each ⭐ checked against its own
+forward record) found none with a net-of-cost interval clear of zero, and three
+of the five pushed tiers clearly LOSING forward:
+    ⭐ 隧道翻多        n=49   −0.603R/trade   95% [−0.917, −0.289]
+    ⭐ OI 異常         n=90   −0.98% at 4h    95% [−1.74, −0.22]
+    ⭐ 隧道上方爆量    n=23   −3.10% at 24h   interval wholly below zero
+    ⭐ 壓力翻支撐      n=259  −0.144R         95% [−0.313, +0.026]
+    ⭐ 供需區          n=49   −0.015R         95% [−0.544, +0.514]
+A phone that buzzes for measured losers is the opposite of what was asked.
+
+THE RULE. An engine reaches the phone when ITS OWN FORWARD RECORD — alert-time
+entry, real candles, net of cost, the same row /performance shows
+(forward_record.board) — has
+  • at least reality.MIN_N_FOR_VERDICT settled trades, and
+  • a 95% interval whose LOWER bound is above zero after the cost a manual
+    follower pays that the book did not charge: a phone alert is followed with
+    a market order, so a book that records a maker round trip is held to the
+    taker one (trade_costs, the model the zone/flip books already use).
+The forward record is the one test here with no look-ahead and no survivor
+list: every trade in it was published before its outcome existed, and each is
+on the tamper-evident ledger. The backtests all fail that bar (S6 is a
+survivor list, S7's point-in-time interval spans zero, S9 has no held-out
+span), so the backtest earns nothing here.
+
+Nothing is hand-listed. An engine joins the day its record earns it and leaves
+the day it stops; each change is pushed ONCE, so a quiet phone means "nothing
+has earned it yet", never "broken". On 2026-09-30 no engine passes. The nearest
+is S6 美股回檔: n=18 of 30, +4.26%/trade, 95% [+0.75, +7.76] over 7 signal days.
+
+Observation boards (vegas, thrust) take no position, so they can never pass.
+The ops alerts (watchdog, autoheal) do not come through here: they report the
+system, not the market, and were asked for separately.
+
+WHERE IT HOOKS: alert_ledger.append — the single funnel every book's "alert"
+already passes through. So the phone receives exactly the trade the public
+record will score, at the moment it is recorded.
+"""
+import json
+import os
+import sys
+import threading
+import time
+
+import trade_costs as TC
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STATE_FILE = os.path.join(HERE, "instance", "phone_gate.json")
+_DEFAULT_STATE_FILE = STATE_FILE
+# What a follower pays on a market order in and out (trade_costs, per side ×2).
+FOLLOWER_RT_PCT = 2 * (TC.TAKER_FEE + TC.SLIPPAGE) * 100
+NOTICE_GAP_SEC = 24 * 3600          # one join/leave notice per engine per day
+_LOCK = threading.Lock()
+
+
+def _live() -> bool:
+    """False under pytest unless a test repointed the state file."""
+    return "pytest" not in sys.modules or STATE_FILE != _DEFAULT_STATE_FILE
+
+
+def _min_n() -> int:
+    import reality
+    return reality.MIN_N_FOR_VERDICT
+
+
+def _board() -> dict:
+    import forward_record
+    return forward_record.board(trade_limit=0)
+
+
+# ── the judgement ───────────────────────────────────────────────────────────
+def follower_extra(engine: dict) -> float:
+    """What a market-order follower pays beyond what the book charged.
+
+    Percent books state their cost; R books (zones, flips) already charge the
+    taker model per trade, so they owe nothing extra."""
+    if engine.get("unit") != "pct":
+        return 0.0
+    cost = engine.get("cost")
+    cost = float(cost) if isinstance(cost, (int, float)) else 0.0
+    return round(max(0.0, FOLLOWER_RT_PCT - cost), 6)
+
+
+def judge(engine: dict) -> dict:
+    """{"ok", "zh", "en"} for one forward_record engine row."""
+    unit, n = engine.get("unit"), engine.get("n")
+    if unit == "horizon":
+        return {"ok": False, "zh": "只觀察，沒有進出場", "en": "observation only, no trade"}
+    if engine.get("error") or n is None:
+        return {"ok": False, "zh": "讀不到紀錄", "en": "record unreadable"}
+    need = _min_n()
+    if n < need:
+        return {"ok": False, "zh": f"前瞻 {n}/{need} 筆", "en": f"{n} of {need} forward trades"}
+    ci = engine.get("ci")
+    if not ci or len(ci) != 2 or not all(isinstance(x, (int, float)) for x in ci):
+        return {"ok": False, "zh": "沒有信賴區間", "en": "no interval"}
+    if ci[1] < 0:
+        return {"ok": False, "zh": "前瞻紀錄為負（整個區間低於 0）",
+                "en": "forward record is negative (whole interval below 0)"}
+    lo = ci[0] - follower_extra(engine)
+    if lo <= 0:
+        return {"ok": False, "zh": "區間下緣沒有高於 0（扣跟單成本後）",
+                "en": "interval's lower bound not above 0 after follower cost"}
+    return {"ok": True, "zh": "前瞻紀錄通過", "en": "forward record passes"}
+
+
+def status(board: dict = None) -> dict:
+    """Every engine's standing, the passing keys, and one line each way."""
+    board = board if board is not None else _board()
+    rows, passing = [], []
+    for e in board.get("engines") or []:
+        j = judge(e)
+        rows.append({"key": e.get("key"), "zh": e.get("zh"), "en": e.get("en"),
+                     "unit": e.get("unit"), "n": e.get("n"),
+                     "per_trade": e.get("per_trade"), "ci": e.get("ci"),
+                     "extra": round(follower_extra(e), 4), **{f"why_{k}": j[k] for k in ("zh", "en")},
+                     "ok": j["ok"]})
+        if j["ok"]:
+            passing.append(e.get("key"))
+    return {"engines": rows, "passing": passing, "summary": _summary(rows, passing)}
+
+
+def _summary(rows: list, passing: list) -> dict:
+    if passing:
+        names = [r for r in rows if r["key"] in passing]
+        return {"zh": "目前送到手機：" + "、".join(r["zh"] for r in names),
+                "en": "Reaching the phone: " + ", ".join(r["en"] for r in names)}
+    # the nearest: most trades among the trading engines whose interval is
+    # already above the line, else most trades among the trading engines
+    trading = [r for r in rows if r["unit"] != "horizon" and isinstance(r.get("n"), int)]
+    above = [r for r in trading if r.get("ci") and isinstance(r["ci"][0], (int, float))
+             and r["ci"][0] - r["extra"] > 0]
+    near = max(above or [], key=lambda r: r["n"], default=None)
+    zh, en = "目前沒有策略通過，手機只會收到系統異常通知", "No strategy passes yet; the phone gets system alerts only"
+    if near:
+        zh += f"（最接近：{near['zh']} {near['why_zh']}）"
+        en += f" (nearest: {near['en']}, {near['why_en']})"
+    return {"zh": zh, "en": en}
+
+
+# ── the push for one alert ──────────────────────────────────────────────────
+def _px(v) -> str:
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return "—"
+    return f"{v:,.6g}" if v >= 1000 else f"{v:.6g}"
+
+
+def _num(unit: str, v) -> str:
+    return f"{v:+.3f}R" if unit == "R" else f"{v:+.2f}%"
+
+
+def message(book: str, f: dict, row: dict) -> tuple:
+    """(title, body, url) for one alert of a passing engine."""
+    base = f.get("ticker") or str(f.get("symbol") or "").split("/")[0]
+    side = "做空" if f.get("side") == "short" else "做多"
+    title = f"✅ {row['zh']} {side} {base}"
+    if row["unit"] == "R":
+        plan = f"進 {_px(f.get('entry'))} · 損 {_px(f.get('sl'))} · 目標 {_px(f.get('tp'))}"
+        if isinstance(f.get("rr"), (int, float)):
+            plan += f" · {f['rr']:g}R"
+    elif isinstance(f.get("due_ts"), (int, float)):          # S5: timed exit, no stop
+        due = time.strftime("%m-%d %H:%M", time.localtime(f["due_ts"]))
+        plan = f"進 {_px(f.get('entry'))} · {due} 出場 · 沒有停損"
+    else:                                                    # paper books: next close
+        plan = f"訊號收盤 {_px(f.get('signal_close'))} · 進場＝下一根日線收盤"
+    ci = row.get("ci") or [None, None]
+    ev = (f"前瞻 {row['n']} 筆 · 每筆 {_num(row['unit'], row['per_trade'])} · "
+          f"95% [{_num(row['unit'], ci[0])}, {_num(row['unit'], ci[1])}]")
+    url = "/performance" if book == "s6" else f"/coin/{base}"
+    return title, f"{plan}\n{ev}", url
+
+
+def _offer_now(book: str, fields: dict) -> bool:
+    import web_push
+    st = status()
+    if book not in st["passing"]:
+        return False
+    row = next(r for r in st["engines"] if r["key"] == book)
+    title, body, url = message(book, fields, row)
+    return web_push.notify_once(f"gate:{fields.get('key') or book}", title, body, url,
+                                background=False)
+
+
+def offer(book: str, fields: dict, background: bool = True) -> bool:
+    """One recorded alert → the phone, only if its engine passes. Never raises."""
+    try:
+        import web_push
+        if not web_push._live() or not web_push.count():
+            return False
+        if background:
+            threading.Thread(target=_offer_now, args=(book, dict(fields)),
+                             name="phone-gate", daemon=True).start()
+            return True
+        return _offer_now(book, fields)
+    except Exception as exc:  # noqa: BLE001 — a push never costs a record
+        print(f"[phone] offer failed: {exc}")
+        return False
+
+
+# ── joins and leaves, said once ─────────────────────────────────────────────
+def _load() -> dict:
+    try:
+        with open(STATE_FILE, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return None
+
+
+def _save(state: dict) -> None:
+    os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
+    tmp = f"{STATE_FILE}.{os.getpid()}.tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(state, fh)
+    os.replace(tmp, STATE_FILE)
+
+
+def tick(now_ts: float = None, board: dict = None, send=None) -> list:
+    """Called from the S2 sweep. Pushes one notice when an engine joins or
+    leaves the phone; the first run only records. Returns the notices sent."""
+    if not _live():
+        return []
+    now_ts = now_ts if now_ts is not None else time.time()
+    st = status(board)
+    with _LOCK:
+        prev = _load()
+        # `passing` in the file is what the phone was last TOLD, so a change
+        # held back by the gap is announced once the gap has passed, and a
+        # flap back inside the gap is never announced at all.
+        state = {"passing": st["passing"], "checked": now_ts,
+                 "noticed": (prev or {}).get("noticed") or {}}
+        out = []
+        if prev is not None:
+            was, now = set(prev.get("passing") or []), set(st["passing"])
+            told = set(was)
+            by = {r["key"]: r for r in st["engines"]}
+            for key in sorted(now ^ was):
+                if now_ts - float(state["noticed"].get(key) or 0) < NOTICE_GAP_SEC:
+                    continue
+                told ^= {key}
+                r = by.get(key) or {"zh": key, "why_zh": "", "unit": "pct"}
+                if key in now:
+                    ci = r.get("ci") or [0, 0]
+                    title = f"✅ {r['zh']} 的訊號開始送到手機"
+                    body = (f"前瞻 {r['n']} 筆 · 每筆 {_num(r['unit'], r['per_trade'])} · "
+                            f"95% [{_num(r['unit'], ci[0])}, {_num(r['unit'], ci[1])}]，"
+                            "扣掉跟單成本仍高於 0。")
+                else:
+                    title = f"⛔ {r['zh']} 停止送到手機"
+                    body = f"前瞻紀錄不再達標：{r.get('why_zh') or '—'}。"
+                if send is None:
+                    import web_push
+                    web_push.send_all(title, body, "/performance", tag=f"wolf-gate-{key}")
+                else:
+                    send(title, body)
+                state["noticed"][key] = now_ts
+                out.append(title)
+            state["passing"] = sorted(told)
+        _save(state)
+    return out

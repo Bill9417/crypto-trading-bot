@@ -74,7 +74,7 @@ def _fmt(unit: str, v) -> str:
     return f"{v:+.3f}R" if unit == "R" else f"{v:+.2f}%"
 
 
-def build(board: dict, prev: dict, ledger: dict, now: datetime) -> str:
+def build(board: dict, prev: dict, ledger: dict, now: datetime, phone: str = "") -> str:
     wd = "一二三四五六日"[now.weekday()]
     lines = [f"📊 每週證據報告 · {now:%Y-%m-%d}（週{wd}）", "",
              "每個引擎的前瞻紀錄（紙上交易，用真實 K 線結算）："]
@@ -110,6 +110,8 @@ def build(board: dict, prev: dict, ledger: dict, now: datetime) -> str:
         lines += ["本週的變化："] + changes
     else:
         lines.append("本週沒有任何引擎的判讀改變。")
+    if phone:                               # phone_gate: what reaches the phone, and why
+        lines += ["", f"📲 {phone}"]
     if ledger.get("hash"):
         lines += ["", f"🔐 紀錄指紋 #{ledger['seq']} · {ledger['hash'][:16]}"
                       + (f"（本週新增 {ledger['week_events']} 筆）" if ledger.get("week_events") is not None else "")]
@@ -137,8 +139,13 @@ def tick(now_ts: float = None, force: bool = False) -> bool:
         return False
     import forward_record
     board = forward_record.board(trade_limit=0)
+    try:
+        import phone_gate
+        phone = phone_gate.status(board)["summary"]["zh"]
+    except Exception:  # noqa: BLE001 — the report goes out without the line
+        phone = ""
     msg = build(board, state.get("snapshot") or {},
-                _ledger_info(now.timestamp() - 7 * 86400), now)
+                _ledger_info(now.timestamp() - 7 * 86400), now, phone)
     ok = telegram_utils.send_message(msg, force=True, channel=CHANNEL)
     if ok:
         state.update(last_week=week_key(now), sent_ts=now.timestamp(), snapshot=snapshot(board))

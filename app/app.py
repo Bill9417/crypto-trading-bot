@@ -4714,14 +4714,24 @@ def api_ledger():
     return app.response_class(body, mimetype="application/x-ndjson")
 
 
-# ── 📲 phone notifications for ⭐ signals (web_push) ───────────────────────
+# ── 📲 phone notifications (web_push; what is sent: phone_gate) ────────────
+def _phone_gate_summary() -> dict:
+    """The one line saying what reaches the phone now, both languages."""
+    try:
+        import phone_gate
+        return phone_gate.status()["summary"]
+    except Exception:  # noqa: BLE001 — the button works without the line
+        return {"zh": "", "en": ""}
+
+
 @app.route("/api/push/key")
 @login_required
 def api_push_key():
     import web_push
     ep = request.args.get("endpoint") or ""
     return jsonify({"public": web_push.keys()["public"],
-                    "subscribed": bool(ep) and web_push.subscribed(ep)})
+                    "subscribed": bool(ep) and web_push.subscribed(ep),
+                    "gate": _phone_gate_summary()})
 
 
 @app.route("/api/push/subscribe", methods=["POST"])
@@ -4748,7 +4758,8 @@ def api_push_test():
     import web_push
     ep = (request.get_json(silent=True) or {}).get("endpoint") or ""
     r = web_push.send_to(ep, "📲 Wolf Scanner 通知已開啟",
-                         "之後每一個 ⭐ 高品質訊號都會送到這支手機。", "/")
+                         "只有前瞻紀錄通過的策略會送到這支手機。"
+                         + (_phone_gate_summary().get("zh") or ""), "/")
     return jsonify({"result": r})
 
 

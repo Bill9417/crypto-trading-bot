@@ -110,13 +110,6 @@ def scan(client, symbols: list, state: dict = None, now: float = None,
                     on_fire(sig)
                 except Exception as exc:  # noqa: BLE001
                     print(f"[vegas] on_fire {sym}: {exc}")
-                # 📲 ⭐ = volume at or above the best rung of the measured
-                # dose ladder — the dashboard's own rule (web_push).
-                try:
-                    import web_push
-                    web_push.star_volume("vegas", sig, V.MEASURED.get("dose"))
-                except Exception as exc:  # noqa: BLE001
-                    print(f"[vegas] push {sym}: {exc}")
             continue
         closed = (rows or [])[:-1]
         r = V.read(closed) if len(closed) >= V.WARMUP else {}

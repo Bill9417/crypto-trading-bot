@@ -1112,7 +1112,7 @@ CARDS_0929 = {
     # attributes
     "Edit layout — 排序、隱藏看板": "Edit layout — reorder and hide boards",
     "搜尋幣種：篩選所有看板，Enter 開啟分析": "Find a coin: filter every board, Enter opens the analysis",
-    "⭐ 高品質訊號推播到這支手機": "Push ⭐ high-quality signals to this phone", "篩選": "Filter",
+    "只推送前瞻紀錄通過的策略到這支手機": "Only strategies whose forward record passes reach this phone", "篩選": "Filter",
 }
 
 

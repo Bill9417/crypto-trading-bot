@@ -3411,7 +3411,7 @@
         <nav class="zones-nav" id="zones-nav" aria-label="專區">
             <button type="button" class="zn-all on" data-zone="">全部</button>
             <button type="button" class="zn-precise" id="zn-precise" aria-pressed="true">⭐ 只看高品質</button>
-            <button type="button" class="zn-precise zn-push" id="zn-push" aria-pressed="false" title="⭐ 高品質訊號推播到這支手機">📲 通知</button>
+            <button type="button" class="zn-precise zn-push" id="zn-push" aria-pressed="false" title="只推送前瞻紀錄通過的策略到這支手機">📲 通知</button>
             {% for title, items in nav_groups %}
             <div class="zn-group">
                 <div class="zn-label">{{ title }}</div>
@@ -8008,8 +8008,8 @@
 /* 📲 ⭐ 高品質 → phone notifications (web_push.py). iPhone delivers Web Push
    only to the HOME-SCREEN app (iOS 16.4+), and permission must be asked from
    a tap — so the button explains that step when it is missing instead of
-   failing silently. One subscription per device; the server sends only the
-   rows each board stars. */
+   failing silently. One subscription per device; what the server sends is
+   phone_gate's call: only engines whose forward record has earned it. */
 (function () {
     var btn = document.getElementById('zn-push');
     if (!btn) return;
@@ -8054,11 +8054,17 @@
             return;
         }
         if (SUB) {
-            if (!confirm(T('關閉這支手機的 ⭐ 通知？', 'Turn off ⭐ alerts on this device?'))) return;
-            var ep = SUB.endpoint;
-            SUB.unsubscribe().catch(function () {}).then(function () {
-                return post('/api/push/unsubscribe', {endpoint: ep});
-            }).then(function () { SUB = null; show(false); });
+            // What the phone gets now, said before asking — a quiet phone is
+            // "nothing has earned it yet", and only the server knows which.
+            fetch('/api/push/key', {credentials: 'same-origin'}).then(function (r) { return r.json(); })
+                .catch(function () { return {}; }).then(function (k) {
+                var g = (k && k.gate) || {}, line = T(g.zh || '', g.en || '');
+                if (!confirm((line ? line + '\n\n' : '') + T('關閉這支手機的通知？', 'Turn off alerts on this device?'))) return;
+                var ep = SUB.endpoint;
+                SUB.unsubscribe().catch(function () {}).then(function () {
+                    return post('/api/push/unsubscribe', {endpoint: ep});
+                }).then(function () { SUB = null; show(false); });
+            });
             return;
         }
         btn.disabled = true;

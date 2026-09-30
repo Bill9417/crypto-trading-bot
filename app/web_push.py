@@ -1,5 +1,5 @@
 """
-📲 Phone notifications for ⭐ 高品質 signals — Web Push to the installed PWA.
+📲 Phone notifications — Web Push to the installed PWA.
 
 Asked for 2026-09-29: 「高品質訊號 請幫我送給 phone notification — I have
 added wolfscanner on my iPhone (PWA)」. iOS 16.4+ delivers real push to a
@@ -7,19 +7,11 @@ home-screen web app: the page asks permission once (from a tap), the browser
 hands back a subscription, and the server sends through the phone vendor's
 push service (web.push.apple.com on iPhone) signed with a VAPID key.
 
-WHAT IS SENT: only the rows each board already stars — the same rule the
-dashboard's ⭐ row uses, so the phone and the page can never disagree about
-what "high quality" means:
-    供需區      做多 + 上方無壓 (blue sky)
-    壓力翻支撐  完整型態 (triangle → flip → nothing overhead)
-    隧道翻多 / 隧道上方爆量  volume ≥ the best rung of the board's measured dose ladder
-    🐋 OI 異常  ⭐ tier: rare + big + persistent, while fresh
-Each one once: a sent-key file keeps a repeat (a persistent OI build, a
-restart) from buzzing the phone twice for the same thing.
-
-The page's words stay honest here too: ⭐ is the board's best MEASURED cut,
-not a win rate, and the notification says 「篩選條件，不是勝率」 nowhere near
-as loudly as the page — so the body carries the plan, never a promise.
+WHAT IS SENT is decided by phone_gate, not here: only alerts from an engine
+whose own forward record has earned it (plus the ops alerts from watchdog and
+autoheal). Until 2026-09-30 this module pushed each board's ⭐ row; those
+tiers measured flat or losing forward, so they were removed — see phone_gate.
+Each alert once: a sent-key file keeps a restart from buzzing the phone twice.
 
 Files live in instance/ (git-ignored): the VAPID key pair, the subscriptions,
 the sent keys. The suite can never write them, and never sends.
@@ -192,7 +184,7 @@ def send_all(title: str, body: str, url: str = "/", tag: str = None,
 
 
 def _seen(key: str, now: float) -> bool:
-    """True when this ⭐ was already pushed inside DEDUPE_SEC; records it
+    """True when this key was already pushed inside DEDUPE_SEC; records it
     otherwise."""
     with _LOCK:
         sent = {k: t for k, t in _read(SENT_FILE, {}).items() if now - t < DEDUPE_SEC}
@@ -204,9 +196,9 @@ def _seen(key: str, now: float) -> bool:
         return False
 
 
-def notify_star(key: str, title: str, body: str, url: str = "/",
+def notify_once(key: str, title: str, body: str, url: str = "/",
                 now: float = None, background: bool = True) -> bool:
-    """One ⭐ signal to every subscribed phone, once. Never raises."""
+    """One signal to every subscribed phone, once. Never raises."""
     try:
         if not _live() or not count():
             return False
@@ -222,75 +214,6 @@ def notify_star(key: str, title: str, body: str, url: str = "/",
     except Exception as exc:  # noqa: BLE001 — a push never costs a signal
         print(f"[push] notify failed: {exc}")
         return False
-
-
-# ── the ⭐ rules, one place, the dashboard's words ──────────────────────────
-def best_rung(ladder) -> float:
-    """The dashboard's wolfBestRung: the threshold of the best rung whose mean
-    measured above zero, or None."""
-    best = None
-    for x in ladder or []:
-        if x and x[1] is not None and (best is None or x[1] > best[1]):
-            best = x
-    return best[0] if best and best[1] > 0 else None
-
-
-def _px(v) -> str:
-    try:
-        v = float(v)
-    except (TypeError, ValueError):
-        return "—"
-    return f"{v:.6g}"
-
-
-def _plan_line(pl: dict) -> str:
-    pl = pl or {}
-    bits = [f"進 {_px(pl.get('entry'))}", f"損 {_px(pl.get('sl'))}", f"目標 {_px(pl.get('tp'))}"]
-    if pl.get("rr") is not None:
-        bits.append(f"{pl['rr']:g}R")
-    return " · ".join(bits)
-
-
-def star_zone(sig: dict) -> bool:
-    if sig.get("side") == "short" or sig.get("blue_sky") is not True:
-        return False
-    return notify_star(f"zone:{sig.get('symbol')}:{int(sig.get('ts') or 0)}",
-                       f"⭐ 供需區 做多 {sig.get('base')}",
-                       "做多 + 上方無壓 · " + _plan_line(sig.get("plan")),
-                       f"/coin/{sig.get('base')}")
-
-
-def star_flip(sig: dict) -> bool:
-    if not sig.get("full_setup"):
-        return False
-    return notify_star(f"flip:{sig.get('symbol')}:{int(sig.get('ts') or 0)}",
-                       f"⭐ 壓力翻支撐 {sig.get('base')}",
-                       "完整型態 · " + _plan_line(sig.get("plan")),
-                       f"/coin/{sig.get('base')}")
-
-
-def star_volume(board: str, sig: dict, ladder) -> bool:
-    rung = best_rung(ladder)
-    vm = sig.get("vol_mult")
-    if rung is None or not isinstance(vm, (int, float)) or vm < rung:
-        return False
-    name = {"vegas": "隧道翻多", "thrust": "隧道上方爆量"}.get(board, board)
-    px = sig.get("fire_px") or sig.get("close") or sig.get("price")
-    return notify_star(f"{board}:{sig.get('symbol')}:{int(sig.get('ts') or 0)}",
-                       f"⭐ {name} {sig.get('base')}",
-                       f"量能 {vm:.1f}×（≥ {rung:g}×）· 發出時 {_px(px)}",
-                       f"/coin/{sig.get('base')}")
-
-
-def star_oi(row: dict) -> bool:
-    if ((row.get("quality") or {}).get("tier")) != "top":
-        return False
-    base = str(row.get("symbol") or "").split("/")[0]
-    return notify_star(f"oi:{row.get('symbol')}:{row.get('state')}",
-                       f"⭐ OI 異常 {base}",
-                       f"{row.get('state') or ''} · OI {row.get('oi_pct') or 0:+.1f}% · "
-                       f"罕見 + 大 + 持續",
-                       f"/coin/{base}")
 
 
 def send_to(endpoint: str, title: str, body: str, url: str = "/", webpush=None) -> str:

@@ -104,10 +104,24 @@ def append(kind: str, **fields):
                 rec = _write(f, seq + 1, prev, data)
             finally:
                 fcntl.flock(f, fcntl.LOCK_UN)
-        return rec
     except Exception as exc:  # noqa: BLE001 — a ledger line, never a trade
         print(f"[ledger] append failed: {exc}")
-        return None
+        rec = None
+    if kind == "alert":
+        _to_phone(fields)
+    return rec
+
+
+def _to_phone(fields: dict) -> None:
+    """📲 Every book's alert passes here, so this is where the phone hears of
+    it — phone_gate decides whether the engine has earned it. After the lock
+    is released, and whether or not the line was written: the book recorded
+    the trade either way, and the record is what the gate vouches for."""
+    try:
+        import phone_gate
+        phone_gate.offer(fields.get("book"), fields)
+    except Exception as exc:  # noqa: BLE001 — a push never costs a record
+        print(f"[ledger] phone offer failed: {exc}")
 
 
 def _write(f, seq: int, prev: str, data: str) -> dict:
