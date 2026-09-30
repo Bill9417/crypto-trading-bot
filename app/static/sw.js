@@ -45,14 +45,19 @@ self.addEventListener('fetch', (e) => {
   // Everything else — HTML, APIs, CSS, JS — goes to the network, always.
 });
 
-// 📲 ⭐ 高品質 signals (web_push.py). The server sends {title, body, url, tag};
-// the phone shows it and a tap opens that coin's page, reusing an open window.
+// 📲 Phone notifications (web_push.py). WHAT is sent is decided elsewhere:
+// phone_gate for trade alerts (only engines whose forward record passes),
+// phone_notes for system and login-security notices. The server sends
+// {title, body, url, tag, ts, kind}; a tap opens `url` in the app.
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = { title: 'Wolf Scanner', body: e.data ? e.data.text() : '' }; }
   e.waitUntil(self.registration.showNotification(d.title || 'Wolf Scanner', {
     body: d.body || '',
     tag: d.tag || undefined,
+    // WHEN IT HAPPENED, not when it arrived: a push held for a phone that was
+    // off must not look as if the event were happening now.
+    timestamp: d.ts || Date.now(),
     icon: '/static/icon-192.png',
     badge: '/static/icon-192.png',
     data: { url: d.url || '/' },
@@ -61,14 +66,28 @@ self.addEventListener('push', (e) => {
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const url = (e.notification.data && e.notification.data.url) || '/';
-  e.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
-      for (const w of wins) {
-        if ('focus' in w) { w.navigate(url).catch(() => {}); return w.focus(); }
-      }
-      return self.clients.openWindow(url);
-    })
-  );
+  let url;
+  try {
+    url = new URL((e.notification.data && e.notification.data.url) || '/', self.location.origin);
+    if (url.origin !== self.location.origin) url = new URL('/', self.location.origin);   // never off-site
+  } catch (err) {
+    url = new URL('/', self.location.origin);
+  }
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of wins) {
+      if (!('focus' in w)) continue;
+      await w.focus();
+      // navigate() only works on a window this worker CONTROLS. An iPhone
+      // home-screen app is not always controlled, the call rejected, and the
+      // tap left you on whatever page was already open. The page listens for
+      // this message (_nav.html) and goes there itself.
+      try {
+        if ('navigate' in w) { await w.navigate(url.href); return; }
+      } catch (err) { /* fall through to the message */ }
+      w.postMessage({ type: 'wolf-open', url: url.href });
+      return;
+    }
+    await self.clients.openWindow(url.href);
+  })());
 });
-

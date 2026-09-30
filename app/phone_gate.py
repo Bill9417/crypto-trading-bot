@@ -44,6 +44,7 @@ WHERE IT HOOKS: alert_ledger.append — the single funnel every book's "alert"
 already passes through. So the phone receives exactly the trade the public
 record will score, at the moment it is recorded.
 """
+import atomic_io
 import json
 import os
 import sys
@@ -156,28 +157,60 @@ def _px(v) -> str:
 
 
 def _num(unit: str, v) -> str:
+    if not isinstance(v, (int, float)):
+        return "—"
     return f"{v:+.3f}R" if unit == "R" else f"{v:+.2f}%"
 
 
-def message(book: str, f: dict, row: dict) -> tuple:
-    """(title, body, url) for one alert of a passing engine."""
+def _dist(entry, level):
+    """Signed % from entry to a level — real numbers from the alert itself."""
+    try:
+        e, x = float(entry), float(level)
+    except (TypeError, ValueError):
+        return ""
+    return f"（{(x / e - 1) * 100:+.1f}%）" if e > 0 else ""
+
+
+def texts(book: str, f: dict, row: dict) -> tuple:
+    """({"zh": (title, body), "en": (title, body)}, url) for one alert of a
+    passing engine. Action first (side and coin), then the plan with the
+    stop and target as distances, then the record that earned the push."""
     base = f.get("ticker") or str(f.get("symbol") or "").split("/")[0]
-    side = "做空" if f.get("side") == "short" else "做多"
-    title = f"✅ {row['zh']} {side} {base}"
+    short = f.get("side") == "short"
+    dot = "🔴" if short else "🟢"
+    zh_side, en_side = ("做空", "Short") if short else ("做多", "Long")
+    name_zh, name_en = row.get("zh") or book, row.get("en") or row.get("zh") or book
     if row["unit"] == "R":
-        plan = f"進 {_px(f.get('entry'))} · 損 {_px(f.get('sl'))} · 目標 {_px(f.get('tp'))}"
+        e = f.get("entry")
+        plan_zh = (f"進場 {_px(e)} · 停損 {_px(f.get('sl'))}{_dist(e, f.get('sl'))}"
+                   f" · 目標 {_px(f.get('tp'))}{_dist(e, f.get('tp'))}")
+        plan_en = (f"Entry {_px(e)} · stop {_px(f.get('sl'))}{_dist(e, f.get('sl')).replace('（', ' (').replace('）', ')')}"
+                   f" · target {_px(f.get('tp'))}{_dist(e, f.get('tp')).replace('（', ' (').replace('）', ')')}")
         if isinstance(f.get("rr"), (int, float)):
-            plan += f" · {f['rr']:g}R"
+            plan_zh += f" · {f['rr']:g}R"
+            plan_en += f" · {f['rr']:g}R"
     elif isinstance(f.get("due_ts"), (int, float)):          # S5: timed exit, no stop
         due = time.strftime("%m-%d %H:%M", time.localtime(f["due_ts"]))
-        plan = f"進 {_px(f.get('entry'))} · {due} 出場 · 沒有停損"
+        plan_zh = f"進場 {_px(f.get('entry'))} · {due} 出場 · 沒有停損"
+        plan_en = f"Entry {_px(f.get('entry'))} · exit {due} · no stop"
     else:                                                    # paper books: next close
-        plan = f"訊號收盤 {_px(f.get('signal_close'))} · 進場＝下一根日線收盤"
+        plan_zh = f"訊號收盤 {_px(f.get('signal_close'))} · 進場＝下一根日線收盤"
+        plan_en = f"Signal close {_px(f.get('signal_close'))} · entry = the next daily close"
     ci = row.get("ci") or [None, None]
-    ev = (f"前瞻 {row['n']} 筆 · 每筆 {_num(row['unit'], row['per_trade'])} · "
-          f"95% [{_num(row['unit'], ci[0])}, {_num(row['unit'], ci[1])}]")
+    u = row["unit"]
+    ev_zh = f"紀錄 {row['n']} 筆 · 平均每筆 {_num(u, row.get('per_trade'))} · 95% [{_num(u, ci[0])}, {_num(u, ci[1])}]"
+    ev_en = (f"Record: {row['n']} trades · {_num(u, row.get('per_trade'))} per trade · "
+             f"95% [{_num(u, ci[0])}, {_num(u, ci[1])}]")
     url = "/performance" if book == "s6" else f"/coin/{base}"
-    return title, f"{plan}\n{ev}", url
+    return ({"zh": (f"{dot} {zh_side} {base} · {name_zh}", f"{plan_zh}\n{ev_zh}"),
+             "en": (f"{dot} {en_side} {base} · {name_en}", f"{plan_en}\n{ev_en}")}, url)
+
+
+def message(book: str, f: dict, row: dict, lang: str = "zh") -> tuple:
+    """(title, body, url) in one language — see texts()."""
+    tx, url = texts(book, f, row)
+    t, b = tx.get(lang) or tx["zh"]
+    return t, b, url
 
 
 def _offer_now(book: str, fields: dict) -> bool:
@@ -186,9 +219,10 @@ def _offer_now(book: str, fields: dict) -> bool:
     if book not in st["passing"]:
         return False
     row = next(r for r in st["engines"] if r["key"] == book)
-    title, body, url = message(book, fields, row)
+    tx, url = texts(book, fields, row)
+    title, body = tx["zh"]
     return web_push.notify_once(f"gate:{fields.get('key') or book}", title, body, url,
-                                background=False)
+                                background=False, texts=tx, kind="trade")
 
 
 def offer(book: str, fields: dict, background: bool = True) -> bool:
@@ -208,6 +242,21 @@ def offer(book: str, fields: dict, background: bool = True) -> bool:
 
 
 # ── joins and leaves, said once ─────────────────────────────────────────────
+def _gate_texts(r: dict, joined: bool) -> dict:
+    zh, en = r.get("zh") or "?", r.get("en") or r.get("zh") or "?"
+    if joined:
+        ci, u = r.get("ci") or [None, None], r.get("unit")
+        ev = f"95% [{_num(u, ci[0])}, {_num(u, ci[1])}]"
+        return {"zh": (f"✅ {zh} 的訊號開始送到手機",
+                       f"前瞻 {r.get('n')} 筆 · 每筆 {_num(u, r.get('per_trade'))} · {ev}，扣掉跟單成本仍高於 0。"),
+                "en": (f"✅ {en} now reaches this phone",
+                       f"{r.get('n')} forward trades · {_num(u, r.get('per_trade'))} per trade · {ev}, "
+                       "above zero after a follower's cost.")}
+    return {"zh": (f"⛔ {zh} 停止送到手機", f"前瞻紀錄不再達標：{r.get('why_zh') or '—'}。"),
+            "en": (f"⛔ {en} no longer reaches this phone",
+                   f"Its forward record no longer passes: {r.get('why_en') or '—'}.")}
+
+
 def _load() -> dict:
     try:
         with open(STATE_FILE, encoding="utf-8") as fh:
@@ -218,7 +267,7 @@ def _load() -> dict:
 
 def _save(state: dict) -> None:
     os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
-    tmp = f"{STATE_FILE}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(state, fh)
     os.replace(tmp, STATE_FILE)
@@ -247,19 +296,13 @@ def tick(now_ts: float = None, board: dict = None, send=None) -> list:
                 if now_ts - float(state["noticed"].get(key) or 0) < NOTICE_GAP_SEC:
                     continue
                 told ^= {key}
-                r = by.get(key) or {"zh": key, "why_zh": "", "unit": "pct"}
-                if key in now:
-                    ci = r.get("ci") or [0, 0]
-                    title = f"✅ {r['zh']} 的訊號開始送到手機"
-                    body = (f"前瞻 {r['n']} 筆 · 每筆 {_num(r['unit'], r['per_trade'])} · "
-                            f"95% [{_num(r['unit'], ci[0])}, {_num(r['unit'], ci[1])}]，"
-                            "扣掉跟單成本仍高於 0。")
-                else:
-                    title = f"⛔ {r['zh']} 停止送到手機"
-                    body = f"前瞻紀錄不再達標：{r.get('why_zh') or '—'}。"
+                r = by.get(key) or {"zh": key, "en": key, "why_zh": "", "why_en": "", "unit": "pct"}
+                tx = _gate_texts(r, key in now)
+                title, body = tx["zh"]
                 if send is None:
                     import web_push
-                    web_push.send_all(title, body, "/performance", tag=f"wolf-gate-{key}")
+                    web_push.send_all(title, body, "/performance", tag=f"wolf-gate-{key}",
+                                      texts=tx, kind="gate", topic=f"gate-{key}")
                 else:
                     send(title, body)
                 state["noticed"][key] = now_ts

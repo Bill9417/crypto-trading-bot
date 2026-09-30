@@ -19,6 +19,7 @@ Channel: the owner's private chat unless WEEKLY_EVIDENCE_CHANNEL says
 otherwise (e.g. "signals" to post it in the group). It carries no balance,
 size or account figure — only the paper books' results — so either is safe.
 """
+import atomic_io
 import json
 import os
 import time
@@ -42,7 +43,7 @@ def _load() -> dict:
 
 
 def _save(state: dict) -> None:
-    tmp = f"{STATE_FILE}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False)
     os.replace(tmp, STATE_FILE)

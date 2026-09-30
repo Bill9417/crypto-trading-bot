@@ -15,6 +15,7 @@ Runs inside the strategy2_scanner loop like event_radar. State (seen titles,
 last digest time) persists in tech_news_state.json; the first ever run sends
 a starter digest immediately so a fresh setup shows signs of life.
 """
+import atomic_io
 import json
 import os
 import re
@@ -60,7 +61,7 @@ def _load_state() -> dict:
 def _save_state(state: dict) -> None:
     cutoff = time.time() - SEEN_RETAIN_SEC
     state["seen"] = {k: v for k, v in (state.get("seen") or {}).items() if v >= cutoff}
-    tmp = STATE_FILE + ".tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f)
     os.replace(tmp, STATE_FILE)

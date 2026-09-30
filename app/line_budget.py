@@ -35,6 +35,7 @@ alerts:
 Everything is failure-safe: an unreadable ledger means "spend nothing extra",
 never a crash, and never a silent send.
 """
+import atomic_io
 import json
 import os
 import time
@@ -120,7 +121,7 @@ def load(now=None) -> dict:
 
 
 def save(st: dict) -> None:
-    tmp = LEDGER_FILE + ".tmp"
+    tmp = atomic_io.tmp_path(LEDGER_FILE)
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(st, f, ensure_ascii=False)

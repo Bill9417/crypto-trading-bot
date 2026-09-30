@@ -17,6 +17,7 @@ PAPER UNTIL ASKED. S6_LIVE defaults false: this is new code on a new venue
 pairing (US closes driving a crypto perp), and the strategy evidence being
 strong is a separate question from this module being correct.
 """
+import atomic_io
 import os
 import time
 
@@ -55,7 +56,7 @@ def _load() -> dict:
 
 def _save(state: dict) -> None:
     import json
-    tmp = f"{STATE_FILE}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f)
     os.replace(tmp, STATE_FILE)

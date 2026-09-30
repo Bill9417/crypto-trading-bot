@@ -16,6 +16,7 @@ rules that keep other people's money safe:
   • Runtime status is written to copy_status.json (scanner-owned) so the web
     process can show health without this process ever writing copy_followers.json.
 """
+import atomic_io
 import json
 import os
 import time
@@ -78,7 +79,7 @@ def _write_status(user_id: int, **fields) -> None:
     rec.update(fields)
     rec["last_ts"] = time.time()
     st[str(user_id)] = rec
-    tmp = STATUS_FILE + ".tmp"
+    tmp = atomic_io.tmp_path(STATUS_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(st, f, ensure_ascii=False)
     os.replace(tmp, STATUS_FILE)

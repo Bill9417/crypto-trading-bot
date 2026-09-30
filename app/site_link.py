@@ -8,6 +8,7 @@ and the LINE group, and the /link (TG) · 網址 (LINE) commands always answer
 with the current one. Per-channel state means a LINE outage retries next
 sweep without re-spamming Telegram.
 """
+import atomic_io
 import json
 import os
 
@@ -72,7 +73,7 @@ def _load_state() -> dict:
 
 
 def _save_state(state: dict) -> None:
-    tmp = STATE_FILE + ".tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f)
     os.replace(tmp, STATE_FILE)

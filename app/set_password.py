@@ -17,11 +17,13 @@ the live-strategy switch, and other members' encrypted API keys.
 
 Nothing here touches trading. It only writes the users table.
 """
+import atomic_io
 import argparse
 import getpass
 import hashlib
 import json
 import os
+import re
 import sys
 
 # Passwords that make a public login page a formality. Not exhaustive — it is
@@ -81,7 +83,7 @@ def _not_weak_add(digest: str) -> None:
     if not p:
         return
     keep = [x for x in _not_weak_load() if x != digest][-(_WEAK_CACHE_MAX - 1):]
-    tmp = f"{p}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(p)
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(keep + [digest], f)
@@ -121,7 +123,13 @@ def weak_reason(username: str, password_hash: str) -> str | None:
     for c in candidates:
         try:
             if check_password_hash(password_hash, c):
-                result = f"password is {c!r} — guessable in seconds"
+                # WHAT KIND of guess, never the guess itself: this string is
+                # shown on /health and /admin/users, and printing it there put
+                # a working password on a web page.
+                kind = ("the same as the username" if c == u else
+                        "the username plus a suffix" if u and c.startswith(u) else
+                        "on the common-password list")
+                result = f"password is {kind} — guessable in seconds"
                 break
         except Exception:  # noqa: BLE001 — a malformed hash is its own problem
             result = "password hash is unreadable"
@@ -133,6 +141,84 @@ def weak_reason(username: str, password_hash: str) -> str | None:
     if result is None and password_hash:
         _not_weak_add(digest)
     return result
+
+
+_ROWS = ("1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm", "qwertyuiopasdfghjklzxcvbnm",
+         "1qaz2wsx3edc4rfv5tgb", "abcdefghijklmnopqrstuvwxyz")
+
+
+def _one_run(seg: str) -> bool:
+    if len(seg) <= 2 or len(set(seg)) <= 2:
+        return True
+    for row in _ROWS:
+        for seq in (row * 3, row[::-1] * 3):
+            if seg in seq:
+                return True
+    return False
+
+
+def _is_run(low: str) -> bool:
+    """A straight run (123456…, abcdef…, qwerty…), a repeat (aaaa…), or two
+    or three of those glued together (abcd1234, qwerty123, aaa111)."""
+    if _one_run(low):
+        return True
+    segs = re.findall(r"[a-z]+|[0-9]+|[^a-z0-9]+", low)
+    return len(segs) <= 3 and all(_one_run(x) for x in segs)
+
+
+# Reasons, both languages: every caller shows them to a person.
+_WHY = {
+    "short": ("至少要 {n} 個字元", "use at least {n} characters"),
+    "tiny": ("太短，幾秒就猜得到", "too short — guessable in seconds"),
+    "common": ("是常見密碼，一定會先被猜", "on the common-password list"),
+    "username": ("包含帳號名稱", "contains the username"),
+    "run": ("是連續或重複的字元（123456、qwerty、aaaa…）", "a run or a repeat (123456, qwerty, aaaa…)"),
+    "digits": ("只有數字時至少要 16 位，或加上英文字母", "digits only — use 16 or more, or add letters"),
+}
+
+
+def _why(code: str) -> dict:
+    zh, en = _WHY[code]
+    return {"code": code, "zh": zh.format(n=MIN_LEN), "en": en.format(n=MIN_LEN)}
+
+
+def guessable(username: str, password: str) -> dict | None:
+    """Would a stranger get this in a handful of tries? Checked on the
+    PLAINTEXT at login (the one moment it exists), and deliberately narrower
+    than the rule for new passwords: a decent 10-character password is below
+    the new-password bar but is not a reason to lock anyone out."""
+    pw = password or ""
+    u = (username or "").strip().lower()
+    low = pw.lower()
+    if len(pw) < 8:
+        return _why("tiny")
+    if low in TRIVIAL:
+        return _why("common")
+    if u and (low == u or (low.startswith(u) and re.fullmatch(r"[0-9!@#$%^&*._-]*", low[len(u):]))
+              or (len(u) >= 3 and u in low and len(low) < len(u) + 6)):
+        return _why("username")            # the name, or the name + a short tail
+    if _is_run(low):
+        return _why("run")
+    return None
+
+
+def problem(username: str, password: str) -> dict | None:
+    """Why this new password is not good enough, or None. ONE rule for the
+    CLI, /password, and an admin creating or resetting an account — the two
+    guessable accounts found on 2026-09-28 were made through a form with no
+    rule at all."""
+    g = guessable(username, password)
+    if g:
+        return g
+    pw = password or ""
+    u = (username or "").strip().lower()
+    if len(u) >= 3 and u in pw.lower():
+        return _why("username")
+    if len(pw) < MIN_LEN:
+        return _why("short")
+    if pw.isdigit() and len(pw) < 16:
+        return _why("digits")
+    return None
 
 
 def audit(app, User) -> int:
@@ -169,18 +255,24 @@ def change(app, db, User, username: str, demote: bool) -> int:
         if pw != getpass.getpass("Repeat: "):
             print("Passwords do not match.")
             return 1
-        if len(pw) < MIN_LEN:
-            print(f"Too short — use at least {MIN_LEN} characters.")
-            return 1
-        if pw.lower() in TRIVIAL or pw.lower() == username.lower():
-            print("That is in the guessable list. Pick something else.")
+        bad = problem(username, pw)
+        if bad:
+            print(f"Not accepted: {bad['en']}.")
             return 1
         user.password = generate_password_hash(pw, method="pbkdf2:sha256")
         if demote:
             user.is_admin = False
+        # A new password ends every existing sign-in: the session token and
+        # the remembered devices are both versioned (login_guard).
+        user.new_session_token()
         db.session.commit()
+        try:
+            import login_guard
+            login_guard.password_changed(user.id)
+        except Exception as exc:  # noqa: BLE001 — the password is already saved
+            print(f"(could not forget remembered devices: {exc})")
         print(f"Updated {username!r}" + (" and removed admin rights." if demote else "."))
-        print("Existing browser sessions stay signed in — log out elsewhere if unsure.")
+        print("Every device signed in to this account is now signed out.")
         return 0
 
 

@@ -35,6 +35,7 @@ against the same rotation null as every other alert there. Note what that is
 NOT: it is not a second record of zones or flips firing — those own their books
 — it is the compound claim, which no engine book contains.
 """
+import atomic_io
 import json
 import os
 import time
@@ -150,7 +151,7 @@ def _load() -> dict:
 
 def _save(state: dict) -> None:
     try:
-        tmp = f"{STATE_FILE}.{os.getpid()}.tmp"
+        tmp = atomic_io.tmp_path(STATE_FILE)
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(state, f, ensure_ascii=False)
         os.replace(tmp, STATE_FILE)
@@ -362,20 +363,23 @@ def _record(pending: list) -> None:
         return
     try:
         import followthrough
-        store = followthrough.load()
-        for base, mark, engines, srcs in pending:
-            side = mark.get("side")
-            followthrough.note(
-                "watch", base, mark.get("px"),
-                1 if side == "long" else -1 if side == "short" else 0,
-                ts=mark.get("ts"),
-                meta={"engines": engines, "srcs": srcs, "side": side},
-                store=store,
-                # Two engines at 10:05 and three at 10:40 are two different
-                # claims about two different prices, and they land in the same
-                # hourly cooldown bucket.
-                tag=f"e{engines}")
-        followthrough.save(store)
+        # One load → appends → save, under the ledger's lock: three other
+        # threads append to the same file (see followthrough.locked).
+        with followthrough.locked():
+            store = followthrough.load()
+            for base, mark, engines, srcs in pending:
+                side = mark.get("side")
+                followthrough.note(
+                    "watch", base, mark.get("px"),
+                    1 if side == "long" else -1 if side == "short" else 0,
+                    ts=mark.get("ts"),
+                    meta={"engines": engines, "srcs": srcs, "side": side},
+                    store=store,
+                    # Two engines at 10:05 and three at 10:40 are two different
+                    # claims about two different prices, and they land in the same
+                    # hourly cooldown bucket.
+                    tag=f"e{engines}")
+            followthrough.save(store)
     except Exception as exc:  # noqa: BLE001 — bookkeeping never breaks the list
         print(f"[watch] ledger note failed: {exc}")
 

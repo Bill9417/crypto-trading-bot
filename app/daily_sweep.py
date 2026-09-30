@@ -18,6 +18,7 @@ passes None, and None means nothing is placed. There is no way to inherit
 another strategy's executor by not thinking about it — the parameter has no
 default, so a new sweep cannot be written without answering the question.
 """
+import atomic_io
 import datetime as dt
 import json
 import os
@@ -207,7 +208,7 @@ class DailySweep:
             state = {}
         state["readings"] = readings
         state["readings_ts"] = now_ts
-        tmp = f"{self.state_file}.{os.getpid()}.tmp"
+        tmp = atomic_io.tmp_path(self.state_file)
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(state, f)
         os.replace(tmp, self.state_file)
@@ -237,7 +238,7 @@ class DailySweep:
             state["readings"] = readings
             state["readings_ts"] = now_ts
         res["readings"] = len(readings or ())
-        tmp = f"{self.state_file}.{os.getpid()}.tmp"
+        tmp = atomic_io.tmp_path(self.state_file)
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(state, f)
         os.replace(tmp, self.state_file)

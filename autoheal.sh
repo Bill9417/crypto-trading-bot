@@ -43,31 +43,45 @@ if [ -z "$CHAT" ]; then
 fi
 # At most one notice an hour: a loop that fails every 5 minutes is ONE fact.
 STAMP="app/logs/.autoheal_notified"
+SENT=0
+# notify <stage> <telegram text> — stage is restarting | ok | failed.
+# The hourly limit is for the ALARM (a crash loop is one fact). The all-clear
+# is not limited: it follows exactly the alarms that were sent. Before
+# 2026-10-01 the same stamp swallowed it — the "restarting" notice had just
+# set it — so "✅ 已重啟完成" was never delivered after any restart.
 notify() {
-    [ -n "$TOKEN" ] && [ -n "$CHAT" ] || return 0
     local now last
     now=$(date +%s); last=$(cat "$STAMP" 2>/dev/null || echo 0)
-    [ $((now - last)) -lt 3600 ] && return 0
-    echo "$now" > "$STAMP"
-    curl -s --max-time 10 "https://api.telegram.org/bot${TOKEN}/sendMessage" \
-        -d "chat_id=${CHAT}" ${THREAD:+-d "message_thread_id=${THREAD}"} \
-        --data-urlencode "text=$1" >/dev/null
+    if [ "$1" = "ok" ]; then
+        [ "$SENT" = 1 ] || return 0
+    else
+        [ $((now - last)) -lt 3600 ] && return 0
+        echo "$now" > "$STAMP"
+        SENT=1
+    fi
+    if [ -n "$TOKEN" ] && [ -n "$CHAT" ]; then
+        curl -s --max-time 10 "https://api.telegram.org/bot${TOKEN}/sendMessage" \
+            -d "chat_id=${CHAT}" ${THREAD:+-d "message_thread_id=${THREAD}"} \
+            --data-urlencode "text=$2" >/dev/null
+    fi
     phone "$1"
 }
-# 📲 The same notice to the owner's phone (app/web_push.py). When the WHOLE
-# stack is down the in-process watchdog is dead too, so this agent is the only
-# thing left that can say so — 2026-09-29 it was down 9.5 hours unnoticed.
+# 📲 The same notice to the owner's phone, in words (app/phone_notes.py): which
+# parts stopped, that a restart is running, and — separately — that it came
+# back or that it needs a human. When the WHOLE stack is down the in-process
+# watchdog is dead too, so this agent is the only thing left that can say so —
+# 2026-09-29 it was down 9.5 hours unnoticed.
 phone() {
     ( cd app && /Users/wolfman/miniforge3/bin/python -c '
-import sys, web_push
-web_push.send_all("🩺 Wolf Scanner", sys.argv[1], "/health", tag="wolf-autoheal")
-' "$1" >/dev/null 2>&1 ) || true
+import sys, phone_notes
+phone_notes.autoheal(sys.argv[1], sys.argv[2:])
+' "$1" "${MISSING[@]}" >/dev/null 2>&1 ) || true
 }
 
-notify "🩺 auto-heal: ${MISSING[*]} 停止運行 — 自動重啟整個 stack"
+notify restarting "🩺 auto-heal: ${MISSING[*]} 停止運行 — 自動重啟整個 stack"
 if ./run_all.sh bg; then
-    notify "✅ auto-heal: stack 已重啟完成"
+    notify ok "✅ auto-heal: stack 已重啟完成"
 else
-    notify "❌ auto-heal: 重啟失敗 (pre-flight tests red?) — 需要人工處理"
+    notify failed "❌ auto-heal: 重啟失敗 (pre-flight tests red?) — 需要人工處理"
     exit 1
 fi

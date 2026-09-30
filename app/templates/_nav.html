@@ -192,6 +192,20 @@
    (login / welcome / tw / us) that never include this partial stay full-width. */
 document.body.classList.add('has-sidebar');
 
+/* 📲 A tapped notification asks the open app to go to its page (static/sw.js
+   falls back to this when it cannot steer the window itself — the iPhone
+   home-screen app). Same-origin only. */
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', function (e) {
+        var d = e.data || {};
+        if (d.type !== 'wolf-open' || typeof d.url !== 'string') return;
+        try {
+            var u = new URL(d.url, location.href);
+            if (u.origin === location.origin && u.href !== location.href) location.assign(u.href);
+        } catch (err) { /* ignore a malformed address */ }
+    });
+}
+
 /* Off-canvas drawer on phones. */
 (function () {
     var sb = document.getElementById('wolf-sidebar'),

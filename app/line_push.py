@@ -25,6 +25,7 @@ Everything here is failure-safe: a LINE outage logs and returns False,
 never raises into the scanner loop. `_post` is the single network
 choke-point (stubbed by the tests' autouse guard).
 """
+import atomic_io
 import base64
 import hashlib
 import hmac
@@ -128,7 +129,7 @@ def _load_ids() -> dict:
 
 
 def _save_ids(ids: dict) -> None:
-    tmp = IDS_FILE + ".tmp"
+    tmp = atomic_io.tmp_path(IDS_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(ids, f, ensure_ascii=False)
     os.replace(tmp, IDS_FILE)
@@ -445,7 +446,7 @@ def quota_tick() -> bool:
                          n_members=recipient_count())
     except Exception as exc:  # noqa: BLE001 — a reconcile must never break a sweep
         print(f"[line] budget sync error: {exc}")
-    tmp = QUOTA_STATE_FILE + ".tmp"
+    tmp = atomic_io.tmp_path(QUOTA_STATE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump({**q, "checked_at": time.time()}, f)
     os.replace(tmp, QUOTA_STATE_FILE)

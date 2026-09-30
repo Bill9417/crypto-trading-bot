@@ -230,6 +230,18 @@
     </div>
 
     <div class="card">
+        <div class="card-h"><span class="ic">🔐</span><h2>Login security</h2></div>
+        <p class="hint">Wrong passwords are counted per address, per account and per signed-in device, and survive restarts. A device that has signed in before is judged only on its own attempts, so someone else's guessing can never lock you out of your own phone. Manage accounts on the <a href="/admin/users">Users</a> page.</p>
+        <div id="loginsec"></div>
+    </div>
+
+    <div class="card">
+        <div class="card-h"><span class="ic">📲</span><h2>Phone notifications</h2></div>
+        <p class="hint">Every notification sent to a phone, and what the push service answered. "gone" means the phone unsubscribed or reinstalled the app; it is removed automatically.</p>
+        <div id="pushlog"></div>
+    </div>
+
+    <div class="card">
         <div class="card-h"><span class="ic">🧰</span><h2>Fix-it commands</h2></div>
         <p class="hint">Run these yourself in Terminal, from the project folder. This page only <em>watches</em> — it never restarts anything.</p>
         <div class="help-cmd"><code>./run_all.sh bg</code><span>restart everything detached (safe: stops old copies first, runs tests)</span></div>
@@ -363,6 +375,50 @@ function render(h) {
         document.getElementById('authwarn').innerHTML = out.join('');
     })();
     document.getElementById('pipeline').innerHTML = renderPipeline(h.pipeline || {});
+
+    // 🔐 login security + 📲 phone log
+    (function () {
+        var hm = function (ts) {
+            var d = new Date(ts * 1000), p = function (n) { return (n < 10 ? '0' : '') + n; };
+            return p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+        };
+        var a = h.auth || {}, g = a.guard || {}, L = g.limits || {}, out = [];
+        out.push('<div class="log-meta" style="margin-bottom:8px;">Client address as this page sees it: <b class="mono">' +
+            esc(a.client_ip_seen || '—') + '</b>' + (a.client_ip_seen === '127.0.0.1'
+                ? ' <span style="color:var(--wolf-amber)">(local — outside visitors should show their own address)</span>' : '') +
+            ' · session cookie ' + (a.cookie_secure ? 'Secure ✓' : 'not Secure on this (local http) request') + '</div>');
+        out.push('<div class="log-meta" style="margin-bottom:8px;">Limits per ' + (L.window_min || 15) + ' min: ' +
+            (L.ip || '?') + ' per address · ' + (L.account || '?') + ' per account from new devices · ' +
+            (L.device || '?') + ' per signed-in device · ' + (L.spray || '?') + ' site-wide. Failed attempts in 24 h: <b>' +
+            (g.fails_24h || 0) + '</b></div>');
+        (g.ips || []).forEach(function (b) {
+            out.push('<div class="log-line err mono">🚫 ' + esc(b.key) + ' blocked until ' + hm(b.until) + '</div>');
+        });
+        (g.accounts || []).forEach(function (b) {
+            out.push('<div class="log-line err mono">🔒 ' + esc(b.key) + ' closed to new devices until ' + hm(b.until) + '</div>');
+        });
+        if (g.spray_until) out.push('<div class="log-line err">🌊 site-wide pause on new devices until ' + hm(g.spray_until) + '</div>');
+        var rec = (g.recent || []).slice(0, 12);
+        out.push(rec.length ? rec.map(function (r) {
+            var c = r.outcome === 'ok' ? 'var(--long)' : r.outcome === 'blocked' ? 'var(--wolf-amber)' : 'var(--short)';
+            return '<div class="log-line mono" style="display:flex;gap:10px;flex-wrap:wrap"><span>' + hm(r.ts) +
+                '</span><span style="color:' + c + '">' + esc(r.outcome) + '</span><span>' + esc(r.u) +
+                '</span><span style="opacity:.7">' + esc(r.ip || '') + '</span><span style="opacity:.6">' + esc(r.why || '') + '</span></div>';
+        }).join('') : '<div class="log-meta">No sign-in attempts recorded since this protection started.</div>');
+        document.getElementById('loginsec').innerHTML = out.join('');
+
+        var ph = h.push || {}, rows = ph.log || [];
+        document.getElementById('pushlog').innerHTML =
+            '<div class="log-meta" style="margin-bottom:8px;">Phones subscribed: <b>' + (ph.subscribers || 0) + '</b></div>' +
+            (rows.length ? rows.map(function (r) {
+                var res = (r.ok ? r.ok + ' delivered' : '') + (r.gone ? ' · ' + r.gone + ' gone' : '') +
+                          (r.error ? ' · ' + r.error + ' failed' : '') || 'no phone';
+                var c = r.error ? 'var(--short)' : r.ok ? 'var(--long)' : 'var(--wolf-muted)';
+                return '<div class="log-line" style="display:flex;gap:10px;flex-wrap:wrap"><span class="mono">' + hm(r.ts) +
+                    '</span><span class="mono" style="opacity:.7">' + esc(r.kind) + '</span><span>' + esc(r.title) +
+                    '</span><span style="color:' + c + '">' + esc(res) + '</span></div>';
+            }).join('') : '<div class="log-meta">Nothing sent since the log started.</div>');
+    })();
 
     // Logs
     document.getElementById('logs').innerHTML = (h.logs || []).map(l => {

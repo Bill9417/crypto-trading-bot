@@ -24,6 +24,7 @@ Every data source is optional: an API blip degrades that section to
 date a report was sent) persists in daily_report_state.json so a scanner
 restart never double-sends.
 """
+import atomic_io
 import json
 import os
 import time
@@ -48,7 +49,7 @@ def _load_state() -> dict:
 
 
 def _save_state(state: dict) -> None:
-    tmp = STATE_FILE + ".tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f)
     os.replace(tmp, STATE_FILE)
@@ -220,7 +221,7 @@ def record_balance(data: dict, now: datetime) -> bool:
     hist = [r for r in hist if r.get("date") != today][-399:]
     hist.append({"date": today, "binance": b, "bybit": y,
                  "total": round((b or 0) + (y or 0), 2)})
-    tmp = BALANCE_FILE + ".tmp"
+    tmp = atomic_io.tmp_path(BALANCE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(hist, f)
     os.replace(tmp, BALANCE_FILE)

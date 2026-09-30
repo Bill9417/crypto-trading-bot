@@ -18,6 +18,7 @@ You read the signal, the record beside it, and decide.
 Run detached (like the bot/web):
     nohup ./run_strategy2.sh >/dev/null 2>&1 & disown
 """
+import atomic_io
 import json
 import os
 import sys
@@ -285,7 +286,7 @@ def _write(recent: list, scanning: int, done: int) -> None:
         # 🚀 Pump Radar rows for the dashboard strip.
         "movers": _top_movers(),
     }
-    tmp = SIGNALS_FILE + ".tmp"
+    tmp = atomic_io.tmp_path(SIGNALS_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(payload, f)
     os.replace(tmp, SIGNALS_FILE)
@@ -502,7 +503,7 @@ def _save_cooldowns(last_alert: dict, now: float = None) -> None:
     data = {"alert": _fresh({"|".join(k): t for k, t in (last_alert or {}).items()}, now),
             "zone": _fresh(_ZONE_STATE.get("last"), now),
             "flip": _fresh(_BFLIP_STATE.get("last"), now)}
-    tmp = f"{p}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(p)
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(data, f)
@@ -1279,7 +1280,7 @@ def main() -> None:
             if _ft.get("settled") or _ft.get("errors"):
                 print(f"[followthrough] settled {_ft['settled']}"
                       f" · checked {_ft['checked']} · pending {_ft['pending']}"
-                      f" · errors {_ft['errors']}")
+                      f" · unlisted {_ft.get('unlisted', 0)} · errors {_ft['errors']}")
         except Exception as exc:  # noqa: BLE001
             print(f"[followthrough] settle error: {exc}")
         # 📉📈 S5 順勢回檔 — pullback inside an uptrend, 24h hold, PAPER.

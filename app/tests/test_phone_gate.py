@@ -72,12 +72,22 @@ def test_summary_names_the_nearest_when_nothing_passes():
 
 # ── one alert → the phone ───────────────────────────────────────────────────
 def test_the_message_carries_the_plan_and_the_evidence():
-    row = {"zh": "供需區", "unit": "R", "n": 40, "per_trade": 0.21, "ci": [0.05, 0.37]}
-    t, b, u = G.message("zone", {"symbol": "SOL/USDT:USDT", "side": "long", "entry": 150.0,
-                                 "sl": 147.0, "tp": 159.0, "rr": 3}, row)
-    assert t == "✅ 供需區 做多 SOL" and "進 150" in b and "損 147" in b and "3R" in b
-    assert "前瞻 40 筆" in b and "+0.210R" in b and u == "/coin/SOL"
-    row = {"zh": "美股回檔", "unit": "pct", "n": 31, "per_trade": 2.0, "ci": [0.6, 3.4]}
+    """Action first (side + coin), then the plan with the stop and target as
+    real distances from the entry, then the record that earned the push —
+    in each phone's own language."""
+    row = {"zh": "供需區", "en": "Supply/demand zone", "unit": "R", "n": 40, "per_trade": 0.21,
+           "ci": [0.05, 0.37]}
+    f = {"symbol": "SOL/USDT:USDT", "side": "long", "entry": 150.0, "sl": 147.0, "tp": 159.0, "rr": 3}
+    t, b, u = G.message("zone", f, row)
+    assert t == "🟢 做多 SOL · 供需區" and u == "/coin/SOL"
+    assert "進場 150 · 停損 147（-2.0%） · 目標 159（+6.0%） · 3R" in b
+    assert "紀錄 40 筆" in b and "+0.210R" in b and "[+0.050R, +0.370R]" in b
+    t, b, _ = G.message("zone", f, row, lang="en")
+    assert t == "🟢 Long SOL · Supply/demand zone"
+    assert "Entry 150 · stop 147 (-2.0%) · target 159 (+6.0%)" in b and "Record: 40 trades" in b
+    t, _, _ = G.message("zone", {**f, "side": "short"}, row)
+    assert t.startswith("🔴 做空 SOL")
+    row = {"zh": "美股回檔", "en": "US pullback", "unit": "pct", "n": 31, "per_trade": 2.0, "ci": [0.6, 3.4]}
     t, b, u = G.message("s6", {"ticker": "AMZN", "side": "long", "signal_close": 180.5}, row)
     assert "下一根日線收盤" in b and "180.5" in b and u == "/performance"
     t, b, u = G.message("s5", {"symbol": "ETH/USDT:USDT", "entry": 2500.0, "due_ts": 1.8e9},

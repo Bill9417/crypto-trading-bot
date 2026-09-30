@@ -26,6 +26,7 @@ list this replaced never mentioned tg_commands.py or watchdog.py, so edits to
 the command bot and the watchdog itself — this very feature — would have been
 invisible to the staleness check that is supposed to announce them.
 """
+import atomic_io
 import json
 import os
 import re
@@ -208,7 +209,7 @@ def _load() -> dict:
 
 
 def _save(state: dict) -> None:
-    tmp = STATE_FILE + ".tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f)
     os.replace(tmp, STATE_FILE)

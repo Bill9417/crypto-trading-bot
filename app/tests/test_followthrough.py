@@ -232,7 +232,11 @@ def test_a_raw_exchange_id_resolves_through_the_venues_own_map():
     Chopping the quote off by hand gets the first coin-margined pair wrong."""
     assert F.market_symbol(_Ex(), "COTIUSDT") == "COTI/USDT:USDT"
     assert F.market_symbol(_Ex(), "BTC") == "BTC/USDT:USDT"
-    assert F.market_symbol(_Ex(), "SOL/USDT:USDT") == "SOL/USDT:USDT"
+    assert F.market_symbol(_Ex(), "BTC/USDT:USDT") == "BTC/USDT:USDT"
+    # A unified symbol this venue does NOT list is not a symbol here either.
+    # It used to be returned unchecked; its fetch then failed on every pass
+    # and 301 such rows sat open at the head of the settle queue (2026-10-01).
+    assert F.market_symbol(_Ex(), "SOL/USDT:USDT") is None
 
 
 def test_a_base_this_venue_does_not_list_resolves_to_nothing():

@@ -10,6 +10,7 @@ a perp AND Yahoo has enough history to compute a 200-day SMA. Signals on names
 that cannot be traded are noise, and a perp with no underlying history cannot
 be measured.
 """
+import atomic_io
 import json
 import os
 import time
@@ -234,7 +235,7 @@ def tick(client=None, now_ts: float = None) -> dict:
         state["readings"] = readings
         state["readings_ts"] = now_ts
     res["readings"] = len(readings or ())
-    tmp = f"{STATE_FILE}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f)
     os.replace(tmp, STATE_FILE)

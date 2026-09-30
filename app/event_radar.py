@@ -18,6 +18,7 @@ Every alert punches through quiet mode (force=True) on channel="events" — the
 shock cooldowns) persists in event_radar_state.json so a restart never
 re-alerts old news; the very first run only SEEDS the seen-set silently.
 """
+import atomic_io
 import json
 import os
 import re
@@ -103,7 +104,7 @@ def _save_state(state: dict) -> None:
     # mirrors these so the web shows what Telegram got.
     state["recent"] = [r for r in (state.get("recent") or [])
                        if r.get("ts", 0) >= cutoff][:30]
-    tmp = STATE_FILE + ".tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f)
     os.replace(tmp, STATE_FILE)

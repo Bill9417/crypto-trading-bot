@@ -16,6 +16,7 @@ COST IS SUBTRACTED, NOT ANNOTATED. Every stored row carries gross and net, at
 the same 0.31% taker round trip the backtest used, so the live number and the
 measured one are directly comparable instead of nearly comparable.
 """
+import atomic_io
 import json
 import os
 import statistics
@@ -44,7 +45,7 @@ def load(path: str = None) -> dict:
 
 def save(store: dict, path: str = None) -> None:
     p = path or STORE_FILE
-    tmp = f"{p}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(p)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(store, f)
     os.replace(tmp, p)

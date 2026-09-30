@@ -83,9 +83,10 @@ def _gone():
 def test_the_payload_carries_title_body_and_where_a_tap_goes(files):
     W.subscribe(SUB)
     fake = _Fake()
-    W.send_all("⭐ 供需區 做多 X", "進 1", "/coin/X", tag="zone:X:1", webpush=fake)
+    W.send_all("⭐ 供需區 做多 X", "進 1", "/coin/X", tag="zone:X:1", webpush=fake, ts=1_790_000_000)
     data = json.loads(fake.calls[0]["data"])
-    assert data == {"title": "⭐ 供需區 做多 X", "body": "進 1", "url": "/coin/X", "tag": "zone:X:1"}
+    assert data == {"title": "⭐ 供需區 做多 X", "body": "進 1", "url": "/coin/X", "tag": "zone:X:1",
+                    "kind": "info", "ts": 1_790_000_000_000}      # ts = the EVENT's time, ms
     assert fake.calls[0]["vapid_claims"]["sub"].startswith(("https://", "mailto:"))
 
 

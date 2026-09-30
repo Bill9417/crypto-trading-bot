@@ -26,6 +26,7 @@ Commands: /whale shows every tracked whale's live book; /whaleadd <addr> [label]
 and /whalerm <addr> curate the list (admin only). Address list persists in
 whale_addresses.json, per-address last-state in whale_state.json.
 """
+import atomic_io
 import json
 import os
 import re
@@ -102,7 +103,7 @@ def load_addresses() -> list:
 
 
 def _save_addresses(rows: list) -> None:
-    tmp = ADDR_FILE + ".tmp"
+    tmp = atomic_io.tmp_path(ADDR_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(rows, f, ensure_ascii=False, indent=2)
     os.replace(tmp, ADDR_FILE)
@@ -144,7 +145,7 @@ def _load_state() -> dict:
 
 
 def _save_state(state: dict) -> None:
-    tmp = STATE_FILE + ".tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f)
     os.replace(tmp, STATE_FILE)

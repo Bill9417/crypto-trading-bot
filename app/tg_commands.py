@@ -44,6 +44,7 @@ a reply storm (same pattern as event_radar's first-run seeding).
 No webhook needed: getUpdates long-polling works from behind NAT and nothing
 else consumes this bot's update queue.
 """
+import atomic_io
 import json
 import os
 import threading
@@ -106,7 +107,7 @@ def _load_state() -> dict:
 
 
 def _save_state(state: dict) -> None:
-    tmp = STATE_FILE + ".tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f)
     os.replace(tmp, STATE_FILE)

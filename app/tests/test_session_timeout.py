@@ -62,10 +62,12 @@ def test_login_issues_a_persistent_expiring_cookie(monkeypatch):
     client = APP.app.test_client()
     with client.session_transaction() as sess:
         sess["_csrf_token"] = "tok"
-    resp = client.post("/login", data={"username": "x", "password": "y",
+    # a password the new rule does not call guessable: "y" is refused from a
+    # new device before any session is made (login_guard / set_password)
+    resp = client.post("/login", data={"username": "x", "password": "Tr4ding-Moon-88",
                                        "csrf_token": "tok"})
     assert resp.status_code == 302
-    set_cookie = resp.headers.get("Set-Cookie", "")
+    set_cookie = next(h for h in resp.headers.getlist("Set-Cookie") if h.startswith("session="))
     assert "Max-Age" in set_cookie or "Expires" in set_cookie
 
 
@@ -80,7 +82,7 @@ def test_failed_login_does_not_mark_session_permanent(monkeypatch):
     resp = client.post("/login", data={"username": "x", "password": "wrong",
                                        "csrf_token": "tok"})
     assert resp.status_code == 200                 # re-renders the form, no redirect
-    set_cookie = resp.headers.get("Set-Cookie", "")
+    set_cookie = " ".join(h for h in resp.headers.getlist("Set-Cookie") if h.startswith("session="))
     assert "Max-Age" not in set_cookie and "Expires" not in set_cookie
 
 
@@ -163,11 +165,10 @@ def test_login_rotates_the_token_so_other_devices_lose_access(monkeypatch):
     user.session_token = "old-token"
     monkeypatch.setattr(_FakeQuery, "first", lambda _self: user)
     monkeypatch.setattr(APP, "login_user", lambda u, **kw: True)
-    APP._login_fails.clear()                      # not rate-limited by neighbours
     client = APP.app.test_client()
     with client.session_transaction() as sess:    # same CSRF idiom as above
         sess["_csrf_token"] = "tok"
-    resp = client.post("/login", data={"username": "u", "password": "p",
+    resp = client.post("/login", data={"username": "u", "password": "Tr4ding-Moon-88",
                                        "csrf_token": "tok"})
     assert resp.status_code == 302, f"login did not succeed: {resp.status_code}"
     assert user.session_token not in (None, "", "old-token"), \

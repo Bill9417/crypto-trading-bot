@@ -49,6 +49,7 @@ Meta app setup, if you want the automatic mode:
 
 Commands: python threads_post.py --url · --preview · --post (send now, once).
 """
+import atomic_io
 import json
 import os
 import re
@@ -122,7 +123,7 @@ def _load_state() -> dict:
 
 
 def _save_state(state: dict) -> None:
-    tmp = f"{STATE_FILE}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False)
     os.replace(tmp, STATE_FILE)

@@ -18,6 +18,7 @@ TWSE MIS realtime quotes (the same free endpoint the /stocks page uses,
 cached 60s). Quotes >30 min stale during the session = holiday → the whole
 day is skipped. /twnow answers with a live snapshot on demand.
 """
+import atomic_io
 import json
 import os
 import time
@@ -48,7 +49,7 @@ def _load_state() -> dict:
 
 
 def _save_state(state: dict) -> None:
-    tmp = STATE_FILE + ".tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False)
     os.replace(tmp, STATE_FILE)

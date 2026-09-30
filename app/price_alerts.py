@@ -16,6 +16,7 @@ Shared file: price_alerts.json (web writes, scanner reads+marks). Writes are
 atomic (tmp + os.replace), the same pattern every other cross-process JSON in
 this repo uses.
 """
+import atomic_io
 import json
 import os
 import time
@@ -38,7 +39,7 @@ def load_alerts() -> list:
 
 
 def save_alerts(alerts: list) -> None:
-    tmp = FILE + ".tmp"
+    tmp = atomic_io.tmp_path(FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump({"alerts": alerts}, f)
     os.replace(tmp, FILE)

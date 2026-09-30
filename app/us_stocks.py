@@ -54,6 +54,7 @@ lower than +1.34%.
 Data: Yahoo daily candles. Runs inside the strategy2_scanner loop; state in
 us_stocks_state.json.
 """
+import atomic_io
 import json
 import os
 import time
@@ -105,7 +106,7 @@ def _load_state() -> dict:
 
 
 def _save_state(state: dict) -> None:
-    tmp = f"{STATE_FILE}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False)
     os.replace(tmp, STATE_FILE)

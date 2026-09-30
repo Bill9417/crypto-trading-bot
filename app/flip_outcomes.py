@@ -21,6 +21,7 @@ blue sky +0.137R vs ceiling-nearby −0.261R, and that is exactly the claim
 forward data needs to confirm or kill. Pooled into one number it cannot do
 either.
 """
+import atomic_io
 import json
 import os
 import time
@@ -53,7 +54,7 @@ def load(path: str = None) -> dict:
 
 def save(store: dict, path: str = None) -> None:
     p = path or STORE_FILE
-    tmp = f"{p}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(p)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(store, f)
     os.replace(tmp, p)

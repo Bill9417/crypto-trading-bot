@@ -30,12 +30,9 @@ def _post(c, username, password):
 
 def test_each_outcome_is_logged_with_its_reason_and_never_the_password(capsys):
     c = _client()
-    try:
-        assert _post(c, "probe-login", PW).status_code == 302
-        _post(_client(), "probe-login", "nope-" + PW)
-        _post(_client(), "nobody-here", PW)
-    finally:
-        APP._login_fails.clear()
+    assert _post(c, "probe-login", PW).status_code == 302
+    _post(_client(), "probe-login", "nope-" + PW)
+    _post(_client(), "nobody-here", PW)
     out = capsys.readouterr().out
     assert "[login] ok user=pr***" in out
     assert "[login] FAILED user=pr***" in out and "(wrong password)" in out
@@ -45,12 +42,10 @@ def test_each_outcome_is_logged_with_its_reason_and_never_the_password(capsys):
 
 
 def test_a_lockout_says_so(capsys):
+    import login_guard
     c = _client()
-    try:
-        for _ in range(APP.LOGIN_MAX_FAILS):
-            APP._record_login_fail("127.0.0.1")
-        r = _post(c, "probe-login", PW)
-        assert r.status_code == 429
-    finally:
-        APP._login_fails.clear()
+    for i in range(login_guard.IP_MAX):                 # this address, many names
+        login_guard.failure("127.0.0.1", f"someone-{i}")
+    r = _post(c, "probe-login", PW)
+    assert r.status_code == 429 and r.headers.get("Retry-After")
     assert "[login] BLOCKED" in capsys.readouterr().out

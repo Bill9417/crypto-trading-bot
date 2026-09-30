@@ -39,6 +39,7 @@ the freshest US read before Monday's TW open.
 Failure-safe throughout: a Yahoo outage logs and retries on the next sweep,
 never raises into the scanner loop.
 """
+import atomic_io
 import json
 import os
 import threading
@@ -94,7 +95,7 @@ def _load_state() -> dict:
 
 
 def _save_state(state: dict) -> None:
-    tmp = STATE_FILE + ".tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False)
     os.replace(tmp, STATE_FILE)

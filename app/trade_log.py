@@ -27,6 +27,7 @@ from the moment it is switched on, and every variant computed here is honest
 only about signals recorded after that point. `since` is reported on the page
 for exactly this reason.
 """
+import atomic_io
 import json
 import os
 import time
@@ -89,7 +90,7 @@ def load(path: str = None) -> dict:
 
 def save(store: dict, path: str = None) -> None:
     p = path or STORE_FILE
-    tmp = f"{p}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(p)
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(store, f, ensure_ascii=False)

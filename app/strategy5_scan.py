@@ -10,6 +10,7 @@ One position per coin at a time — a coin that stays under RSI 30 for six hours
 would otherwise book twenty-four overlapping trades off one dip and the record
 would count that afternoon twenty-four times.
 """
+import atomic_io
 import os
 import time
 
@@ -146,7 +147,7 @@ def tick(client=None, now_ts: float = None) -> dict:
         state["readings"] = readings
         state["readings_ts"] = now_ts
     res["readings"] = len(readings or ())
-    tmp = f"{STATE_FILE}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f)
     os.replace(tmp, STATE_FILE)

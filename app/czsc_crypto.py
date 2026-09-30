@@ -65,6 +65,7 @@ page, and it is not a trade recommendation.
 So the board leads with the reading (每個幣現在在哪) and marks 三買/三賣 as
 events, with the measurement above in the drawer. It never says "buy".
 """
+import atomic_io
 import os
 import time
 
@@ -291,7 +292,7 @@ def save_state(state: dict) -> None:
     crash mid-dump leaves a half-file that no longer parses — which already
     happened to a candle cache in this repo when two writers raced."""
     import json
-    tmp = f"{STATE_FILE}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(state, f, ensure_ascii=False)

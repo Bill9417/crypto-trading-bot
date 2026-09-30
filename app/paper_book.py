@@ -28,6 +28,7 @@ WHAT STILL LIVES PER STRATEGY: the docstring carrying that rule's measured
 numbers, its cost assumption, and the three callables below. Those are the
 things that genuinely differ; everything else is here.
 """
+import atomic_io
 import json
 import os
 import statistics
@@ -80,7 +81,7 @@ class Book:
 
     def save(self, store: dict, path: str = None) -> None:
         p = path or self.store_file
-        tmp = f"{p}.{os.getpid()}.tmp"
+        tmp = atomic_io.tmp_path(p)
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(store, f)
         os.replace(tmp, p)      # atomic: a crash mid-write cannot truncate it

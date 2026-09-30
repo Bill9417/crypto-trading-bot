@@ -36,6 +36,7 @@ will keep winning. Past PnL on a leaderboard is survivorship-heavy — the same
 40k rows contain everyone who blew up and stopped trading. This ranks who is
 big, active and historically profitable. That is a watchlist, not a signal.
 """
+import atomic_io
 import json
 import os
 import time
@@ -195,7 +196,7 @@ def _read_cache():
 
 
 def _write_cache(rows):
-    tmp = f"{CACHE_FILE}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(CACHE_FILE)
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"ts": time.time(), "rows": rows}, f, ensure_ascii=False)

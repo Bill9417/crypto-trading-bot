@@ -36,6 +36,7 @@ modes, so they must never inherit what we learned about the owner's account —
 copy_engine namespaces its keys as "<uid>@<symbol>" (see scope_key). The owner's
 own engines pass the plain ccxt symbol.
 """
+import atomic_io
 import json
 import os
 import threading
@@ -87,7 +88,7 @@ def learn(symbol: str, mode: str) -> None:
             return
         modes[str(symbol)] = mode
         try:
-            tmp = STATE_FILE + ".tmp"
+            tmp = atomic_io.tmp_path(STATE_FILE)
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(modes, f)
             os.replace(tmp, STATE_FILE)

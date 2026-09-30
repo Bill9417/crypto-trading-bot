@@ -19,6 +19,7 @@ the sent keys. The suite can never write them, and never sends.
 Sending runs in a background thread: a slow push service must not stall the
 sweep that found the signal.
 """
+import atomic_io
 import base64
 import json
 import os
@@ -31,7 +32,10 @@ INSTANCE = os.path.join(HERE, "instance")
 KEYS_FILE = os.path.join(INSTANCE, "vapid_keys.json")
 SUBS_FILE = os.path.join(INSTANCE, "push_subs.json")
 SENT_FILE = os.path.join(INSTANCE, "push_sent.json")
+LOG_FILE = os.path.join(INSTANCE, "push_log.json")
 _DEFAULTS = (KEYS_FILE, SUBS_FILE, SENT_FILE)
+_DEFAULT_LOG_FILE = LOG_FILE
+LOG_KEEP = 100
 DEDUPE_SEC = float(os.getenv("PUSH_DEDUPE_SEC", str(6 * 3600)))
 TTL_SEC = int(os.getenv("PUSH_TTL_SEC", "3600"))   # a signal an hour late is noise
 _LOCK = threading.Lock()
@@ -55,7 +59,7 @@ def _read(path, default):
 
 def _write(path, data) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = f"{path}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(path)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f)
     os.chmod(tmp, 0o600)
@@ -86,15 +90,22 @@ def keys() -> dict:
 
 
 # ── subscriptions ───────────────────────────────────────────────────────────
-def subscribe(sub: dict, user_id=None, ua: str = "") -> bool:
+def subscribe(sub: dict, user_id=None, ua: str = "", lang: str = None) -> bool:
+    """Add or refresh one phone. `lang` is the site language that phone is
+    using ("zh"/"en"): its notifications are written in it, as every page is
+    (i18n-two-way). A refresh without one keeps what was stored."""
     ep = (sub or {}).get("endpoint")
     k = (sub or {}).get("keys") or {}
     if not (isinstance(ep, str) and ep.startswith("https://") and k.get("p256dh") and k.get("auth")):
         return False
     with _LOCK:
-        subs = [s for s in _read(SUBS_FILE, []) if s.get("endpoint") != ep]
+        old = _read(SUBS_FILE, [])
+        prev = next((s for s in old if s.get("endpoint") == ep), {})
+        subs = [s for s in old if s.get("endpoint") != ep]
         subs.append({"endpoint": ep, "keys": {"p256dh": k["p256dh"], "auth": k["auth"]},
-                     "user_id": user_id, "ua": (ua or "")[:120], "created": time.time()})
+                     "user_id": user_id, "ua": (ua or "")[:120],
+                     "lang": lang if lang in ("zh", "en") else (prev.get("lang") or "zh"),
+                     "created": prev.get("created") or time.time()})
         if _live():
             _write(SUBS_FILE, subs)
     return True
@@ -133,7 +144,28 @@ def _claims_sub() -> str:
     return base if base.startswith("https://") else "https://wolfscanner.local"
 
 
-def _send_one(sub: dict, payload: str, k: dict, webpush=None) -> str:
+# ── how each kind of message travels ───────────────────────────────────────
+# urgency  Web Push "Urgency": "high" is delivered to a sleeping phone at once;
+#          "normal" may wait for the phone to wake.
+# ttl      how long the push service holds it for a phone that is off. A
+#          trade alert an hour late is noise; "the site went down" is still
+#          worth reading at breakfast.
+# Messages with a `topic` REPLACE an undelivered one with the same topic, so a
+# phone that was off through "down → back up" wakes to the latest state, not
+# to a stale alarm followed by its all-clear.
+KINDS = {
+    "trade":    {"urgency": "high", "ttl": TTL_SEC},
+    "gate":     {"urgency": "normal", "ttl": 24 * 3600},
+    "outage":   {"urgency": "high", "ttl": 12 * 3600},
+    "recovery": {"urgency": "normal", "ttl": 12 * 3600},
+    "security": {"urgency": "high", "ttl": 24 * 3600},
+    "test":     {"urgency": "high", "ttl": 600},
+    "info":     {"urgency": "normal", "ttl": TTL_SEC},
+}
+
+
+def _send_one(sub: dict, payload: str, k: dict, webpush=None, ttl: int = None,
+              headers: dict = None) -> str:
     """'ok' | 'gone' (the phone unsubscribed or reinstalled) | 'error'."""
     if webpush is None:
         from pywebpush import webpush as _wp, WebPushException
@@ -146,7 +178,8 @@ def _send_one(sub: dict, payload: str, k: dict, webpush=None) -> str:
             # Apple's first send here was refused (403 BadJwtToken) until
             # both this and a real `sub` were set.
             vapid_claims={"sub": _claims_sub(), "exp": int(time.time()) + 3600},
-            ttl=TTL_SEC, timeout=10)
+            ttl=TTL_SEC if ttl is None else ttl, timeout=10,
+            **({"headers": headers} if headers else {}))
         return "ok"
     except WebPushException as exc:
         code = getattr(getattr(exc, "response", None), "status_code", None)
@@ -159,10 +192,32 @@ def _send_one(sub: dict, payload: str, k: dict, webpush=None) -> str:
         return "error"
 
 
-def send_all(title: str, body: str, url: str = "/", tag: str = None,
-             webpush=None) -> dict:
+def _payload(sub: dict, title, body, url, tag, texts, kind, ts) -> str:
+    lang = sub.get("lang") if sub.get("lang") in ("zh", "en") else "zh"
+    t, b = (texts or {}).get(lang) or (texts or {}).get("zh") or (title, body)
+    return json.dumps({"title": t, "body": b, "url": url, "tag": tag or url,
+                       "kind": kind, "ts": int((ts or time.time()) * 1000)},
+                      ensure_ascii=False)
+
+
+def _headers(kind: str, topic: str = None) -> dict:
+    h = {"Urgency": KINDS.get(kind, KINDS["info"])["urgency"]}
+    if topic:
+        # RFC 8030: at most 32 characters of the URL-safe base64 alphabet.
+        h["Topic"] = "".join(c for c in topic if c.isalnum() or c in "-_")[:32]
+    return h
+
+
+def send_all(title: str = "", body: str = "", url: str = "/", tag: str = None,
+             webpush=None, *, texts: dict = None, kind: str = "info",
+             ts: float = None, topic: str = None) -> dict:
     """Synchronous fan-out to every subscription. Drops the ones the push
-    service says are gone."""
+    service says are gone.
+
+    `texts` = {"zh": (title, body), "en": (title, body)}: each phone gets the
+    language it uses; `title`/`body` are the fallback. `ts` is WHEN THE EVENT
+    HAPPENED, shown as the notification's time — a push held for a phone that
+    was off must not look as if it just happened."""
     out = {"ok": 0, "gone": 0, "error": 0}
     if not _live():
         return out
@@ -170,17 +225,49 @@ def send_all(title: str, body: str, url: str = "/", tag: str = None,
     if not subs:
         return out
     k = keys()
-    payload = json.dumps({"title": title, "body": body, "url": url,
-                          "tag": tag or url}, ensure_ascii=False)
+    cfg = KINDS.get(kind, KINDS["info"])
     gone = []
     for s in subs:
-        r = _send_one(s, payload, k, webpush)
+        r = _send_one(s, _payload(s, title, body, url, tag, texts, kind, ts), k, webpush,
+                      ttl=cfg["ttl"], headers=_headers(kind, topic))
         out[r] += 1
         if r == "gone":
             gone.append(s["endpoint"])
     for ep in gone:
         unsubscribe(ep)
+    _log(kind, (texts or {}).get("zh", (title, body))[0] or title, out, url)
     return out
+
+
+# ── what was sent, and whether it arrived ───────────────────────────────────
+# A notification that never shows up and one that was never sent look the same
+# from the phone. The last LOG_KEEP sends, with what the push service answered
+# for each, are listed on /health.
+def _log_path():
+    if "pytest" in sys.modules and LOG_FILE == _DEFAULT_LOG_FILE:
+        return None
+    return LOG_FILE
+
+
+def _log(kind: str, title: str, result: dict, url: str = "/") -> None:
+    p = _log_path()
+    if not p:
+        return
+    with _LOCK:
+        rows = _read(p, [])
+        rows = (rows if isinstance(rows, list) else [])[-(LOG_KEEP - 1):]
+        rows.append({"ts": round(time.time(), 1), "kind": kind, "title": (title or "")[:80],
+                     "url": url, **result})
+        try:
+            _write(p, rows)
+        except OSError:
+            pass
+
+
+def recent_log(limit: int = 20) -> list:
+    p = _log_path()
+    rows = _read(p, []) if p else []
+    return list(reversed(rows[-limit:])) if isinstance(rows, list) else []
 
 
 def _seen(key: str, now: float) -> bool:
@@ -197,7 +284,8 @@ def _seen(key: str, now: float) -> bool:
 
 
 def notify_once(key: str, title: str, body: str, url: str = "/",
-                now: float = None, background: bool = True) -> bool:
+                now: float = None, background: bool = True, *,
+                texts: dict = None, kind: str = "trade") -> bool:
     """One signal to every subscribed phone, once. Never raises."""
     try:
         if not _live() or not count():
@@ -205,25 +293,34 @@ def notify_once(key: str, title: str, body: str, url: str = "/",
         now = now if now is not None else time.time()
         if _seen(key, now):
             return False
+        kw = {"texts": texts, "kind": kind, "ts": now}
         if background:
-            threading.Thread(target=send_all, args=(title, body, url, key),
+            threading.Thread(target=send_all, args=(title, body, url, key), kwargs=kw,
                              name="web-push", daemon=True).start()
         else:
-            send_all(title, body, url, key)
+            send_all(title, body, url, key, **kw)
         return True
     except Exception as exc:  # noqa: BLE001 — a push never costs a signal
         print(f"[push] notify failed: {exc}")
         return False
 
 
-def send_to(endpoint: str, title: str, body: str, url: str = "/", webpush=None) -> str:
+def send_to(endpoint: str, title: str = "", body: str = "", url: str = "/", webpush=None, *,
+            texts: dict = None, kind: str = "test") -> str:
     """One notification to one subscription — the 「測試」 button. 'ok' |
     'gone' | 'error' | 'unknown' (not subscribed)."""
     sub = next((s for s in _read(SUBS_FILE, []) if s.get("endpoint") == endpoint), None)
     if not sub or not _live():
         return "unknown"
-    r = _send_one(sub, json.dumps({"title": title, "body": body, "url": url,
-                                   "tag": "wolf-test"}, ensure_ascii=False), keys(), webpush)
+    r = _send_one(sub, _payload(sub, title, body, url, "wolf-test", texts, kind, None), keys(),
+                  webpush, ttl=KINDS.get(kind, KINDS["info"])["ttl"], headers=_headers(kind))
     if r == "gone":
         unsubscribe(endpoint)
+    _log(kind, (texts or {}).get("zh", (title, body))[0] or title,
+         {"ok": int(r == "ok"), "gone": int(r == "gone"), "error": int(r == "error")}, url)
     return r
+
+
+def language_of(endpoint: str) -> str:
+    sub = next((s for s in _read(SUBS_FILE, []) if s.get("endpoint") == endpoint), None)
+    return (sub or {}).get("lang") or "zh"

@@ -36,6 +36,7 @@ reported honestly — this repo has already found 46 of 48 high-win-rate setups
 losing money, and "it looks right on the chart" is precisely the evidence that
 finding invalidates.
 """
+import atomic_io
 import os
 
 # ── shape parameters ─────────────────────────────────────────────────────────
@@ -517,7 +518,7 @@ def save_short_state(rows: list, now: float = None) -> None:
     keep.sort(key=lambda r: -float(r.get("seen_ts") or 0))
     payload = {"rows": keep[:SHORT_MAX_KEEP], "ts": now,
                "measured": MEASURED_SHORT}
-    tmp = f"{SHORT_STATE_FILE}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(SHORT_STATE_FILE)
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(payload, f, ensure_ascii=False)

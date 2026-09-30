@@ -22,6 +22,7 @@ evaluated (signal_outcomes.json didn't exist after 3 days live). Every tick
 now SNAPSHOTS new signals into this module's own state first; evaluation
 reads the snapshot, not the page feed, so page retention can't starve it.
 """
+import atomic_io
 import json
 import os
 import time
@@ -50,7 +51,7 @@ def _load_state() -> dict:
 
 
 def _save_state(state: dict) -> None:
-    tmp = STATE_FILE + ".tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False)
     os.replace(tmp, STATE_FILE)

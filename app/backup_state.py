@@ -7,6 +7,7 @@ file used to mean starting that feature from zero. Now the first sweep of
 each day zips them into backups/state-YYYY-MM-DD.zip (kept KEEP days,
 gitignored). Restore = unzip over app/ while the stack is stopped.
 """
+import atomic_io
 import glob
 import os
 import zipfile
@@ -42,7 +43,7 @@ def make_backup(dest_dir: str, files: list, date_str: str) -> str:
     path = os.path.join(dest_dir, f"state-{date_str}.zip")
     if os.path.exists(path):
         return path
-    tmp = path + ".tmp"
+    tmp = atomic_io.tmp_path(path)
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
         for f in files:
             try:

@@ -13,6 +13,7 @@ Each record:
 
 Secrets are encrypted via copy_vault before they ever reach disk.
 """
+import atomic_io
 import json
 import os
 import threading
@@ -45,7 +46,7 @@ def _load() -> list:
 
 
 def _save(rows: list) -> None:
-    tmp = STORE_FILE + ".tmp"
+    tmp = atomic_io.tmp_path(STORE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(rows, f, ensure_ascii=False)
     os.replace(tmp, STORE_FILE)

@@ -47,9 +47,13 @@ WHAT IS AND IS NOT CLAIMED
     did not move, which is this repo's most-repeated bug.
   · Nothing here is a p-value.
 """
+import atomic_io
+import contextlib
+import fcntl
 import json
 import os
 import statistics as _st
+import threading
 import time
 
 _DIR = os.path.dirname(os.path.abspath(__file__))
@@ -110,18 +114,71 @@ def _blank() -> dict:
     return {"rows": [], "since": time.time()}
 
 
+# ── one writer at a time ────────────────────────────────────────────────────
+# Four threads of the S2 scanner write this file (the sweep, the OI radar, the
+# whale tracker, the watchlist) and each did load → append → save with no lock.
+# Two overlapping saves shared one temp name, interleaved inside it, and moved
+# the result into place; load() could not parse it, answered "empty", and the
+# next save made that permanent. The ledger was wiped that way on 2026-09-21,
+# 09-23 and 09-28 (see atomic_io). Hold this across any load → change → save:
+# a thread lock for this process, an flock for the others (the restore tool).
+_TLOCK = threading.RLock()
+_DEPTH = threading.local()
+
+
+@contextlib.contextmanager
+def locked(path: str = None):
+    with _TLOCK:
+        depth = getattr(_DEPTH, "n", 0)
+        fh = None
+        if depth == 0:                       # flock is per open file: take it once
+            fh = open((path or STORE_FILE) + ".lock", "a+")
+            fcntl.flock(fh, fcntl.LOCK_EX)
+        _DEPTH.n = depth + 1
+        try:
+            yield
+        finally:
+            _DEPTH.n = depth
+            if fh is not None:
+                fcntl.flock(fh, fcntl.LOCK_UN)
+                fh.close()
+
+
 def load(path: str = None) -> dict:
+    p = path or STORE_FILE
     try:
-        with open(path or STORE_FILE, encoding="utf-8") as f:
+        with open(p, encoding="utf-8") as f:
             d = json.load(f) or {}
-    except Exception:  # noqa: BLE001 — a missing ledger is an empty ledger
+    except FileNotFoundError:
+        return _blank()                      # a missing ledger is an empty ledger
+    except ValueError as exc:
+        # An UNREADABLE ledger is not an empty one. Answering "empty" here is
+        # what turned one bad write into three wiped records: the next save
+        # wrote the blank over the evidence. Set the file aside for recovery
+        # and start clean, loudly.
+        bad = f"{p}.corrupt-{int(time.time())}"
+        try:
+            os.replace(p, bad)
+        except OSError:
+            pass
+        print(f"[followthrough] ledger unreadable ({exc}) — kept as {os.path.basename(bad)}")
         return _blank()
+    except OSError as exc:
+        # Could not READ it (not "it is bad"): never let a save follow.
+        print(f"[followthrough] ledger not readable right now: {exc}")
+        d = _blank()
+        d["_unreadable"] = True
+        return d
     d.setdefault("rows", [])
     d.setdefault("since", time.time())
     return d
 
 
 def save(store: dict, path: str = None) -> None:
+    if store.get("_unreadable"):
+        print("[followthrough] not saving: the ledger could not be read, and a "
+              "blank written over it would erase it")
+        return
     rows = store.get("rows") or []
     if len(rows) > KEEP:
         # Settled rows go first; an unsettled row still owes an answer.
@@ -131,7 +188,7 @@ def save(store: dict, path: str = None) -> None:
         store["rows"] = (settled[len(rows) - KEEP:] + live) if len(live) < KEEP \
             else live[-KEEP:]
     p = path or STORE_FILE
-    tmp = f"{p}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(p)
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(store, f)
@@ -174,8 +231,17 @@ def note(kind: str, symbol: str, px: float, direction: int,
     if not px or px <= 0 or not symbol:
         return False           # no anchor price = nothing to measure against
     ts = float(ts if ts is not None else time.time())
-    own = store is None
-    store = load() if own else store
+    if store is not None:
+        return _append(store, kind, symbol, px, direction, ts, meta, tag)
+    with locked():
+        store = load()
+        added = _append(store, kind, symbol, px, direction, ts, meta, tag)
+        if added:
+            save(store)
+        return added
+
+
+def _append(store, kind, symbol, px, direction, ts, meta, tag) -> bool:
     k = key_of(kind, symbol, ts, tag)
     if any(r.get("key") == k for r in store["rows"]):
         return False           # same coin, same detector, same hour
@@ -184,8 +250,6 @@ def note(kind: str, symbol: str, px: float, direction: int,
         "dir": int(direction), "ts": ts, "meta": meta or {},
         "done": False, "bars": None,
     })
-    if own:
-        save(store)
     return True
 
 
@@ -308,9 +372,16 @@ def market_symbol(client, sym: str):
     """
     if not sym:
         return None
-    if "/" in sym:
-        return sym
     markets, by_id = _markets(client)
+    if "/" in sym:
+        # A unified symbol still has to be LISTED on this venue. Returning it
+        # unchecked made every Binance-only coin (SPELL, DOGS, …) fail its
+        # price fetch on every pass and stay open forever — and since the
+        # settler takes the OLDEST open rows first, 301 of them sat at the
+        # head of the queue on 2026-10-01 while new alerts waited behind them.
+        # Unknown markets (they failed to load) still get the old benefit of
+        # the doubt.
+        return sym if (not markets or sym in markets) else None
     hit = by_id.get(sym)
     if hit:
         # ccxt maps an id to a LIST when several markets share it (spot and
@@ -372,7 +443,7 @@ def settle(client=None, store: dict = None, now_ts: float = None) -> dict:
     store = load() if own else store
     pending = [r for r in store["rows"] if _due(r, now_ts)]
     pending.sort(key=lambda r: r["ts"])
-    out = {"checked": 0, "settled": 0, "errors": 0, "pending": len(pending)}
+    out = {"checked": 0, "settled": 0, "errors": 0, "unlisted": 0, "pending": len(pending)}
     if not pending:
         return out
     if client is None:
@@ -380,6 +451,7 @@ def settle(client=None, store: dict = None, now_ts: float = None) -> dict:
         client = X.client()
 
     by_sym: dict = {}
+    touched: list = []
     for r in pending[:MAX_SETTLE_PER_TICK]:
         m = market_symbol(client, r.get("symbol"))
         if not m:
@@ -390,7 +462,11 @@ def settle(client=None, store: dict = None, now_ts: float = None) -> dict:
                 r[f"r_{hh:g}h_x"] = True
             r["done"] = True
             r["unlisted"] = True
-            out["errors"] += 1
+            # Counted apart from errors: a coin this venue does not list is a
+            # known, final answer, and lumping it in made every pass read
+            # "errors 1" while nothing was wrong.
+            out["unlisted"] += 1
+            touched.append(r)
             continue
         r["msym"] = m          # resolved once, so a card can show COTI not COTIUSDT
         by_sym.setdefault(m, []).append(r)
@@ -399,13 +475,15 @@ def settle(client=None, store: dict = None, now_ts: float = None) -> dict:
         try:
             k = _ohlcv(client, sym, BARS)
             bars = [(int(b[0]) / 1000.0, float(b[4])) for b in k]
-        except Exception:  # noqa: BLE001 — one dead symbol never stops a settle
+        except Exception as exc:  # noqa: BLE001 — one dead symbol never stops a settle
+            print(f"[followthrough] {sym}: price fetch failed: {str(exc)[:120]}")
             out["errors"] += 1
             continue
         finally:
             time.sleep(PACE_S)
         for r in rows:
             out["checked"] += 1
+            touched.append(r)
             try:
                 if _score_row(r, bars, now_ts):
                     r["done"] = True
@@ -413,8 +491,19 @@ def settle(client=None, store: dict = None, now_ts: float = None) -> dict:
             except Exception as exc:  # noqa: BLE001
                 print(f"[followthrough] {sym}: {exc}")
                 out["errors"] += 1
-    if own:
-        save(store)
+    if own and touched:
+        # The fetches above take seconds and ran on a SNAPSHOT, off the lock,
+        # so an alert being recorded never waits on them. The answers are
+        # merged into a fresh load: saving the snapshot itself would erase
+        # every row appended while the prices were being fetched.
+        with locked():
+            fresh = load()
+            by_key = {r.get("key"): r for r in fresh["rows"]}
+            for r in touched:
+                cur = by_key.get(r.get("key"))
+                if cur is not None:
+                    cur.update(r)            # the settler only ever ADDS fields
+            save(fresh)
     return out
 
 
@@ -553,6 +642,10 @@ def board(store: dict = None, hours: float = None) -> dict:
     kinds.sort(key=lambda s: (-(s["n"] or 0), s["key"]))
     return {
         "since": store.get("since"),
+        # Spans the record does NOT cover, and why (labs/restore_followthrough):
+        # a restored record that hid its holes would claim a completeness it
+        # does not have.
+        "gaps": store.get("gaps") or [],
         "total": len(store["rows"]),
         "horizons": list(HORIZONS),
         "hours": hours if hours is not None else max(HORIZONS),

@@ -61,6 +61,7 @@ Wired into bot.py's existing 1-minute scheduler (self-throttled to hourly
 here) exactly like s1_bybit_mirror.guardian_tick() — try/except-wrapped at
 the call site so a bug in here can never touch a real trade.
 """
+import atomic_io
 import json
 import os
 import time
@@ -109,7 +110,7 @@ def _load() -> dict:
 
 
 def _save(state: dict) -> None:
-    tmp = STATE_FILE + ".tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f)
     os.replace(tmp, STATE_FILE)

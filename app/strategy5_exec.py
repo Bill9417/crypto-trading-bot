@@ -36,6 +36,7 @@ THREE THINGS DIFFER FROM THE PAPER RULE, all measured, all deliberate:
 THE EXIT IS THE STRATEGY. A position is closed at market 24h after its signal
 bar, by guardian_tick(). If that does not run, the -20% stop is all there is.
 """
+import atomic_io
 import os
 import time
 
@@ -95,7 +96,7 @@ def _load() -> dict:
 
 def _save(state: dict) -> None:
     import json
-    tmp = f"{STATE_FILE}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f)
     os.replace(tmp, STATE_FILE)

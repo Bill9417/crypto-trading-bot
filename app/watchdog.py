@@ -8,6 +8,7 @@ process), and a ✅ recovery note when it comes back. If BOTH scanners die at
 once nobody is left to bark — that residual risk is accepted; the /health
 page still shows it.
 """
+import atomic_io
 import contextlib
 import fcntl
 import json
@@ -152,7 +153,7 @@ def _save_state(state: dict) -> None:
     # it aborted the rest of that sweep's watchdog pass, so an alert could be
     # skipped by a coin flip. A per-process temp file cannot collide, and
     # os.replace stays atomic.
-    tmp = f"{STATE_FILE}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(state, f)
@@ -460,12 +461,17 @@ def stale_feeds(now: float, base: str = None) -> list:
     return out
 
 
-def _phone(title: str, body: str) -> None:
-    """📲 The same alert to the owner's phone (web_push). A phone that is
-    off or unsubscribed costs nothing; this never raises into the watchdog."""
+def _phone(stage: str, name: str, since: float = None, **kw) -> None:
+    """📲 The same alert to the owner's phone, in words (phone_notes): WHAT
+    stopped, WHEN, and what is already being done — and on recovery, for how
+    long it was down. A phone that is off or unsubscribed costs nothing; this
+    never raises into the watchdog."""
     try:
-        import web_push
-        web_push.send_all(title, body, "/health", tag="wolf-watchdog")
+        import phone_notes
+        if stage == "down":
+            phone_notes.watchdog_down(name, since, **kw)
+        else:
+            phone_notes.watchdog_up(name, since)
     except Exception as exc:  # noqa: BLE001
         print(f"[watchdog] phone push failed: {exc}")
 
@@ -478,6 +484,15 @@ def _tick(self_name: str) -> list:
     state["last_check"] = now
 
     rotate_logs()                                # bounded logs, same 5-min cadence
+    try:
+        # Temp files are uniquely named now (atomic_io), so one orphaned by a
+        # write that died mid-way is never overwritten by the next save.
+        _here = os.path.dirname(os.path.abspath(__file__))
+        gone = atomic_io.sweep_stale([_here, os.path.join(_here, "instance")])
+        if gone:
+            print(f"[watchdog] removed {len(gone)} stale temp file(s)")
+    except Exception as exc:  # noqa: BLE001 — housekeeping never stops the sweep
+        print(f"[watchdog] temp sweep failed: {exc}")
 
     try:
         ps_text = _ps()
@@ -532,6 +547,10 @@ def _tick(self_name: str) -> list:
     alerted = []
     last_alert = state.get("last_alert") or {}
     was_down = set(state.get("down") or [])
+    # When each problem STARTED, so the recovery can say how long it lasted.
+    down_since = {k: v for k, v in (state.get("down_since") or {}).items() if k in was_down}
+    for name in down:
+        down_since.setdefault(name, now)
 
     # Repair BEFORE alerting, so the message can say a fix is already running
     # instead of handing the owner a command we were about to run anyway.
@@ -566,7 +585,8 @@ def _tick(self_name: str) -> list:
                 if name == PUBLIC_KEY and pub else
                 f"🚨 看門狗: {name} ({_label(name)}) 已停止運行!\n重啟:  {fix}",
                 force=True, channel="private")
-            _phone(f"🚨 {_label(name)}", f"{name} 停止運行 — 點開看系統健康")
+            _phone("down", name, down_since.get(name, now),
+                   public=pub if name == PUBLIC_KEY else None, fixing=fixing)
             print(f"[watchdog] ALERT: {name} is down")
     # Recovery is only claimable for things still being WATCHED. Turning a
     # check off drops its name from `down`, which is indistinguishable from the
@@ -583,7 +603,7 @@ def _tick(self_name: str) -> list:
         telegram_utils.send_message(
             f"✅ 看門狗: {name} ({_label(name)}) 已恢復運行",
             force=True, channel="private")
-        _phone(f"✅ {_label(name)}", f"{name} 已恢復運行")
+        _phone("up", name, down_since.pop(name, None))
         print(f"[watchdog] recovered: {name}")
 
     # New code waiting to run. Deliberately after the down/recovery pass and
@@ -598,6 +618,7 @@ def _tick(self_name: str) -> list:
             print(f"[watchdog] stale check failed: {exc}")
 
     state["down"] = down
+    state["down_since"] = {k: v for k, v in down_since.items() if k in down}
     state["last_alert"] = last_alert
     _save_state(state)
     return alerted

@@ -55,6 +55,7 @@ and the accountability review below work on the day this ships. The 台股
 outcome ledger shipped with a scorecard that read 0/0 forever because it had
 to accumulate its own history first ([[tw-outcome-ledger]]); this does not.
 """
+import atomic_io
 import datetime as dt
 import json
 import os
@@ -621,7 +622,7 @@ def load(path: str = None) -> dict:
 
 
 def save(state: dict, path: str = None) -> None:
-    tmp = (path or STATE_FILE) + ".tmp"
+    tmp = atomic_io.tmp_path(path or STATE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False, separators=(",", ":"))
     os.replace(tmp, path or STATE_FILE)

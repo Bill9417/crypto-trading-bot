@@ -39,6 +39,7 @@ today before then returns 很抱歉，沒有符合條件的資料 rather than a 
 figure — which is the right behaviour and the reason this never reads a
 half-finished day.
 """
+import atomic_io
 import datetime as dt
 import json
 import os
@@ -136,7 +137,7 @@ def load_cache(path: str = None) -> dict:
 
 def save_cache(cache: dict, path: str = None) -> None:
     p = path or CACHE_FILE
-    tmp = f"{p}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(p)
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(cache, f, ensure_ascii=False)

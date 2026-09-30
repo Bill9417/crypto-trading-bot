@@ -21,6 +21,7 @@ the per-trade emergency stop still protects each position, and blocking a
 live engine on an API blip would be the worse failure mode.
 Kill switch: set both limits to 0.
 """
+import atomic_io
 import json
 import os
 import time
@@ -98,7 +99,7 @@ def halted() -> dict | None:
 
 
 def set_halt(reason: str) -> None:
-    tmp = HALT_FILE + ".tmp"
+    tmp = atomic_io.tmp_path(HALT_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump({"halted": True, "reason": reason, "ts": time.time()}, f,
                   ensure_ascii=False)

@@ -15,6 +15,7 @@ trade is then attributed by asking which interval covers its close time.
 Every write is fail-soft. A ledger line is bookkeeping; losing one must never
 interfere with a real order.
 """
+import atomic_io
 import json
 import os
 import time
@@ -55,7 +56,7 @@ def _load() -> dict:
 
 
 def _save(state: dict) -> None:
-    tmp = LEDGER_FILE + ".tmp"
+    tmp = atomic_io.tmp_path(LEDGER_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False)
     os.replace(tmp, LEDGER_FILE)

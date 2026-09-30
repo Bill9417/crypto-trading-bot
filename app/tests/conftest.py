@@ -40,6 +40,17 @@ os.environ["WOLF_USERS_DB_URI"] = "sqlite:///" + os.path.join(_TEST_DB_DIR, "use
 os.environ["WOLF_SIGNALS_DB_URI"] = "sqlite:///" + os.path.join(_TEST_DB_DIR, "signals.db")
 
 
+@pytest.fixture(autouse=True)
+def _fresh_login_guard():
+    """Every test starts from an empty login guard. Its counters live for the
+    whole process (in memory under pytest — it never touches the real file),
+    so one test's failed logins would otherwise rate-limit the next test."""
+    import login_guard
+    login_guard.reset_for_tests()
+    yield
+    login_guard.reset_for_tests()
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _seed_test_user():
     """Tables + the admin row (id 1) that signed-in page tests assume."""
@@ -354,6 +365,34 @@ def _no_live_side_effects(request, monkeypatch, tmp_path):
 
     import daily_watch
     _redirect(daily_watch, "STATE_FILE", "daily_watch.json")
+    # ── Telegram: no request to the real API, no write to the real ledgers ──
+    # 2026-10-01: the command-router test ran /clean as the owner. /clean read
+    # the PRODUCTION sent-message ledger and called the REAL deleteMessage for
+    # every message 24–48h old, with the real bot token — the send stub above
+    # covers _post_one only, and deleting, pinning, getChat and the router's
+    # own API calls all went straight out. It hung on the network, rewrote
+    # app/tg_sent_log.json, and this gate runs on every restart. Now every
+    # request to api.telegram.org fails fast unless a test stubs its own
+    # layer (test_telegram_utils patches requests.post itself, which never
+    # reaches Session.request), and the ledgers a command can write live in
+    # tmp_path.
+    import requests as _rq
+    _real_session_request = _rq.sessions.Session.request
+
+    def _no_telegram(self, method, url, *a, **k):
+        if "api.telegram.org" in str(url):
+            raise _rq.ConnectionError("api.telegram.org is blocked in tests")
+        return _real_session_request(self, method, url, *a, **k)
+    monkeypatch.setattr(_rq.sessions.Session, "request", _no_telegram)
+    import telegram_utils as _tu
+    _redirect(_tu, "SENT_LOG", "tg_sent_log.json")
+    _redirect(_tu, "_AC_STATE", "tg_autoclean_state.json")
+    import tg_commands as _tgc
+    _redirect(_tgc, "STATE_FILE", "tg_commands_state.json")
+    import alert_prefs as _ap
+    _redirect(_ap, "STORE_FILE", "alert_prefs.json")
+    import price_alerts as _pa
+    _redirect(_pa, "FILE", "price_alerts.json")
     import followthrough
     _redirect(followthrough, "STORE_FILE", "followthrough.json")
     # Learned Bybit position modes: redirect the file AND reset the in-process

@@ -42,6 +42,7 @@ lifetime totals never stored a sum of squares and the per-trade R values are
 long pruned. This starts clean, so it stores sumsq from the first trade and
 reality.ci() can compute the real thing. Same reader, better data.
 """
+import atomic_io
 import json
 import os
 import time
@@ -102,7 +103,7 @@ def load(path: str = None) -> dict:
 
 def save(store: dict, path: str = None) -> None:
     p = path or STORE_FILE
-    tmp = f"{p}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(p)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(store, f)
     os.replace(tmp, p)

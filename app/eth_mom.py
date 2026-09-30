@@ -15,6 +15,7 @@ completed leg so /mom can show the accumulating forward-test record. NOTHING
 here trades; promotion to real money is a human decision made against this
 ledger after 60-90 days. Kill switch: ETH_MOM_ALERTS=false.
 """
+import atomic_io
 import json
 import os
 import time
@@ -39,7 +40,7 @@ def _load_state() -> dict:
 
 
 def _save_state(state: dict) -> None:
-    tmp = STATE_FILE + ".tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f)
     os.replace(tmp, STATE_FILE)

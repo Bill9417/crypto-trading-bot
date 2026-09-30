@@ -58,6 +58,7 @@ indistinguishable from zero after costs, including the closely-related
 reason to expect this one to be different until it has its own forward record.
 MEASURED below carries whatever has actually been established.
 """
+import atomic_io
 import os
 import time
 
@@ -360,7 +361,7 @@ def save_state(state: dict) -> None:
     raced. The rename is atomic, so a reader sees either the old state or the
     new one and never a partial one.
     """
-    tmp = f"{STATE_FILE}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(state, f, ensure_ascii=False)

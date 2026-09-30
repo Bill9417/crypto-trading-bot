@@ -15,6 +15,7 @@ Every fetch is fail-soft: on any error it returns whatever it has plus an
 A small in-memory TTL cache keeps the page snappy and avoids rate limits.
 """
 
+import atomic_io
 import concurrent.futures as _cf
 import datetime as _dt
 import json
@@ -80,7 +81,7 @@ def _disk_cached(key: str, ttl: float, producer, is_good=None):
     if good:
         try:
             os.makedirs(_DISK_CACHE_DIR, exist_ok=True)
-            tmp = f"{path}.{os.getpid()}.tmp"      # four processes share this file
+            tmp = atomic_io.tmp_path(path)      # four processes share this file
             with open(tmp, "w", encoding="utf-8") as fh:
                 json.dump({"ts": now, "data": fresh}, fh)
             os.replace(tmp, path)
@@ -433,7 +434,7 @@ def _feed_state() -> dict:
 def _save_feed_state(state: dict) -> None:
     try:
         os.makedirs(_DISK_CACHE_DIR, exist_ok=True)
-        tmp = _feed_state_path() + f".{os.getpid()}.tmp"
+        tmp = atomic_io.tmp_path(_feed_state_path())
         with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(state, fh)
         os.replace(tmp, _feed_state_path())

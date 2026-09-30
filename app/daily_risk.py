@@ -25,6 +25,7 @@ exchange's own record rather than a local tally that can drift from it.
 OFF by default (MAX_DAILY_LOSS_USDT=0). It gates entries, so a
 misconfiguration is a silent no-trade day — that has to be opt-in.
 """
+import atomic_io
 import json
 import os
 import time
@@ -93,7 +94,7 @@ def _load() -> dict:
 
 
 def _save(state: dict) -> None:
-    tmp = STATE_FILE + ".tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False)
     os.replace(tmp, STATE_FILE)

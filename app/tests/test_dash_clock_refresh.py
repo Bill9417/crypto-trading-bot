@@ -67,8 +67,9 @@ def test_the_build_moves_when_a_file_the_page_is_made_of_changes(monkeypatch, tm
     before = APP.page_build()
     real = os.path.getmtime
     bump = os.path.join(TPL, "_dash_now.html")
+    # far enough ahead to be the newest file whatever else was edited today
     monkeypatch.setattr(os.path, "getmtime",
-                        lambda p: real(p) + 10_000 if p == bump else real(p))
+                        lambda p: real(p) + 10**8 if p == bump else real(p))
     monkeypatch.setitem(APP._PAGE_BUILD, "at", 0.0)
     assert APP.page_build() != before
     monkeypatch.setattr(os.path, "getmtime", real)

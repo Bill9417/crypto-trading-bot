@@ -1,3 +1,4 @@
+import atomic_io
 import gzip
 import json
 import os
@@ -24,7 +25,7 @@ def _default_json_encoder(obj):
     raise TypeError(f"Object of type {type(obj)} is not JSON serializable")
 
 from flask import (Flask, render_template, jsonify, request, redirect, url_for,
-                   flash, session, abort, Response, stream_with_context)
+                   flash, session, abort, Response, stream_with_context, has_request_context)
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager, UserMixin, login_user, login_required, logout_user, current_user
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -128,6 +129,37 @@ app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(
     hours=float(os.getenv('SESSION_IDLE_HOURS', '24')))
 
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+# …and waitress must be told to LET THOSE HEADERS THROUGH. By default it
+# deletes X-Forwarded-* from any peer it has not been told to trust, before
+# ProxyFix ever sees them — so every visitor through the Tailscale Funnel
+# (which proxies from 127.0.0.1) arrived as ip=127.0.0.1, and the login
+# limiter counted the whole internet as one address (found 2026-10-01).
+# Trusted from loopback ONLY: anything that reaches this port from elsewhere
+# has its X-Forwarded-* removed by waitress and cannot pose as another client.
+WAITRESS_PROXY = {"trusted_proxy": "127.0.0.1", "trusted_proxy_count": 1,
+                  "trusted_proxy_headers": {"x-forwarded-for", "x-forwarded-proto", "x-forwarded-host"},
+                  "clear_untrusted_proxy_headers": True}
+
+
+# The session cookie was never marked Secure: FLASK_SESSION_COOKIE_SECURE is
+# false in .env, because local http://127.0.0.1 access has to keep working.
+# But every outside visitor arrives over HTTPS through the Funnel — so decide
+# per REQUEST: Secure when this request came in over HTTPS (waitress now
+# trusts the Funnel's X-Forwarded-Proto), plain on local http.
+from flask.sessions import SecureCookieSessionInterface  # noqa: E402
+
+
+class _SessionInterface(SecureCookieSessionInterface):
+    def get_cookie_secure(self, app_):
+        if app_.config.get("SESSION_COOKIE_SECURE"):
+            return True
+        try:
+            return request.is_secure
+        except RuntimeError:              # outside a request
+            return False
+
+
+app.session_interface = _SessionInterface()
 
 db = SQLAlchemy(app)
 login_manager = LoginManager()
@@ -702,7 +734,7 @@ def clear_queued_signals_from_scan_data():
             and (s.get("trade_status") == "queued" or (s.get("trade_queued") and not s.get("trade_recorded")))
         )
     ]
-    temp_path = DATA_FILE + ".tmp"
+    temp_path = atomic_io.tmp_path(DATA_FILE)
     with open(temp_path, "w", encoding="utf-8") as f:
         json.dump(data, f, default=_default_json_encoder)
     os.replace(temp_path, DATA_FILE)
@@ -824,7 +856,7 @@ def sync_record_states_in_scan_data() -> None:
         item.pop("sl", None)
         item.pop("exit_price", None)
 
-    temp_path = DATA_FILE + ".tmp"
+    temp_path = atomic_io.tmp_path(DATA_FILE)
     with open(temp_path, "w", encoding="utf-8") as f:
         json.dump(data, f, default=_default_json_encoder)
     os.replace(temp_path, DATA_FILE)
@@ -935,6 +967,62 @@ def compress_response(response):
     except Exception as e:  # noqa: BLE001 — compression must never break a page
         print(f"gzip skipped: {e}")
     return response
+
+
+@app.after_request
+def security_headers(response):
+    """The browser-side half of login security. None of these change what a
+    page does; each closes one way of abusing it:
+      · X-Frame-Options / frame-ancestors — no other site can load this one
+        in a frame and trick a tap onto its buttons (clickjacking);
+      · nosniff — a JSON or text reply is never run as a script;
+      · Referrer-Policy — a link out never carries a page address with a query;
+      · HSTS, over HTTPS only — once seen, the browser never tries plain http."""
+    h = response.headers
+    h.setdefault("X-Frame-Options", "SAMEORIGIN")
+    h.setdefault("Content-Security-Policy", "frame-ancestors 'self'")
+    h.setdefault("X-Content-Type-Options", "nosniff")
+    h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    try:
+        if request.is_secure:
+            h.setdefault("Strict-Transport-Security", "max-age=15552000")
+    except RuntimeError:
+        pass
+    return response
+
+
+@app.after_request
+def remember_signed_in_device(response):
+    """A browser already signed in to an account is a device the owner uses:
+    give it the remembered-device cookie now, not at its next login. That is
+    what keeps a stranger's password guessing from ever locking the owner's
+    own phone out (login_guard) — and it has to cover the phones that were
+    signed in before this existed."""
+    try:
+        if (request.method == "GET" and response.status_code == 200
+                and response.mimetype == "text/html" and current_user.is_authenticated
+                and not _device_id_for(current_user)):
+            _remember_device(response, current_user)
+    except Exception as exc:  # noqa: BLE001 — never break a page over a cookie
+        print(f"[login] remember-device failed: {exc}")
+    return response
+
+
+@app.before_request
+def require_password_change():
+    """An account whose password was found guessable at sign-in goes to
+    /password until it is changed. Pages only: the API keeps answering, so a
+    dashboard already open does not break mid-read."""
+    try:
+        if not current_user.is_authenticated or not login_guard.weak(current_user.id):
+            return None
+    except Exception:  # noqa: BLE001
+        return None
+    p = request.path or ""
+    if (p.startswith(("/api/", "/static/")) or p in ("/sw.js", "/manifest.webmanifest", "/favicon.ico")
+            or request.endpoint in ("password_page", "logout", "login")):
+        return None
+    return redirect(url_for("password_page"))
 
 
 @app.before_request
@@ -1419,7 +1507,19 @@ def register():
 @admin_required
 def admin_users():
     users = User.query.all()
-    return render_template("admin_users.html", users=users)
+    now = time.time()
+    sec = {}
+    for u in users:
+        why = None
+        try:
+            why = _pwrules.weak_reason(u.username, u.password)
+        except Exception:  # noqa: BLE001
+            pass
+        flagged = login_guard.weak(u.id)
+        sec[u.id] = {"weak": why or ("guessable — found at sign-in" if flagged else None),
+                     "locked_until": login_guard.locked_until(u.username, now)}
+    return render_template("admin_users.html", users=users, sec=sec, guard=login_guard.status(now),
+                           min_len=_pwrules.MIN_LEN, now=now)
 
 @app.route("/admin/create_user", methods=['POST'])
 @admin_required
@@ -1435,11 +1535,75 @@ def create_user():
         flash("Username already exists.", "danger")
         return redirect(url_for('admin_users'))
 
+    bad = _pwrules.problem(username, password)
+    if bad:
+        # The two guessable accounts found on 2026-09-28 were made here, when
+        # this form took any password at all.
+        flash(f"Password not accepted: {bad['en']}.", "danger")
+        return redirect(url_for('admin_users'))
     hashed_password = generate_password_hash(password, method='pbkdf2:sha256')
     db.session.add(User(username=username, password=hashed_password, is_admin=is_admin))
     db.session.commit()
     flash(f"User {username} created successfully.", "success")
     return redirect(url_for('admin_users'))
+
+
+@app.route("/admin/reset_password/<int:user_id>", methods=["POST"])
+@admin_required
+def admin_reset_password(user_id):
+    """Set someone's password for them — the way back in for an account whose
+    guessable password is refused on new devices. Signs that account out
+    everywhere and forgets its remembered devices."""
+    user = db.session.get(User, user_id)
+    pw = request.form.get("password") or ""
+    if user is None:
+        flash("User not found.", "danger")
+        return redirect(url_for("admin_users"))
+    bad = _pwrules.problem(user.username, pw)
+    if bad:
+        flash(f"Password not accepted: {bad['en']}.", "danger")
+        return redirect(url_for("admin_users"))
+    user.password = generate_password_hash(pw, method="pbkdf2:sha256")
+    user.new_session_token()
+    db.session.commit()
+    login_guard.password_changed(user.id)
+    login_guard.unlock(user.username)
+    _log_login("PASSWORD RESET", user.username, request.remote_addr or "unknown", "by an admin")
+    resp = redirect(url_for("admin_users"))
+    if user.id == current_user.id:
+        # Your own account: every OTHER device is out; this one stays in.
+        login_user(user)
+        _remember_device(resp, user)
+        flash("Your password was reset; every other device is signed out.", "success")
+    else:
+        flash(f"Password for {user.username} reset; every device on that account is signed out.", "success")
+    return resp
+
+
+@app.route("/admin/signout/<int:user_id>", methods=["POST"])
+@admin_required
+def admin_signout(user_id):
+    """Sign an account out of every device (and forget them), password unchanged."""
+    user = db.session.get(User, user_id)
+    if user is None:
+        flash("User not found.", "danger")
+        return redirect(url_for("admin_users"))
+    user.new_session_token()
+    db.session.commit()
+    login_guard.password_changed(user.id)
+    if user.id == current_user.id:
+        return redirect(url_for("login"))
+    flash(f"{user.username} is signed out on every device.", "success")
+    return redirect(url_for("admin_users"))
+
+
+@app.route("/admin/unlock/<int:user_id>", methods=["POST"])
+@admin_required
+def admin_unlock(user_id):
+    user = db.session.get(User, user_id)
+    if user is not None and login_guard.unlock(user.username):
+        flash(f"{user.username} is open to new devices again.", "success")
+    return redirect(url_for("admin_users"))
 
 
 @app.route("/admin/delete_user/<int:user_id>", methods=['POST'])
@@ -1804,7 +1968,7 @@ def remove_queued_signal():
             data['signals'] = updated_signals
             
             # Write updated data
-            temp_path = DATA_FILE + ".tmp"
+            temp_path = atomic_io.tmp_path(DATA_FILE)
             with open(temp_path, "w", encoding="utf-8") as f:
                 json.dump(data, f, default=_default_json_encoder)
             os.replace(temp_path, DATA_FILE)
@@ -1969,24 +2133,62 @@ def get_performance_live():
         print(f"Error fetching performance live prices: {e}")
         return jsonify([]), 500
 
-# ── brute-force throttle (in-memory; fine for a single-process app) ──────────
-# The site is internet-facing, so the login page WILL get probed by bots. After
-# LOGIN_MAX_FAILS failed attempts from one IP inside LOGIN_WINDOW_SEC, reject for
-# the rest of the window. A correct login clears the counter for that IP.
-_login_fails: dict = {}          # ip -> [timestamps of recent failures]
-LOGIN_MAX_FAILS = int(os.getenv("LOGIN_MAX_FAILS", "8"))
-LOGIN_WINDOW_SEC = int(os.getenv("LOGIN_WINDOW_SEC", "900"))   # 15 min
+# ── brute-force protection: login_guard ─────────────────────────────────────
+# Per address, per account, per remembered device and site-wide, persisted
+# across restarts — see login_guard's docstring for what the old in-memory
+# per-IP counter got wrong (every Funnel visitor had the same IP).
+import login_guard  # noqa: E402
+import set_password as _pwrules  # noqa: E402
+
+_DUMMY_HASH = {"v": None}
 
 
-def _login_blocked(ip: str) -> bool:
-    now = datetime.now().timestamp()
-    fails = [t for t in _login_fails.get(ip, []) if now - t < LOGIN_WINDOW_SEC]
-    _login_fails[ip] = fails
-    return len(fails) >= LOGIN_MAX_FAILS
+def _dummy_hash() -> str:
+    """A real hash to check when the username does not exist, so a wrong
+    username costs the same time as a wrong password — the answer time must
+    not say which usernames are real. Made once, lazily (it is slow on
+    purpose)."""
+    if _DUMMY_HASH["v"] is None:
+        _DUMMY_HASH["v"] = generate_password_hash(secrets.token_urlsafe(16), method="pbkdf2:sha256")
+    return _DUMMY_HASH["v"]
 
 
-def _record_login_fail(ip: str) -> None:
-    _login_fails.setdefault(ip, []).append(datetime.now().timestamp())
+def _device_id_for(user) -> str:
+    """This browser's remembered-device id for `user`, or None."""
+    if user is None:
+        return None
+    return login_guard.device_for(request.cookies.get(login_guard.DEVICE_COOKIE),
+                                  app.config["SECRET_KEY"], user.id)
+
+
+def _remember_device(resp, user) -> None:
+    resp.set_cookie(login_guard.DEVICE_COOKIE,
+                    login_guard.remember(request.cookies.get(login_guard.DEVICE_COOKIE),
+                                         app.config["SECRET_KEY"], user.id),
+                    max_age=login_guard.DEVICE_MAX_AGE, httponly=True, samesite="Lax",
+                    secure=request.is_secure, path="/")
+
+
+def _security_alert(event: str, **f) -> None:
+    """📲 A login-security event to the owner's phone — once per event and
+    subject per hour (an attack is one fact, not a hundred buzzes)."""
+    key = f"{event}:{f.get('user') or ''}:{f.get('ip') or ''}"
+    if not login_guard.should_alert(key):
+        return
+    try:
+        import threading as _th
+        import phone_notes
+        _th.Thread(target=phone_notes.security, args=(event,), kwargs=f,
+                   name="security-push", daemon=True).start()
+    except Exception as exc:  # noqa: BLE001 — an alert never breaks a login
+        print(f"[login] security alert failed: {exc}")
+
+
+def _wait_text(sec: int) -> str:
+    m = max(1, (int(sec) + 59) // 60)
+    return (f"嘗試太多次，請 {m} 分鐘後再試；登入過的裝置不受影響。\n"
+            f"Too many attempts. Try again in {m} minute{'s' if m != 1 else ''}. "
+            "Devices you have signed in with before are not affected.")
 
 
 def _mask_user(name) -> str:
@@ -2093,41 +2295,121 @@ def welcome():
 
 @app.route("/login", methods=['GET', 'POST'])
 def login():
-    if request.method == 'POST':
+    def form(code=200):
+        return render_template("login.html", registration_enabled=ALLOW_PUBLIC_REGISTRATION,
+                               invite_url=_invite_url()), code
+
+    if request.method != 'POST':
+        return form()
+    ip = request.remote_addr or "unknown"
+    username = (request.form.get('username') or '').strip()
+    password = request.form.get('password') or ''
+    user = User.query.filter_by(username=username).first() if username else None
+    device = _device_id_for(user)
+
+    # Refused BEFORE the hash runs: a flood of blocked attempts costs nothing.
+    gate = login_guard.check(ip, username, device)
+    if not gate["ok"]:
+        login_guard.refused(ip, username, gate["why"])
+        _log_login("BLOCKED", username, ip, f"{gate['why']} · {gate['wait']}s left")
+        flash(_wait_text(gate["wait"]), 'danger')
+        resp = app.make_response(form(429))
+        resp.headers["Retry-After"] = str(gate["wait"])
+        return resp
+
+    # Exactly one hash per attempt, real or dummy: the answer time must not
+    # reveal whether the username exists.
+    ok = check_password_hash(user.password if user else _dummy_hash(), password)
+    if not (user and ok):
+        for ev in login_guard.failure(ip, username, device, exists=user is not None):
+            if ev["kind"] in ("account", "ip", "spray"):
+                _security_alert(ev["kind"], **{k: v for k, v in ev.items() if k != "kind"})
+        _log_login("FAILED", username, ip, "no such user" if user is None else "wrong password")
+        flash('登入失敗，請檢查帳號和密碼。\nLogin failed. Check your username and password.', 'danger')
+        return form()
+
+    # The right password. Is it one a stranger would guess in a few tries?
+    weak = _pwrules.guessable(user.username, password)
+    if weak and not device:
+        # From a NEW device a guessable password is not accepted at all: the
+        # right answer to "22"/"22" is exactly what a guessing script sends.
+        # A device that has signed in before may still use it — once — and
+        # is sent straight to change it.
+        _log_login("REFUSED", username, ip, f"guessable password ({weak['code']}) from a new device")
+        _security_alert("weak_blocked", user=login_guard.mask(username), ip=ip)
+        flash("這個帳號的密碼太容易被猜到，不能在新裝置上使用。請在登入過的裝置上登入並更改密碼，"
+              "或請管理員重設。\nThis account's password is too easy to guess to use on a new device. "
+              "Sign in from a device you have used before and change it, "
+              "or ask an admin to reset it.", 'danger')
+        return form(403)
+
+    session.permanent = True            # enrolls the idle-timeout above
+    # ONE ACCOUNT, ONE ACTIVE LOGIN: rotating the token here is what
+    # signs out every other device holding this account's cookie. It
+    # must happen BEFORE login_user(), because login_user() reads
+    # get_id() to build the new cookie — rotate afterwards and the
+    # fresh cookie would carry the OLD token and lock the new session
+    # out instead of the old one.
+    user.new_session_token()
+    user.last_login_at = datetime.now(timezone(timedelta(hours=8))).replace(tzinfo=None)
+    user.last_login_ip = ip
+    db.session.commit()
+    login_user(user)
+    login_guard.success(ip, username, device)
+    if weak:
+        login_guard.flag_weak(user.id, weak["code"])
+    _log_login("ok", username, ip, "" if device else "new device")
+    if not device and getattr(user, "is_admin", False):
+        _security_alert("new_device", user=login_guard.mask(username), ip=ip,
+                        ua=request.headers.get("User-Agent", ""))
+    resp = redirect(url_for('password_page') if weak else url_for('index'))
+    _remember_device(resp, user)
+    return resp
+
+
+@app.route("/password", methods=["GET", "POST"])
+@login_required
+def password_page():
+    """Change your own password. Forced when the current one was found
+    guessable at sign-in (require_password_change). A new password signs out
+    every other device and forgets every remembered one."""
+    forced = login_guard.weak(current_user.id)
+    error, done = None, request.args.get("done") == "1"
+    if request.method == "POST":
         ip = request.remote_addr or "unknown"
-        if _login_blocked(ip):
-            _log_login("BLOCKED", request.form.get('username'), ip,
-                       f"{LOGIN_MAX_FAILS}+ failures in {LOGIN_WINDOW_SEC // 60} min")
-            flash('Too many failed attempts. Try again in a few minutes.', 'danger')
-            return render_template("login.html", registration_enabled=ALLOW_PUBLIC_REGISTRATION,
-                                   invite_url=_invite_url()), 429
-        username = request.form.get('username')
-        password = request.form.get('password')
-        user = User.query.filter_by(username=username).first()
-
-        if user and check_password_hash(user.password, password):
-            _login_fails.pop(ip, None)          # clear the counter on success
-            session.permanent = True            # enrolls the idle-timeout above
-            # ONE ACCOUNT, ONE ACTIVE LOGIN: rotating the token here is what
-            # signs out every other device holding this account's cookie. It
-            # must happen BEFORE login_user(), because login_user() reads
-            # get_id() to build the new cookie — rotate afterwards and the
-            # fresh cookie would carry the OLD token and lock the new session
-            # out instead of the old one.
-            user.new_session_token()
-            user.last_login_at = datetime.now(timezone(timedelta(hours=8))).replace(tzinfo=None)
-            user.last_login_ip = ip
-            db.session.commit()
-            login_user(user)
-            _log_login("ok", username, ip)
-            return redirect(url_for('index'))
+        cur = request.form.get("current") or ""
+        new = request.form.get("new") or ""
+        again = request.form.get("again") or ""
+        device = _device_id_for(current_user)
+        gate = login_guard.check(ip, current_user.username, device)
+        if not gate["ok"]:
+            error = {"zh": "嘗試太多次，請稍後再試。", "en": "Too many attempts — try again later."}
+        elif not check_password_hash(current_user.password, cur):
+            login_guard.failure(ip, current_user.username, device, exists=True)
+            error = {"zh": "目前的密碼不對。", "en": "The current password is wrong."}
+        elif new != again:
+            error = {"zh": "兩次輸入的新密碼不一樣。", "en": "The two new passwords do not match."}
+        elif new == cur:
+            error = {"zh": "新密碼不能跟目前的一樣。", "en": "The new password must differ from the current one."}
         else:
-            _record_login_fail(ip)
-            _log_login("FAILED", username, ip, "no such user" if user is None else "wrong password")
-            flash('Login failed. Check your username and password.', 'danger')
+            bad = _pwrules.problem(current_user.username, new)
+            if bad:
+                error = {"zh": "新密碼" + bad["zh"] + "。", "en": "New password: " + bad["en"] + "."}
+            else:
+                user = db.session.get(User, current_user.id)
+                user.password = generate_password_hash(new, method="pbkdf2:sha256")
+                user.new_session_token()              # every other device is signed out
+                db.session.commit()
+                login_guard.password_changed(user.id)  # …and no longer remembered
+                login_user(user)                       # this one stays, with the new token
+                _log_login("PASSWORD CHANGED", user.username, ip)
+                _security_alert("password_changed", user=login_guard.mask(user.username))
+                resp = redirect(url_for("password_page", done="1"))
+                _remember_device(resp, user)
+                return resp
+    return render_template("password.html", forced=forced and not done, done=done, error=error,
+                           rules=_pwrules.MIN_LEN, username=current_user.username)
 
-    return render_template("login.html", registration_enabled=ALLOW_PUBLIC_REGISTRATION,
-                           invite_url=_invite_url())
 
 @app.route("/logout")
 @login_required
@@ -3191,9 +3473,18 @@ def _auth_health() -> dict:
                              "why": why})
     except Exception as e:  # noqa: BLE001 — never take the ops page down over this
         print(f"[health] credential audit failed: {e}")
+    guard = {}
+    try:
+        guard = login_guard.status()
+    except Exception as e:  # noqa: BLE001
+        print(f"[health] login guard status failed: {e}")
     return {"weak_accounts": weak,
             "public_registration": ALLOW_PUBLIC_REGISTRATION,
-            "cookie_secure": bool(app.config.get("SESSION_COOKIE_SECURE"))}
+            # what an outside visitor actually gets (per request, over HTTPS)
+            "cookie_secure": (bool(app.config.get("SESSION_COOKIE_SECURE"))
+                              or (has_request_context() and request.is_secure)),
+            "client_ip_seen": request.remote_addr if has_request_context() else None,
+            "guard": guard}
 
 
 def build_health():
@@ -3324,6 +3615,20 @@ def build_health():
     # fail silently (a message never arrives, a backup silently stops), so
     # flag them here rather than trusting nothing-looks-wrong.
     auth_info = _auth_health()
+    g = auth_info.get("guard") or {}
+    if g.get("accounts") or g.get("spray_until"):
+        issues.append({"sev": "warn",
+                       "text": (f"{len(g.get('accounts') or [])} account(s) closed to new devices after "
+                                "repeated wrong passwords" + (" · site-wide spray pause on" if g.get("spray_until") else "")
+                                + " — see Login security below."),
+                       "fix": None})
+    # 📲 what reached the phone, and whether the push service took it
+    push_info = {"subscribers": 0, "log": []}
+    try:
+        import web_push
+        push_info = {"subscribers": web_push.count(), "log": web_push.recent_log(15)}
+    except Exception as e:  # noqa: BLE001
+        print(f"[health] push log unavailable: {e}")
 
     pipeline = _build_pipeline(base, now)
     s2_running = any(p["key"] == "s2" and p["running"] for p in processes)
@@ -3366,6 +3671,7 @@ def build_health():
         "storage": storage,
         "pipeline": pipeline,
         "auth": auth_info,
+        "push": push_info,
         "daily_risk": _daily_risk_status(),
     }
 
@@ -4772,9 +5078,9 @@ def api_push_key():
 @login_required
 def api_push_subscribe():
     import web_push
-    sub = (request.get_json(silent=True) or {}).get("subscription") or {}
-    ok = web_push.subscribe(sub, getattr(current_user, "id", None),
-                            request.headers.get("User-Agent", ""))
+    body = request.get_json(silent=True) or {}
+    ok = web_push.subscribe(body.get("subscription") or {}, getattr(current_user, "id", None),
+                            request.headers.get("User-Agent", ""), lang=body.get("lang"))
     return jsonify({"ok": ok}), (200 if ok else 400)
 
 
@@ -4790,10 +5096,9 @@ def api_push_unsubscribe():
 @login_required
 def api_push_test():
     import web_push
+    import phone_notes
     ep = (request.get_json(silent=True) or {}).get("endpoint") or ""
-    r = web_push.send_to(ep, "📲 Wolf Scanner 通知已開啟",
-                         "只有前瞻紀錄通過的策略會送到這支手機。"
-                         + (_phone_gate_summary().get("zh") or ""), "/")
+    r = web_push.send_to(ep, url="/", texts=phone_notes.test_texts(_phone_gate_summary()), kind="test")
     return jsonify({"result": r})
 
 
@@ -6465,4 +6770,4 @@ if __name__ == "__main__":
             app.run(host=app_host, port=app_port)
         else:
             print(f"Serving with waitress on {app_host}:{app_port} (12 threads)")
-            serve(app, host=app_host, port=app_port, threads=12)
+            serve(app, host=app_host, port=app_port, threads=12, **WAITRESS_PROXY)

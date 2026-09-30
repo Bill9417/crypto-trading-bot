@@ -49,6 +49,7 @@ is never spent on a symbol that was never going to alert.
 
 Data: Binance public futures-data endpoints. No API key, no account.
 """
+import atomic_io
 import json
 import os
 import time
@@ -626,7 +627,7 @@ def load(path: str = None) -> dict:
 
 def save(store: dict, path: str = None) -> None:
     p = path or STATE_FILE
-    tmp = f"{p}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(p)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(store, f)
     os.replace(tmp, p)

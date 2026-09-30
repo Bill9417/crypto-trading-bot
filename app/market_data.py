@@ -1,3 +1,4 @@
+import atomic_io
 import json
 import os
 import threading
@@ -293,7 +294,7 @@ class BinanceFuturesKlineCache:
 
     def save_cache(self) -> None:
         try:
-            temp_path = self.cache_file + ".tmp"
+            temp_path = atomic_io.tmp_path(self.cache_file)
             with open(temp_path, "w") as f:
                 json.dump(self._candles, f)
             os.replace(temp_path, self.cache_file)

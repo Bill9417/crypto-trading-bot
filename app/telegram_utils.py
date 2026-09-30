@@ -1,3 +1,4 @@
+import atomic_io
 import json
 import os
 import re
@@ -86,7 +87,7 @@ def _load_sent() -> list:
 
 
 def _save_sent(entries: list) -> None:
-    tmp = SENT_LOG + ".tmp"
+    tmp = atomic_io.tmp_path(SENT_LOG)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(entries, f)
     os.replace(tmp, SENT_LOG)
@@ -213,7 +214,7 @@ def auto_clean_tick(now=None) -> bool:
     # clean is interrupted, its un-deleted entries stay in the ledger and are
     # picked up tomorrow — no data loss, just a delay.
     state["last"] = today
-    tmp = _AC_STATE + ".tmp"
+    tmp = atomic_io.tmp_path(_AC_STATE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(state, f)
     os.replace(tmp, _AC_STATE)

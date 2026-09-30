@@ -61,6 +61,7 @@ only deliberate divergence, in both: the trendline factor (weight 5) is neutral.
 State (last signal per symbol, consumed marker, our open direction) persists in
 strategy3_state.json so a restart never re-enters or loses track of a flip.
 """
+import atomic_io
 import json
 import os
 import time
@@ -381,7 +382,7 @@ def load_state() -> dict:
 
 
 def save_state(state: dict) -> None:
-    tmp = STATE_FILE + ".tmp"
+    tmp = atomic_io.tmp_path(STATE_FILE)
     payload = {**state, "updated_at": time.time(),
                "live": bool(config.STRATEGY3_LIVE and X.is_live())}
     with open(tmp, "w", encoding="utf-8") as f:

@@ -23,6 +23,7 @@ whitelist. Cards the user has never seen — anything added after they last save
 it invisible to precisely the people who have used the feature, which is an
 unfindable bug: the page looks fine and the new thing simply is not there.
 """
+import atomic_io
 import json
 import os
 import threading
@@ -189,7 +190,7 @@ def _read_all() -> dict:
 
 
 def _write_all(allof: dict) -> None:
-    tmp = f"{STORE_FILE}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(STORE_FILE)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(allof, f)
     os.replace(tmp, STORE_FILE)

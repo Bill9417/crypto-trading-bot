@@ -390,6 +390,18 @@
             border:1px solid color-mix(in srgb, var(--wolf-gold) 40%, transparent); }
         .zn-precise.on { color:var(--wolf-gold); background:color-mix(in srgb, var(--wolf-gold) 12%, transparent); }
         .precise-note { font-size:.72rem; color:var(--wolf-muted); margin:0 0 8px 2px; }
+        /* 📲 menu — a small sheet over a dimmed page, bottom on a phone */
+        .push-menu { position:fixed; inset:0; z-index:960; display:flex; align-items:center; justify-content:center;
+            padding:16px; background:rgba(4,8,16,.6); -webkit-backdrop-filter:blur(2px); backdrop-filter:blur(2px); }
+        .pm-card { width:100%; max-width:420px; background:var(--wolf-card-hi); border:1px solid var(--wolf-border);
+            border-radius:var(--r-lg, 16px); padding:18px 16px 14px; box-shadow:0 24px 48px rgba(0,0,0,.5); }
+        .pm-h { font-weight:900; font-size:.95rem; margin-bottom:10px; }
+        .pm-gate { font-size:.82rem; line-height:1.5; margin-bottom:8px; }
+        .pm-kinds { font-size:.74rem; color:var(--wolf-muted); line-height:1.5; }
+        .pm-res { min-height:1.4em; font-size:.8rem; margin:10px 0 4px; color:var(--wolf-champagne); }
+        .pm-row { display:flex; gap:8px; flex-wrap:wrap; }
+        .pm-row .zn-precise { flex:1 1 auto; min-height:40px; margin:0; }
+        @media (max-width:600px) { .push-menu { align-items:flex-end; } }
         /* Explains the mode at the top of the page; once the bar is pinned it
            only took two lines of every screen (~18% of a phone with the bar). */
         .zn-dock.stuck .precise-note { display:none; }
@@ -8231,12 +8243,75 @@
     function reg() { return navigator.serviceWorker.register('/sw.js', {scope: '/'})
         .then(function () { return navigator.serviceWorker.ready; }); }
     var SUB = null;
+    var LANG = (window.wolfLang && window.wolfLang()) === 'en' ? 'en' : 'zh';
+    // The phone's notifications are written in the language this site is
+    // read in (web_push stores it per phone). Re-sent only when it changed.
+    function syncLang() {
+        var k = 'wolf-push-lang', had = null;
+        try { had = localStorage.getItem(k); } catch (e) {}
+        if (!SUB || had === LANG) return;
+        post('/api/push/subscribe', {subscription: SUB.toJSON(), lang: LANG}).then(function () {
+            try { localStorage.setItem(k, LANG); } catch (e) {}
+        }).catch(function () {});
+    }
     if (ok) {
         reg().then(function (r) { return r.pushManager.getSubscription(); })
-            .then(function (s) { SUB = s; show(!!s && Notification.permission === 'granted'); })
+            .then(function (s) { SUB = s; show(!!s && Notification.permission === 'granted'); syncLang(); })
             .catch(function () { show(false); });
     } else {
         show(false);
+    }
+
+    // ── the menu for a phone that already has alerts on ─────────────────
+    // It was a single confirm() whose only action was "turn off": there was
+    // no way to check the phone still receives anything short of waiting
+    // for an outage. Now: what reaches this phone, a test, and off.
+    function menu() {
+        var old = document.getElementById('push-menu');
+        if (old) old.remove();
+        var box = document.createElement('div');
+        box.id = 'push-menu';
+        box.className = 'push-menu';
+        box.setAttribute('role', 'dialog');
+        box.setAttribute('aria-label', T('手機通知', 'Phone alerts'));
+        box.innerHTML = '<div class="pm-card">' +
+            '<div class="pm-h">' + T('📲 這支手機的通知', '📲 Alerts on this phone') + '</div>' +
+            '<div class="pm-gate" id="pm-gate">' + T('讀取中…', 'Loading…') + '</div>' +
+            '<div class="pm-kinds">' + T('會收到：通過前瞻紀錄的策略訊號 · 系統異常與恢復 · 登入安全警示',
+                'You get: signals from strategies whose forward record passes · system problems and recoveries · login-security alerts') + '</div>' +
+            '<div class="pm-res" id="pm-res" aria-live="polite"></div>' +
+            '<div class="pm-row">' +
+            '<button type="button" class="zn-precise" id="pm-test">' + T('傳一則測試', 'Send a test') + '</button>' +
+            '<button type="button" class="zn-precise" id="pm-off">' + T('關閉通知', 'Turn off') + '</button>' +
+            '<button type="button" class="zn-precise" id="pm-x">' + T('完成', 'Done') + '</button>' +
+            '</div></div>';
+        document.body.appendChild(box);
+        var close = function () { box.remove(); };
+        box.addEventListener('click', function (e) { if (e.target === box) close(); });
+        document.getElementById('pm-x').onclick = close;
+        fetch('/api/push/key', {credentials: 'same-origin'}).then(function (r) { return r.json(); })
+            .then(function (k) {
+                var g = (k && k.gate) || {};
+                document.getElementById('pm-gate').textContent = T(g.zh || '', g.en || '') || '—';
+            }).catch(function () { document.getElementById('pm-gate').textContent = '—'; });
+        document.getElementById('pm-test').onclick = function () {
+            var res = document.getElementById('pm-res'), b = this;
+            b.disabled = true;
+            res.textContent = T('傳送中…', 'Sending…');
+            post('/api/push/test', {endpoint: SUB.endpoint}).then(function (r) {
+                var m = {ok: T('✓ 已送出，幾秒內會出現在手機上', '✓ Sent — it should appear within seconds'),
+                         gone: T('這支手機的訂閱已失效，請關閉後重新開啟通知', 'This phone\'s subscription expired — turn alerts off and on again'),
+                         unknown: T('伺服器找不到這支手機的訂閱，請關閉後重新開啟', 'The server has no subscription for this phone — turn off and on again')};
+                res.textContent = m[r && r.result] || T('送出失敗，請稍後再試', 'Could not send — try again shortly');
+            }).catch(function () { res.textContent = T('送出失敗，請稍後再試', 'Could not send — try again shortly'); })
+              .then(function () { b.disabled = false; });
+        };
+        document.getElementById('pm-off').onclick = function () {
+            var ep = SUB.endpoint;
+            SUB.unsubscribe().catch(function () {}).then(function () {
+                return post('/api/push/unsubscribe', {endpoint: ep});
+            }).then(function () { SUB = null; show(false); close(); });
+        };
     }
     btn.addEventListener('click', function () {
         if (!ok) {
@@ -8247,17 +8322,9 @@
             return;
         }
         if (SUB) {
-            // What the phone gets now, said before asking — a quiet phone is
+            // What the phone gets now, a test, and off — a quiet phone is
             // "nothing has earned it yet", and only the server knows which.
-            fetch('/api/push/key', {credentials: 'same-origin'}).then(function (r) { return r.json(); })
-                .catch(function () { return {}; }).then(function (k) {
-                var g = (k && k.gate) || {}, line = T(g.zh || '', g.en || '');
-                if (!confirm((line ? line + '\n\n' : '') + T('關閉這支手機的通知？', 'Turn off alerts on this device?'))) return;
-                var ep = SUB.endpoint;
-                SUB.unsubscribe().catch(function () {}).then(function () {
-                    return post('/api/push/unsubscribe', {endpoint: ep});
-                }).then(function () { SUB = null; show(false); });
-            });
+            menu();
             return;
         }
         btn.disabled = true;
@@ -8270,7 +8337,8 @@
             return x[0].pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64(x[1].public)});
         }).then(function (s) {
             SUB = s;
-            return post('/api/push/subscribe', {subscription: s.toJSON()}).then(function () {
+            return post('/api/push/subscribe', {subscription: s.toJSON(), lang: LANG}).then(function () {
+                try { localStorage.setItem('wolf-push-lang', LANG); } catch (e) {}
                 return post('/api/push/test', {endpoint: s.endpoint});
             });
         }).then(function () { show(true); })

@@ -278,11 +278,33 @@
             'shifted back a few hours — alerts arrive in clusters, and drawing independent ' +
             'random hours understates the variance until noise looks like an edge.');
         var kinds = d.kinds || [];
+        // Where the record starts, and the spans it does NOT cover. Three were
+        // erased by a save bug (2026-09-21/23/28) and could not be restored;
+        // one is an outage in which nothing was recorded. Saying so is the
+        // difference between a record and an advertisement.
+        var md = function (ts) {
+            var x = new Date(ts * 1000);
+            return (x.getMonth() + 1) + '/' + x.getDate();
+        };
+        var gaps = d.gaps || [], lostH = 0, downH = 0, nLost = 0, nDown = 0;
+        gaps.forEach(function (g) {
+            if (g.cause === 'lost') { lostH += g.hours || 0; nLost++; } else { downH += g.hours || 0; nDown++; }
+        });
+        var holes = gaps.length ? t(
+            ' · 缺口：' + (nLost ? nLost + ' 段共 ' + Math.round(lostH) + ' 小時因存檔錯誤遺失（已修正）' : '') +
+                (nLost && nDown ? '、' : '') + (nDown ? nDown + ' 段共 ' + Math.round(downH) + ' 小時系統停機、沒有記錄' : ''),
+            ' · gaps: ' + (nLost ? nLost + ' span(s), ' + Math.round(lostH) + 'h lost to a save bug (fixed)' : '') +
+                (nLost && nDown ? '; ' : '') + (nDown ? nDown + ' span(s), ' + Math.round(downH) + 'h with the system down, nothing recorded' : '')) : '';
         document.getElementById('r-sub').textContent = t(
-            '共 ' + (d.total || 0) + ' 則已記錄 · 對照組 ' + (d.rotations || 0) +
-                ' 組，每組往前 ' + (d.lag_h || 0) + ' 小時',
-            (d.total || 0) + ' alerts recorded · ' + (d.rotations || 0) +
-                ' control schedules, ' + (d.lag_h || 0) + 'h apart');
+            '共 ' + (d.total || 0) + ' 則已記錄' + (d.since ? '（自 ' + md(d.since) + ' 起）' : '') +
+                ' · 對照組 ' + (d.rotations || 0) + ' 組，每組往前 ' + (d.lag_h || 0) + ' 小時',
+            (d.total || 0) + ' alerts recorded' + (d.since ? ' (since ' + md(d.since) + ')' : '') + ' · ' +
+                (d.rotations || 0) + ' control schedules, ' + (d.lag_h || 0) + 'h apart') + holes;
+        var sub = document.getElementById('r-sub');
+        sub.title = gaps.map(function (g) {
+            return md(g.from) + ' ' + new Date(g.from * 1000).toTimeString().slice(0, 5) + ' → ' +
+                   md(g.to) + ' ' + new Date(g.to * 1000).toTimeString().slice(0, 5) + ' (' + g.hours + 'h) ' + g.why;
+        }).join('\n');
 
         // Horizon tabs. The answer CHANGES with the question, so the reader
         // picks it rather than being handed whichever one flatters.

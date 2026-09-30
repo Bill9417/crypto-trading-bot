@@ -1,3 +1,4 @@
+import atomic_io
 import os
 
 # Which keys came from the .env FILE, as opposed to a real shell export.
@@ -82,7 +83,7 @@ def set_env_var(name, value):
         if out and not out[-1].endswith("\n"):
             out[-1] = out[-1] + "\n"
         out.append(f"{name}={value}\n")
-    tmp = ENV_PATH + ".tmp"
+    tmp = atomic_io.tmp_path(ENV_PATH)
     with open(tmp, "w", encoding="utf-8") as f:
         f.writelines(out)
     os.replace(tmp, ENV_PATH)

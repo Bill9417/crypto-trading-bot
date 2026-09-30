@@ -19,6 +19,7 @@ character is that those two disagree in sign: the average is carried by a
 minority of large winners while the typical signal drifts down. A book that
 kept only the mean would confirm the flattering half of its own claim.
 """
+import atomic_io
 import json
 import os
 import statistics
@@ -102,7 +103,7 @@ def load(path: str = None) -> dict:
 
 def save(store: dict, path: str = None) -> None:
     p = path or STORE_FILE
-    tmp = f"{p}.{os.getpid()}.tmp"
+    tmp = atomic_io.tmp_path(p)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(store, f, ensure_ascii=False)
     os.replace(tmp, p)

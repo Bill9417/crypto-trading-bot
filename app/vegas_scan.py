@@ -17,6 +17,7 @@ complete one, and this repo has already lost three days to exactly that
 ambiguity — so `scanned` and `universe` both ship in the state file and both
 reach the card.
 """
+import atomic_io
 import json
 import os
 import time
@@ -48,7 +49,7 @@ def load() -> dict:
 
 def save(state: dict) -> None:
     try:
-        tmp = f"{STATE_FILE}.{os.getpid()}.tmp"
+        tmp = atomic_io.tmp_path(STATE_FILE)
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(state, f, ensure_ascii=False)
         os.replace(tmp, STATE_FILE)

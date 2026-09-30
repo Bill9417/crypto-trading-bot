@@ -1,3 +1,4 @@
+import atomic_io
 import atexit
 import traceback
 from datetime import datetime, timezone, timedelta
@@ -208,7 +209,7 @@ def _load_circuit_state() -> None:
 def _save_circuit_state() -> None:
     """Atomically persist the daily loss state to disk."""
     try:
-        tmp = CIRCUIT_STATE_FILE + ".tmp"
+        tmp = atomic_io.tmp_path(CIRCUIT_STATE_FILE)
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(_daily_loss_state, f)
         os.replace(tmp, CIRCUIT_STATE_FILE)
@@ -1748,7 +1749,7 @@ def update_ui_data(signals_data, scan_time=None, status="idle", scanned_symbols=
     }
     try:
         # Write to a temporary file first to prevent corruption
-        temp_file = DATA_FILE + ".tmp"
+        temp_file = atomic_io.tmp_path(DATA_FILE)
         with open(temp_file, "w") as f:
             json.dump(data, f, default=_default_json_encoder)
         os.replace(temp_file, DATA_FILE)
@@ -1805,7 +1806,7 @@ def update_signal_state_in_ui(
         if updated <= 0:
             return
         payload["last_update"] = get_now_taiwan().strftime("%Y-%m-%d %H:%M:%S")
-        temp_file = DATA_FILE + ".tmp"
+        temp_file = atomic_io.tmp_path(DATA_FILE)
         with open(temp_file, "w") as f:
             json.dump(payload, f, default=_default_json_encoder)
         os.replace(temp_file, DATA_FILE)

@@ -40,6 +40,7 @@ breakdowns and an hourly heat series the /api/liquidations route serves.
 start() is idempotent and spawns daemon threads — call it lazily from the
 route so importing this module (e.g. in tests) opens no sockets.
 """
+import atomic_io
 import json
 import os
 import threading
@@ -136,7 +137,7 @@ def save_buffer() -> bool:
         # silently losing that process's save. A per-process temp makes the
         # two writers independent — last writer wins, which is fine, versus
         # one of them never landing at all.
-        tmp = f"{BUFFER_FILE}.{os.getpid()}.tmp"
+        tmp = atomic_io.tmp_path(BUFFER_FILE)
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"saved_at": time.time(), "events": evs}, f)
         os.replace(tmp, BUFFER_FILE)
