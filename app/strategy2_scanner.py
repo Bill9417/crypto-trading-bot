@@ -584,6 +584,8 @@ def scan_once(client, recent: list, last_alert: dict, pending: list) -> list:
     _THRUST_FUNNEL = {"above": 0, "confirmed": 0, "fired": 0}
     _THRUST_CANDIDATES: list = []
     _THRUST_STORE = __import__("vol_thrust").load_state()
+    # the cooldown survives a restart: rebuilt from the hits kept on disk
+    __import__("vol_thrust").seed_cooldowns(_THRUST_STATE, _THRUST_STORE)
     for stale in [s for s in _ohlcv_cache if s not in set(syms)]:
         del _ohlcv_cache[stale]                 # delisted symbols leave the cache
     print(f"[strategy2] scanning {total} {TIMEFRAME} perps…")

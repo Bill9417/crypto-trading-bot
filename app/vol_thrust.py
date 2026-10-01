@@ -376,6 +376,24 @@ def save_state(state: dict) -> None:
             pass
 
 
+def seed_cooldowns(state: dict, store: dict) -> dict:
+    """Carry the cooldown across a restart.
+
+    consider() keeps its cooldown in the caller's IN-MEMORY dict, which a
+    restart empties — so the first sweep after one re-alerted surges it had
+    announced minutes before (2026-10-01: HEI and RE fired at 17:20 and again
+    at 17:37, three minutes after a restart; that sweep fired 10 against the
+    usual 2-3). The store on disk already keeps each hit's fired_ts for
+    RETAIN_HOURS, longer than COOLDOWN_SEC, so the cooldown is rebuilt from
+    it: the latest of what memory and disk each remember, per coin."""
+    last = state.setdefault("last", {})
+    for r in (store or {}).get("recent") or []:
+        sym, t = r.get("symbol"), r.get("fired_ts")
+        if sym and isinstance(t, (int, float)) and t > float(last.get(sym) or 0):
+            last[sym] = t
+    return state
+
+
 def note(sig: dict, state: dict = None, now: float = None) -> dict:
     """Record one hit. Returns the state so the caller can batch a save."""
     state = load_state() if state is None else state

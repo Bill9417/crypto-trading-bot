@@ -130,3 +130,22 @@ def test_the_menu_has_a_switch_per_board_and_says_what_comes():
     assert "'/api/push/key?endpoint=' + encodeURIComponent(SUB.endpoint)" in idx
     import phone_notes
     assert "⭐ 高品質" in phone_notes.test_texts({})["zh"][1]
+
+
+def test_a_restart_does_not_re_alert_a_surge_already_announced():
+    """2026-10-01: HEI and RE fired at 17:20 and again at 17:37, three
+    minutes after a restart — the thrust cooldown lived only in memory. With
+    phone pushes, every restart would have buzzed the same coins twice."""
+    import time
+    import vol_thrust as VT
+    now = time.time()
+    state = {}                                            # a fresh process
+    VT.seed_cooldowns(state, {"recent": [{"symbol": "HEI/USDT:USDT", "fired_ts": now - 1020},
+                                         {"symbol": "OLD/USDT:USDT", "fired_ts": now - 20 * 3600}]})
+    assert now - state["last"]["HEI/USDT:USDT"] < VT.COOLDOWN_SEC            # still cooling down
+    assert now - state["last"]["OLD/USDT:USDT"] > VT.COOLDOWN_SEC            # long free again
+    state["last"]["NEW/USDT:USDT"] = now
+    VT.seed_cooldowns(state, {"recent": [{"symbol": "NEW/USDT:USDT", "fired_ts": now - 50}]})
+    assert state["last"]["NEW/USDT:USDT"] == now                             # never moved back
+    src = open(os.path.join(APP, "strategy2_scanner.py"), encoding="utf-8").read()
+    assert "seed_cooldowns(_THRUST_STATE, _THRUST_STORE)" in src
