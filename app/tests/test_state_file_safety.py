@@ -146,3 +146,36 @@ def test_a_unified_symbol_this_venue_does_not_list_is_settled_once(tmp_path, mon
     row = F.load()["rows"][0]
     assert row["done"] and row["unlisted"]
     assert F.settle(client=Client(), now_ts=now + 60)["pending"] == 0     # never retried
+
+
+def test_the_ledger_appends_when_its_tail_window_starts_inside_a_character(tmp_path, monkeypatch):
+    """2026-10-01 12:50: the 64 KB tail window began in the middle of a
+    Chinese character, the text-mode read raised, nothing could be appended,
+    the file never grew — and every later alert failed the same way."""
+    import alert_ledger as L
+    p = tmp_path / "ledger.jsonl"
+    monkeypatch.setattr(L, "LEDGER_FILE", str(p))
+    assert L.append("alert", book="s6", key="k0", note="供需區")
+    # grow the file with multi-byte text until size - 65536 lands mid-character
+    i = 1
+    while True:
+        assert L.append("alert", book="zone", key=f"k{i}", note="壓力翻支撐" * 7), i
+        i += 1
+        size = p.stat().st_size
+        if size > 70_000:
+            with open(p, "rb") as f:
+                f.seek(size - 65536)
+                first = f.read(1)[0]
+            if 0x80 <= first <= 0xBF:                  # a UTF-8 continuation byte
+                break
+    rec = L.append("outcome", book="zone", key="k1", net_r=0.5)
+    assert rec and rec["seq"] == i + 2                  # genesis + i alerts + this
+    assert L.verify(L.read())["ok"]
+
+
+def test_a_gap_can_be_written_into_the_chain(tmp_path, monkeypatch):
+    import alert_ledger as L
+    monkeypatch.setattr(L, "LEDGER_FILE", str(tmp_path / "ledger.jsonl"))
+    L.append("alert", book="s6", key="k0")
+    assert L.append("gap", **{"from": 1.0, "to": 2.0, "failed": 32, "why": "x"})
+    assert L.verify(L.read())["ok"]

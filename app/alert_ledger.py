@@ -44,7 +44,9 @@ LEDGER_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                            "alert_ledger.jsonl")
 _DEFAULT_LEDGER_FILE = LEDGER_FILE
 GENESIS = "0" * 64
-KINDS = ("genesis", "alert", "entry", "outcome")
+# "gap": a span in which appends FAILED, written into the chain itself once
+# found — a hole that looks like "nothing happened" would be a false record.
+KINDS = ("genesis", "alert", "entry", "outcome", "gap")
 
 
 def _path():
@@ -72,15 +74,25 @@ def link(prev: str, data: str) -> str:
 
 
 def _tail(f) -> tuple:
-    """(seq, hash) of the last line, or (0, GENESIS) for an empty file."""
-    f.seek(0, os.SEEK_END)
-    size = f.tell()
-    if size == 0:
-        return 0, GENESIS
-    back = min(size, 65536)
-    f.seek(size - back)
-    lines = [ln for ln in f.read().splitlines() if ln.strip()]
-    rec = json.loads(lines[-1])
+    """(seq, hash) of the last line, or (0, GENESIS) for an empty file.
+
+    Read as BYTES. The 64 KB window starts at an arbitrary byte and the
+    ledger is UTF-8 with Chinese in it; read as text, a window that began in
+    the middle of a character raised UnicodeDecodeError — on EVERY append,
+    because nothing could be appended, so the file never grew and the window
+    never moved. The chain stalled from 2026-10-01 12:50 until this was
+    found. Only the LAST line is decoded, and it starts after a newline, so
+    it is always whole."""
+    f.flush()
+    with open(f.name, "rb") as b:
+        b.seek(0, os.SEEK_END)
+        size = b.tell()
+        if size == 0:
+            return 0, GENESIS
+        back = min(size, 65536)
+        b.seek(size - back)
+        lines = [ln for ln in b.read().split(b"\n") if ln.strip()]
+    rec = json.loads(lines[-1].decode("utf-8"))
     return int(rec["seq"]), rec["hash"]
 
 
