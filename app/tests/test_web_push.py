@@ -146,13 +146,15 @@ def test_the_dashboard_button_asks_from_a_tap_and_explains_the_home_screen_step(
     assert "加入主畫面" in js                      # the iPhone step, said out loud
 
 
-def test_no_star_tier_pushes_on_its_own_any_more():
-    """2026-09-30: the ⭐ tiers measured flat or losing forward (phone_gate's
-    docstring has the numbers). What reaches the phone is phone_gate's call,
-    through the ledger — no board may push around it."""
+def test_boards_reach_the_phone_only_through_star_push():
+    """2026-09-30 the ⭐ tiers stopped reaching the phone (they measured flat
+    or losing forward); 2026-10-01 the owner asked for them back. They return
+    through ONE door, star_push — the dashboard's own rule, with each cut's
+    record in the message — never a board calling web_push around it."""
     for name in ("strategy2_scanner.py", "vegas_scan.py", "crowd_radar.py"):
         src = open(os.path.join(APP, name), encoding="utf-8").read()
-        assert "web_push" not in src and "_push(" not in src, name
+        assert "web_push" not in src, name
+        assert "star_push.offer(" in src, name
     for gone in ("star_zone", "star_flip", "star_volume", "star_oi", "best_rung"):
         assert not hasattr(W, gone)
 

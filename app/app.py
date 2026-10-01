@@ -5069,9 +5069,25 @@ def _phone_gate_summary() -> dict:
 def api_push_key():
     import web_push
     ep = request.args.get("endpoint") or ""
+    import star_push
     return jsonify({"public": web_push.keys()["public"],
                     "subscribed": bool(ep) and web_push.subscribed(ep),
-                    "gate": _phone_gate_summary()})
+                    "gate": _phone_gate_summary(),
+                    # the dashboard ⭐ boards this phone receives (unset = on)
+                    "stars": {k: web_push.prefs_of(ep).get(k, True) for k in star_push.BOARDS} if ep else {},
+                    "boards": {k: {"zh": v[0], "en": v[1]} for k, v in star_push.BOARDS.items()}})
+
+
+@app.route("/api/push/prefs", methods=["POST"])
+@login_required
+def api_push_prefs():
+    """Turn one dashboard ⭐ board on or off for this phone."""
+    import star_push
+    import web_push
+    body = request.get_json(silent=True) or {}
+    stars = {k: bool(v) for k, v in (body.get("stars") or {}).items() if k in star_push.BOARDS}
+    ok = web_push.set_prefs(body.get("endpoint") or "", stars)
+    return jsonify({"ok": ok}), (200 if ok else 404)
 
 
 @app.route("/api/push/subscribe", methods=["POST"])

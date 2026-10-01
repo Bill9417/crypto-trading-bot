@@ -197,8 +197,9 @@ def security(event: str, **f) -> dict:
 def test_texts(gate: dict = None) -> dict:
     g = gate or {}
     return {"zh": ("✅ 通知正常 · Wolf Scanner",
-                   f"{_hm()} · 這支手機會收到：通過前瞻紀錄的策略訊號、系統異常、登入安全警示。\n"
-                   + (g.get("zh") or "")),
+                   f"{_hm()} · 這支手機會收到：看板的 ⭐ 高品質訊號（附它的實際紀錄）、"
+                   "通過前瞻紀錄的策略訊號、系統異常、登入安全警示。\n" + (g.get("zh") or "")),
             "en": ("✅ Notifications work · Wolf Scanner",
-                   f"{_hm()} · This phone gets: signals from strategies whose forward record passes, "
-                   "system problems, and login-security alerts.\n" + (g.get("en") or ""))}
+                   f"{_hm()} · This phone gets: the dashboard's ⭐ high-quality signals (each with its real "
+                   "record), signals from strategies whose forward record passes, system problems, and "
+                   "login-security alerts.\n" + (g.get("en") or ""))}

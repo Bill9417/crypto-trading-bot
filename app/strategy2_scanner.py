@@ -670,6 +670,13 @@ def scan_once(client, recent: list, last_alert: dict, pending: list) -> list:
                     trade_log.note(_bf, "flip")
                 except Exception as exc:  # noqa: BLE001 — never kill the sweep
                     print(f"[tradelog] flip record failed: {exc}")
+                # 📲 a dashboard ⭐ to the phones that want this board (star_push —
+                # the same rule the ⭐ row applies, sent with that cut's real record).
+                try:
+                    import star_push
+                    star_push.offer("flip", _bf)
+                except Exception as exc:  # noqa: BLE001 — a push never costs a signal
+                    print(f"[star-push] flip: {exc}")
                 telegram_utils.send_message(
                     breakout_flip.format_alert(sym, _bf, _bf["plan"]),
                     parse_mode="HTML", force=True, channel="signals",
@@ -711,6 +718,13 @@ def scan_once(client, recent: list, last_alert: dict, pending: list) -> list:
                     trade_log.note(_zs, "zone")
                 except Exception as exc:  # noqa: BLE001
                     print(f"[tradelog] zone record failed: {exc}")
+                # 📲 a dashboard ⭐ to the phones that want this board (star_push —
+                # the same rule the ⭐ row applies, sent with that cut's real record).
+                try:
+                    import star_push
+                    star_push.offer("zone", _zs)
+                except Exception as exc:  # noqa: BLE001 — a push never costs a signal
+                    print(f"[star-push] zone: {exc}")
                 # NO EXECUTION FROM HERE. This sweep reads BINANCE candles,
                 # and sending its signals to a Bybit account is the mismatch
                 # that lost 11 trades in a row: GRASS was scored a target on
@@ -919,6 +933,13 @@ def scan_once(client, recent: list, last_alert: dict, pending: list) -> list:
                     thrust_outcomes.note(_ts, time.time())
                 except Exception as exc:  # noqa: BLE001 — never kill the sweep
                     print(f"[thrust] outcome record failed: {exc}")
+                # 📲 a dashboard ⭐ to the phones that want this board (star_push —
+                # the same rule the ⭐ row applies, sent with that cut's real record).
+                try:
+                    import star_push
+                    star_push.offer("thrust", _ts)
+                except Exception as exc:  # noqa: BLE001 — a push never costs a signal
+                    print(f"[star-push] thrust: {exc}")
                 print(f"[thrust] {_sym} 隧道上方 +{_ts['above_pct']:.2f}% · "
                       f"這小時量 {_ts['vol_mult']:.1f}x · "
                       f"買方 {100 * (_ts['buy_share'] or 0):.0f}% · "

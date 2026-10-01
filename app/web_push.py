@@ -105,6 +105,7 @@ def subscribe(sub: dict, user_id=None, ua: str = "", lang: str = None) -> bool:
         subs.append({"endpoint": ep, "keys": {"p256dh": k["p256dh"], "auth": k["auth"]},
                      "user_id": user_id, "ua": (ua or "")[:120],
                      "lang": lang if lang in ("zh", "en") else (prev.get("lang") or "zh"),
+                     "stars": prev.get("stars") or {},
                      "created": prev.get("created") or time.time()})
         if _live():
             _write(SUBS_FILE, subs)
@@ -118,6 +119,28 @@ def unsubscribe(endpoint: str) -> bool:
         if len(keep) != len(subs) and _live():
             _write(SUBS_FILE, keep)
         return len(keep) != len(subs)
+
+
+def prefs_of(endpoint: str) -> dict:
+    """Which ⭐ boards this phone receives: {board: bool}; unset = on."""
+    sub = next((s for s in _read(SUBS_FILE, []) if s.get("endpoint") == endpoint), None)
+    return dict((sub or {}).get("stars") or {})
+
+
+def set_prefs(endpoint: str, stars: dict) -> bool:
+    """Turn ⭐ boards on or off for one phone. Unknown endpoint → False."""
+    with _LOCK:
+        subs = _read(SUBS_FILE, [])
+        hit = False
+        for s in subs:
+            if s.get("endpoint") == endpoint:
+                cur = dict(s.get("stars") or {})
+                cur.update({str(k): bool(v) for k, v in (stars or {}).items()})
+                s["stars"] = cur
+                hit = True
+        if hit and _live():
+            _write(SUBS_FILE, subs)
+        return hit
 
 
 def subscribed(endpoint: str) -> bool:
@@ -155,6 +178,7 @@ def _claims_sub() -> str:
 # to a stale alarm followed by its all-clear.
 KINDS = {
     "trade":    {"urgency": "high", "ttl": TTL_SEC},
+    "star":     {"urgency": "high", "ttl": TTL_SEC},       # a dashboard ⭐ (star_push)
     "gate":     {"urgency": "normal", "ttl": 24 * 3600},
     "outage":   {"urgency": "high", "ttl": 12 * 3600},
     "recovery": {"urgency": "normal", "ttl": 12 * 3600},
@@ -210,7 +234,7 @@ def _headers(kind: str, topic: str = None) -> dict:
 
 def send_all(title: str = "", body: str = "", url: str = "/", tag: str = None,
              webpush=None, *, texts: dict = None, kind: str = "info",
-             ts: float = None, topic: str = None) -> dict:
+             ts: float = None, topic: str = None, pref: str = None) -> dict:
     """Synchronous fan-out to every subscription. Drops the ones the push
     service says are gone.
 
@@ -222,6 +246,9 @@ def send_all(title: str = "", body: str = "", url: str = "/", tag: str = None,
     if not _live():
         return out
     subs = _read(SUBS_FILE, [])
+    if pref:
+        # a ⭐ board this phone switched off in the 📲 menu
+        subs = [s for s in subs if (s.get("stars") or {}).get(pref, True)]
     if not subs:
         return out
     k = keys()
@@ -285,7 +312,7 @@ def _seen(key: str, now: float) -> bool:
 
 def notify_once(key: str, title: str, body: str, url: str = "/",
                 now: float = None, background: bool = True, *,
-                texts: dict = None, kind: str = "trade") -> bool:
+                texts: dict = None, kind: str = "trade", pref: str = None) -> bool:
     """One signal to every subscribed phone, once. Never raises."""
     try:
         if not _live() or not count():
@@ -293,7 +320,7 @@ def notify_once(key: str, title: str, body: str, url: str = "/",
         now = now if now is not None else time.time()
         if _seen(key, now):
             return False
-        kw = {"texts": texts, "kind": kind, "ts": now}
+        kw = {"texts": texts, "kind": kind, "ts": now, "pref": pref}
         if background:
             threading.Thread(target=send_all, args=(title, body, url, key), kwargs=kw,
                              name="web-push", daemon=True).start()

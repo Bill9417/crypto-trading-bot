@@ -886,6 +886,13 @@ def scan(symbols: list = None, now: float = None, store: dict = None,
         # size and rank at that moment — so the book can score ⭐/✦ apart
         # from the rest without re-grading history with hindsight.
         row["quality"] = quality(row, hits=run_length(store["recent"], row["symbol"]), now=now)
+        # 📲 a dashboard ⭐ to the phones that want this board (star_push —
+        # the same rule the ⭐ row applies, sent with that cut's real record).
+        try:
+            import star_push
+            star_push.offer("oi", row)
+        except Exception as exc:  # noqa: BLE001 — a push never costs a signal
+            print(f"[star-push] oi: {exc}")
         # Everything the board shows is scored later, so the record is over
         # the same events the reader saw — not a cleaner subset.
         crowd_outcomes.note(store, row)

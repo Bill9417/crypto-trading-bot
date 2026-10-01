@@ -111,6 +111,13 @@ def scan(client, symbols: list, state: dict = None, now: float = None,
                     on_fire(sig)
                 except Exception as exc:  # noqa: BLE001
                     print(f"[vegas] on_fire {sym}: {exc}")
+                # 📲 a dashboard ⭐ to the phones that want this board (star_push —
+                # the same rule the ⭐ row applies, sent with that cut's real record).
+                try:
+                    import star_push
+                    star_push.offer("vegas", sig)
+                except Exception as exc:  # noqa: BLE001 — a push never costs a signal
+                    print(f"[star-push] vegas: {exc}")
             continue
         closed = (rows or [])[:-1]
         r = V.read(closed) if len(closed) >= V.WARMUP else {}
