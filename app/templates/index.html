@@ -707,6 +707,13 @@
         .sig-warn { margin-top: 8px; font-size: .68rem; font-weight: 700; line-height: 1.5;
                     color: var(--down-soft); background: color-mix(in srgb, var(--short) 10%, transparent);
                     border: 1px solid color-mix(in srgb, var(--short) 28%, transparent); border-radius: var(--r-sm); padding: 5px 8px; }
+        /* The board-level version: a board whose picks measure no better than
+           chance says so above its cards, with what DOES have a record. */
+        .board-warn { margin: 4px 0 8px; font-size: .74rem; line-height: 1.55;
+                      color: var(--down-soft); background: color-mix(in srgb, var(--short) 10%, transparent);
+                      border: 1px solid color-mix(in srgb, var(--short) 28%, transparent); border-radius: var(--r-sm); padding: 7px 10px; }
+        .board-warn .bw-ok { display: block; margin-top: 4px; color: var(--wolf-dim); }
+        .board-warn .bw-ok b { color: var(--long); }
         /* Target progress: how much of the way to TP price has come. */
         .sig-prog { position: relative; height: 4px; border-radius: 3px; margin-top: 7px;
                     background: rgba(255,255,255,.07); overflow: hidden; }
@@ -6765,6 +6772,7 @@
             <!-- The judgement, never collapsible and never below the fold.
                  It was previously the last line of a grey paragraph under
                  the cards, which is where a verdict goes to be unread. -->
+            <div id="flip-warn"></div>
             <div id="flip-top" class="oi-top"></div>
             <div id="flip-row" style="display:flex; gap:8px; overflow-x:auto; padding:2px 0 6px; -webkit-overflow-scrolling:touch;">
                 <div class="analytics-subtitle">等待掃描…</div>
@@ -6994,6 +7002,8 @@
                         var fstars = uniq.filter(function (r) { return r.full_setup; });
                         uniq = uniq.filter(function (r) { return !r.full_setup; });
                         fstars.forEach(function (r) { r._star = wolfT('完整型態', 'full setup'); });
+                        var fw = document.getElementById('flip-warn');
+                        if (fw) fw.innerHTML = flipWarn(d);
                         var sq = d.measured_seq || {}, fall = (d.stats || {}).all;
                         wolfStarRow(document.getElementById('flip-top'), {
                             board: 'flip',
@@ -7035,6 +7045,34 @@
             // Pushed the moment flip_outcomes.json is written; the interval is the
             // fallback for when the stream is refused or unavailable. wolfLive
             // also handles the hidden tab, so the hand-rolled listener is gone.
+            // ⚠️ Not an entry signal — the dated null result
+            // (breakout_flip.MEASURED_LONG_NULL) and the engines whose forward
+            // record the phone gate backs right now. Both come from the server;
+            // with neither in the payload (an older app.py) nothing is drawn.
+            function flipWarn(d) {
+                var m = d && d.long_measured;
+                if (!m || !m.windows || !m.windows.length) return '';
+                var e = window.wolfEsc;
+                var w = m.windows.map(function (x) { return window.wolfStarR(x.edge_vs_coin); })
+                    .join(wolfT('、', ', '));
+                var ok = (d.evidence_backed || []).map(function (g) {
+                    var v = typeof g.per_trade !== 'number' ? ''
+                        : g.unit === 'pct' ? (g.per_trade >= 0 ? '+' : '') + g.per_trade.toFixed(2) + '%'
+                        : window.wolfStarR(g.per_trade);
+                    return '<b>' + e(wolfT(g.zh, g.en)) + '</b> ' + (g.trial ? wolfT('試用中 ', 'on trial, ') : '') +
+                        g.n + wolfT(' 筆 ', ' trades ') + v + wolfT('/筆', '/trade');
+                });
+                var list = d.evidence_backed == null
+                    ? wolfT('讀不到哪些引擎的紀錄撐得住。', 'Could not read which engines have a record.')
+                    : ok.length ? wolfT('目前前瞻紀錄撐得住的：', 'What a forward record supports right now: ') + ok.join(' · ')
+                    : wolfT('目前沒有任何引擎的前瞻紀錄撐得住。', 'No engine has a forward record that supports it right now.');
+                return '<div class="board-warn">⚠️ <b>' + wolfT('不是進場訊號', 'Not an entry signal') + '</b> — ' +
+                    e(wolfT('實測（' + m.measured + '）：它挑的幣，比同一時刻隨機挑一個幣還差（' + w +
+                            '，同樣的停損和目標）。換目標、加篩選都還是負的；反過來做空一週賺、一週賠。',
+                            'measured ' + m.measured + ': the coins it picks did worse than a random coin at the same moment (' + w +
+                            ', same stop and target). Another target or filter is still negative; shorting it instead won one week and lost the next.')) +
+                    '<span class="bw-ok">' + list + '</span></div>';
+            }
             wolfLive('flips', load, 180000);
         })();
         </script>

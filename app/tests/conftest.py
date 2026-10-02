@@ -410,11 +410,22 @@ def _no_live_side_effects(request, monkeypatch, tmp_path):
     import requests as _rq
     _real_session_request = _rq.sessions.Session.request
 
+    # 2026-10-03, the same hole one host over: /whaletop in the command-router
+    # test called Hyperliquid for real whenever the 6h cache had expired and
+    # wrote the reply into the LIVE whale_candidates.json — caught by the
+    # live-write guard (tests/live_guard.py) on its second gate run.
+    _BLOCKED_HOSTS = ("api.telegram.org", "hyperliquid.xyz")
+
     def _no_telegram(self, method, url, *a, **k):
-        if "api.telegram.org" in str(url):
-            raise _rq.ConnectionError("api.telegram.org is blocked in tests")
+        for host in _BLOCKED_HOSTS:
+            if host in str(url):
+                raise _rq.ConnectionError(f"{host} is blocked in tests")
         return _real_session_request(self, method, url, *a, **k)
     monkeypatch.setattr(_rq.sessions.Session, "request", _no_telegram)
+    import whale_discover as _wd
+    _redirect(_wd, "CACHE_FILE", "whale_candidates.json")
+    import whale_tracker as _wt
+    _redirect(_wt, "STATE_FILE", "whale_state.json")
     import telegram_utils as _tu
     _redirect(_tu, "SENT_LOG", "tg_sent_log.json")
     _redirect(_tu, "_AC_STATE", "tg_autoclean_state.json")

@@ -4885,6 +4885,17 @@ def api_flips():
         _short = breakout_flip.load_short_state()
         view["shorts"] = _json_safe(_short.get("rows") or [])
         view["short_measured"] = breakout_flip.MEASURED_SHORT
+        # The long side's dated null result, and what DOES have a forward
+        # record — the phone gate's live judgement, never typed into a page.
+        view["long_measured"] = breakout_flip.MEASURED_LONG_NULL
+        try:
+            import phone_gate
+            view["evidence_backed"] = _json_safe([
+                {k: e.get(k) for k in ("key", "zh", "en", "unit", "n", "per_trade", "ok", "trial")}
+                for e in phone_gate.status()["engines"] if e.get("ok") or e.get("trial")])
+        except Exception as e:  # noqa: BLE001 — unknown, not "none"
+            print(f"[flips] evidence list failed: {e}")
+            view["evidence_backed"] = None
         return jsonify(attach_live(view, ("open", "recent", "shorts")))
     except Exception as e:  # noqa: BLE001
         print(f"[flips] view failed: {e}")

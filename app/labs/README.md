@@ -192,3 +192,24 @@ The gross does flip, almost exactly, which is the arithmetic working. The net
 does not clear zero because cost (0.37R here) is charged both ways. A day when
 longs lost because the market fell inverts to a day when shorts won because
 the market fell — that is the market, not the rule.
+
+## 壓力翻支撐 against its null, forward (2026-10-03)
+
+`flip_null.py` (and `flip_null.py book` for the earlier, disjoint week).
+Question: does the coin the board picks beat a random coin at the same
+moment? Every recorded long is re-simulated from Binance 15m candles and
+settled by `strategy4_outcomes.settle()` (the record's own), against the same
+bracket on a random coin (×20), the same coin at a random moment (×20), and a
+positive control (15% of draws peek at the best 4h coin). Day-clustered 95%.
+
+    window              n    pick gross   pick − random coin       control − null
+    09-16 → 09-24 book  208   +0.098R     -0.374R [-0.580,-0.084]   +0.080R [+0.009,+0.138]
+    09-24 → 10-01 log   713   -0.370R     -0.077R [-0.327,+0.062]   +0.205R [+0.182,+0.228]
+
+The pick did WORSE than a random coin both weeks; the harness sees an
+injected edge both weeks. The same coins at random moments did better still —
+the board fires in bursts (310 signals on 09-27) that were followed by
+pullbacks. Target 0.5R → 2R: win 59% → 23%, net -0.29R → -0.47R, negative at
+every setting. Mirror short: +0.095R net one week, -0.148R the other.
+Verdict recorded in `breakout_flip.MEASURED_LONG_NULL`; the board now says it
+is not an entry signal.

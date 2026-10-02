@@ -355,10 +355,41 @@ def plan(sig: dict, atr: float = None) -> dict:
 # The long side measured +0.140R over its null here (+0.212R for 上方無壓) —
 # but its LIVE record is -0.180R over 397 real alerts, so this 30d window is
 # one bullish regime flattering it, not a contradiction of the live book.
+# Measured forward against its null since: see MEASURED_LONG_NULL below.
 MEASURED_SHORT = {"n": 358, "wr": 30.7, "gross": -0.125, "net": -0.305,
                   "edge_vs_null": -0.003, "blue_edge_vs_null": 0.000,
                   "verdict": "no edge", "window": "60 syms × 30d 15m",
                   "measured": "2026-09-03"}
+
+# ── 2026-10-03: the LONG side against its null, on the forward record ───────
+# Owner: 「so much lose — you have enough data to improve it」. labs/flip_null.py
+# re-simulates every recorded long from Binance 15m candles, settled by the
+# record's own settle(), against the SAME bracket at the SAME moment on a
+# random coin from the same universe (20 draws a signal; day-clustered 95%):
+#
+#   window                 n    pick gross   pick minus a random coin
+#   09-16 → 09-24 book    208    +0.098R     -0.374R [-0.580, -0.084]
+#   09-24 → 10-01 log     713    -0.370R     -0.077R [-0.327, +0.062]
+#
+# In both weeks the coin it picked did WORSE than a random coin at that moment
+# — clearly in one, by the point estimate in the other. (The same coins at a
+# random moment did better still: the board fires in bursts, many coins
+# breaking out at once, and those bursts were followed by pullbacks.) Nothing
+# here is something a buyer can use: a target from 0.5R to 2R is negative at
+# every setting, the 2026-10-02 filter search validated no cut
+# (star_evidence), and the mirror short made +0.095R net one week and -0.148R
+# the other — the market's week, not the coin. The book since 2026-08-25 was
+# 1,028 trades at -0.184R each. The page shows the live book; this is the
+# dated reason the board says it is not an entry signal.
+MEASURED_LONG_NULL = {
+    "measured": "2026-10-03", "lab": "labs/flip_null.py", "verdict": "worse than random",
+    "windows": [
+        {"window": "09-16 → 09-24", "source": "book", "n": 208, "gross": 0.098,
+         "edge_vs_coin": -0.374, "edge_ci": [-0.580, -0.084], "fade_net": -0.148},
+        {"window": "09-24 → 10-01", "source": "trade_log", "n": 713, "gross": -0.370,
+         "edge_vs_coin": -0.077, "edge_ci": [-0.327, 0.062], "fade_net": 0.095},
+    ],
+}
 
 
 def detect_short(ohlcv: list, at: int = None, **kw) -> dict:
