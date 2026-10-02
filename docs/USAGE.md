@@ -46,8 +46,8 @@ Open Terminal and run from the `crypto/` folder:
 | Start **both** (recommended)          | `./run_all.sh`       |
 | …and **stop** both                    | `./run_all.sh stop`  |
 | …**check** what's running             | `./run_all.sh status`|
-| Start just the **web dashboard**      | `./run_web.sh`       |
-| Start just the **trading bot**        | `./run_bot.sh`       |
+| Start just the **web dashboard**      | `./scripts/run_web.sh`       |
+| Start just the **trading bot**        | `./scripts/run_bot.sh`       |
 
 - `run_all.sh` starts both in one window, logs to `app/logs/`, streams the bot
   log live, and stops both cleanly when you press **Ctrl+C**.
@@ -57,10 +57,10 @@ Open Terminal and run from the `crypto/` folder:
 
 ### 🔁 Making changes without restarting (dev mode)
 
-Tired of re-running `run_all.sh` after every edit? Use **`./dev.sh`** for the web:
+Tired of re-running `run_all.sh` after every edit? Use **`./scripts/dev.sh`** for the web:
 
 ```bash
-./dev.sh        # web only, auto-reloads on save → http://127.0.0.1:4000
+./scripts/dev.sh        # web only, auto-reloads on save → http://127.0.0.1:4000
 ```
 
 | You changed…                          | What you do to see it            |

@@ -27,6 +27,7 @@ from the moment it is switched on, and every variant computed here is honest
 only about signals recorded after that point. `since` is reported on the page
 for exactly this reason.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -34,7 +35,7 @@ import time
 
 import btc_context as BTC
 
-STORE_FILE = os.path.join(os.path.dirname(__file__), "trade_log.json")
+STORE_FILE = paths.data("trade_log.json")
 
 # The uncapped log is the point, so it is only pruned when it would grow
 # unreasonably — and it prunes the OLDEST settled rows, never the open ones.

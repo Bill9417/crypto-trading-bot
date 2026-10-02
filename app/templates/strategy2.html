@@ -429,7 +429,7 @@
         function renderSignals(d) {
             var sigs = d.signals || [];
             if (!d.generated_at) {
-                sigMeta.textContent = 'Scanner not running — start it with ./run_strategy2.sh';
+                sigMeta.textContent = 'Scanner not running — start it with ./scripts/run_strategy2.sh';
             } else {
                 var fresh = Math.max(0, Math.floor(Date.now() / 1000 - d.generated_at));
                 /* The duration comes from i18n.js so it matches every other

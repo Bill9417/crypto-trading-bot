@@ -208,47 +208,20 @@ Two of these tests exist because the thing they guard has already gone wrong onc
 
 ## 📁 Project structure
 
+The full map — what runs, where every kind of file lives, and every module by
+purpose — is **[ARCHITECTURE.md](ARCHITECTURE.md)** (a test keeps it complete).
+
 ```
-crypto/
-├── app/                        # ALL Python — flat by design (live imports)
-│   ├── app.py                  #   Flask web dashboard + auth
-│   ├── bot.py                  #   S1: APScheduler scan/execute loop
-│   ├── strategy2_scanner.py    #   S2: confluence sweep + S4 tick + Telegram services
-│   ├── strategy3_scanner.py    #   S3: Vegas flag-flip loop (Bybit)
-│   ├── strategy4.py            #   S4: Bybit perp radar, 5 gates, long+short, alert-only
-│   ├── strategy4_outcomes.py   #   S4: what happened to every alert it fired
-│   ├── executor.py             #   Binance order layer (brackets, SL/TP)
-│   ├── strategy3_exec.py       #   Bybit order layer
-│   ├── s1_bybit_mirror.py      #   S1 → Bybit at fixed notional (S1_EXEC=bybit)
-│   ├── strategy3_signal.py     #   flag-flip rules (port of the XAUT pine)
-│   ├── config.py               #   all thresholds & flags (from app/.env)
-│   ├── indicators.py / smc.py / market_intel.py    # signal stack
-│   ├── strategy2_meter.py      #   confluence meter — mirrors All-in-One_ULTIMATE_Pro.pine
-│   ├── s2_plan.py              #   S2 Entry/SL/TP plan maths (alert-only — there is no S2 order path)
-│   ├── copy_engine.py / copy_store.py / copy_vault.py   # self-hosted copy trading
-│   ├── walk_forward.py / factor_lab.py            # measurement, not marketing
-│   ├── paper_tracker.py        #   forward-tests variants with no money
-│   ├── whale_tracker.py        #   curated Hyperliquid addresses → alerts
-│   ├── telegram_utils.py       #   topics-group routing (one bot, 7 named topics)
-│   ├── tg_format.py            #   ONE shared message house style
-│   ├── tg_commands.py          #   /winrate /positions /s4 /tw /liq /whales /restart …
-│   ├── event_radar.py / tech_news.py / daily_report.py / morning_brief.py
-│   ├── price_alerts.py / tw_stocks.py / liq_alerts.py / liquidations.py
-│   ├── stocks_data.py / us_market.py    # TW50 + US100 + US close digest
-│   ├── line_push.py            #   LINE OA broadcast (family-facing)
-│   ├── templates/ + static/    #   dashboard pages, CSS, PWA assets
-│   └── tests/                  #   pytest suite (2,189 tests / 127 files)
-├── pine/
-│   ├── strategies/             # backtestable strategy() scripts (live + research)
-│   ├── indicators/             # chart indicator() scripts (All-in-One ULTIMATE Pro, Sykes…)
-│   └── check_pine.py           # forward-reference linter (the error you can't see locally)
-├── docs/                       # USAGE.md, PROJECT_MEMORY.md (historical)
-├── run_all.sh                  # start/stop the whole stack (./run_all.sh bg)
-├── run_web.sh / run_bot.sh / run_strategy2.sh / dev.sh
-├── tailscale.sh                # permanent public HTTPS URL (Tailscale Funnel)
-├── tunnel.sh                   # Cloudflare quick-tunnel (legacy: URL changes on restart)
-├── sync.sh                     # commit+push helper
-└── README.md
+wolfscanner/
+├── run_all.sh  restart.sh  autoheal.sh  tailscale.sh   # the four you (or the system) run
+├── scripts/              # dev.sh, sync.sh, single-process launchers, one-off tools
+├── app/                  # all Python (flat), plus:
+│   ├── data/             #   live state — books, ledgers, scanner state (paths.py)
+│   ├── instance/         #   private: logins, keys, push subscribers (never committed)
+│   ├── templates/ static/ tests/ labs/ logs/ backups/
+│   └── .env              #   secrets + settings (never committed)
+├── pine/  launchd/  docs/
+└── ARCHITECTURE.md
 ```
 
 ### 🔗 Public link

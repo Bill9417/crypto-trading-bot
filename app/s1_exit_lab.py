@@ -26,8 +26,8 @@ will produce a flattering winner by chance alone.
     python s1_exit_lab.py [days] [n_folds] [n_candidates] [top_n]
     python s1_exit_lab.py --cached
 """
+import paths
 import json
-import os
 import sys
 import time
 
@@ -41,7 +41,7 @@ TF = "1h"
 # findings are orthogonal (one picks trades, one manages them) and the real
 # question is whether they compound.
 LOWVOL_MAX = 1.0
-CACHE_FILE = os.path.join(os.path.dirname(__file__), "s1_exit_lab_trades.json")
+CACHE_FILE = paths.data("s1_exit_lab_trades.json")
 MAX_WAIT = BT.MAX_WAIT_BARS
 MAX_HOLD = BT.MAX_HOLD_BARS
 

@@ -58,6 +58,7 @@ indistinguishable from zero after costs, including the closely-related
 reason to expect this one to be different until it has its own forward record.
 MEASURED below carries whatever has actually been established.
 """
+import paths
 import atomic_io
 import os
 import time
@@ -331,7 +332,7 @@ MEASURED = {
 # ── the record ───────────────────────────────────────────────────────────────
 import json  # noqa: E402 — kept beside the store it serves
 
-STATE_FILE = os.path.join(os.path.dirname(__file__), "thrust_state.json")
+STATE_FILE = paths.data("thrust_state.json")
 RETAIN_HOURS = float(os.getenv("THRUST_RETAIN_HOURS", "12"))
 MAX_KEEP = 80
 

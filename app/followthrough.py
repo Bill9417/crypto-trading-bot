@@ -47,6 +47,7 @@ WHAT IS AND IS NOT CLAIMED
     did not move, which is this repo's most-repeated bug.
   · Nothing here is a p-value.
 """
+import paths
 import atomic_io
 import contextlib
 import fcntl
@@ -57,7 +58,7 @@ import threading
 import time
 
 _DIR = os.path.dirname(os.path.abspath(__file__))
-STORE_FILE = os.path.join(_DIR, "followthrough.json")
+STORE_FILE = paths.data("followthrough.json")
 
 # The record IS the deliverable, so this is generous and prunes SETTLED rows
 # first — an unsettled row still owes an answer and is never dropped for age.

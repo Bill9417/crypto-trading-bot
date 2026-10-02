@@ -39,6 +39,32 @@ _TEST_DB_DIR = tempfile.mkdtemp(prefix="wolf-tests-")
 os.environ["WOLF_USERS_DB_URI"] = "sqlite:///" + os.path.join(_TEST_DB_DIR, "users.db")
 os.environ["WOLF_SIGNALS_DB_URI"] = "sqlite:///" + os.path.join(_TEST_DB_DIR, "signals.db")
 
+# ── No test writes the LIVE state (tests/live_guard.py) ──────────────────────
+# The redirects in _no_live_side_effects are a list; this watches instead.
+# Any write the test process makes into app/data/ or app/instance/ fails the
+# test it happened in (or, after the last test, the session).
+import live_guard  # noqa: E402
+
+live_guard.install()
+_live_seen = [0]
+
+
+@pytest.fixture(autouse=True)
+def _no_write_to_the_live_state():
+    yield
+    made = sorted(set(live_guard.writes[_live_seen[0]:]))
+    _live_seen[0] = len(live_guard.writes)
+    if made:
+        pytest.fail("wrote the LIVE state — redirect that file to tmp_path in "
+                    "_no_live_side_effects:\n  " + "\n  ".join(made[:10]), pytrace=False)
+
+
+def pytest_sessionfinish(session, exitstatus):
+    late = sorted(set(live_guard.writes[_live_seen[0]:]))
+    if late:
+        print("\n✗ the LIVE state was written after the last test:\n  " + "\n  ".join(late[:10]))
+        session.exitstatus = 1
+
 
 @pytest.fixture(autouse=True)
 def _fresh_login_guard():
@@ -335,6 +361,11 @@ def _no_live_side_effects(request, monkeypatch, tmp_path):
                         str(tmp_path / "crowd_radar_state.json"))
     monkeypatch.setattr(crowd_radar, "_tradfi_cache",
                         {"ts": 0.0, "symbols": frozenset()})
+    # ⚡ 隧道上方爆量: scan_once reloads and SAVES this store on every sweep.
+    # test_strategy2_meter's fake 40-symbol sweeps rewrote the live board's
+    # ran_ts / scanned / funnel on every gate run until 2026-10-02.
+    import vol_thrust
+    monkeypatch.setattr(vol_thrust, "STATE_FILE", str(tmp_path / "thrust_state.json"))
     # 👀 每日觀察清單 and 📮 the follow-through ledger. NEITHER was redirected,
     # and both are written by an ordinary page load: any test that renders the
     # dashboard calls /api/daily_watch, which calls refresh(), which folds

@@ -36,6 +36,7 @@ reported honestly — this repo has already found 46 of 48 high-win-rate setups
 losing money, and "it looks right on the chart" is precisely the evidence that
 finding invalidates.
 """
+import paths
 import atomic_io
 import os
 
@@ -462,7 +463,7 @@ def plan_short(sig: dict, atr: float = None) -> dict:
 import json  # noqa: E402 — kept beside the store it serves
 import time  # noqa: E402
 
-SHORT_STATE_FILE = os.path.join(os.path.dirname(__file__), "flip_short_state.json")
+SHORT_STATE_FILE = paths.data("flip_short_state.json")
 SHORT_RETAIN_HOURS = float(os.getenv("BFLIP_SHORT_RETAIN_HOURS", "12"))
 SHORT_MAX_KEEP = 40
 

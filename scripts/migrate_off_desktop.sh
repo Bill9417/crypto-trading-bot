@@ -25,7 +25,7 @@ set -euo pipefail
 
 main() {
     local SRC DEST
-    SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # the repo root (this lives in scripts/)
     DEST="${1:-$HOME/wolfscanner}"
     DEST="${DEST/#\~/$HOME}"
 

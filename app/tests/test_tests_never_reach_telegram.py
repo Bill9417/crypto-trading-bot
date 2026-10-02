@@ -35,7 +35,8 @@ def test_telegram_ledgers_and_command_state_are_not_the_real_files():
 
 def test_running_clean_from_the_router_touches_nothing_real():
     import tg_commands
-    real = os.path.join(APP_DIR, "tg_sent_log.json")
+    import paths
+    real = paths.data("tg_sent_log.json")
     before = os.path.getmtime(real) if os.path.exists(real) else None
     tg_commands.handle("clean", "", owner=True)
     after = os.path.getmtime(real) if os.path.exists(real) else None

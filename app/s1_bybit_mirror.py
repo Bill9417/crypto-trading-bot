@@ -31,6 +31,7 @@ Safety rails (this account also runs Strategy 3 AND the owner's manual trades):
 All entry points are exception-safe: a Bybit blip must never break S1's own
 Binance execution or signal tracking.
 """
+import paths
 import atomic_io
 import json
 import math
@@ -41,7 +42,7 @@ import bybit_mode
 import config
 import strategy3_exec as X
 
-STATE_FILE = os.path.join(os.path.dirname(__file__), "s1_bybit_positions.json")
+STATE_FILE = paths.data("s1_bybit_positions.json")
 
 # margin the entry pre-check requires beyond the strict requirement
 MARGIN_BUFFER = 1.3

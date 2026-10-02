@@ -36,6 +36,7 @@ will keep winning. Past PnL on a leaderboard is survivorship-heavy — the same
 40k rows contain everyone who blew up and stopped trading. This ranks who is
 big, active and historically profitable. That is a watchlist, not a signal.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -49,7 +50,7 @@ LEADERBOARD_URL = os.getenv(
     "WHALE_LEADERBOARD_URL",
     "https://stats-data.hyperliquid.xyz/Mainnet/leaderboard")
 _DIR = os.path.dirname(os.path.abspath(__file__))
-CACHE_FILE = os.path.join(_DIR, "whale_candidates.json")
+CACHE_FILE = paths.data("whale_candidates.json")
 
 # The payload is ~33MB, so it is fetched rarely and only the distilled shortlist
 # is cached. Discovery is a manual/periodic action, never part of the hot loop.

@@ -3,7 +3,7 @@
 # If the tests are RED, abort the launch (exit non-zero) so broken strategy/cost
 # math never reaches live trading.
 #
-# Bypass (only when you know why):  SKIP_TESTS=1 ./run_bot.sh
+# Bypass (only when you know why):  SKIP_TESTS=1 ./scripts/run_bot.sh
 #
 # ── WHY THERE IS A CACHE ─────────────────────────────────────────────────────
 # The full suite takes about six minutes, and a restart that changed nothing —

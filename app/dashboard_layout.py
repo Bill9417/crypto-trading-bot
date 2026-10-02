@@ -23,12 +23,13 @@ whitelist. Cards the user has never seen — anything added after they last save
 it invisible to precisely the people who have used the feature, which is an
 unfindable bug: the page looks fine and the new thing simply is not there.
 """
+import paths
 import atomic_io
 import json
 import os
 import threading
 
-STORE_FILE = os.path.join(os.path.dirname(__file__), "dashboard_layout.json")
+STORE_FILE = paths.data("dashboard_layout.json")
 
 # The rows, in the order a fresh account sees them. The id is a stable key that
 # lives in the template as data-card and MUST NOT be renamed — a rename is

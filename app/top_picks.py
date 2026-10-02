@@ -31,6 +31,7 @@ caveat. See MOVER_SHORT_NOTE.
 NO NETWORK. Everything is read from the state files the scanners already
 write, so this is a view over work already done, not another sweep.
 """
+import paths
 import json
 import os
 import time
@@ -103,8 +104,7 @@ def _s2_live() -> str:
     """
     import json as _j
     import signal_outcomes as _SO
-    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                           "signal_outcomes.json"), encoding="utf-8") as f:
+    with open(paths.data("signal_outcomes.json"), encoding="utf-8") as f:
         totals = (_j.load(f).get("totals") or {}).get("all") or {}
     st = _SO.totals_stats(totals).get(_SO.BASE_RULE)
     if not st or not st.get("n"):
@@ -151,7 +151,7 @@ OI_BEAR = {"shorts_opening": "新空單進場", "longs_closing": "多單平倉"}
 
 def _load(name: str) -> dict:
     try:
-        with open(os.path.join(_DIR, name), encoding="utf-8") as f:
+        with open(paths.data(name), encoding="utf-8") as f:
             return json.load(f) or {}
     except (OSError, ValueError):
         return {}

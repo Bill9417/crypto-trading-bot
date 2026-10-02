@@ -33,6 +33,7 @@ daily report carries it (daily_report), which Telegram timestamps.
 
 Never raises into a book: a ledger failure costs a ledger line, not a trade.
 """
+import paths
 import fcntl
 import hashlib
 import json
@@ -40,8 +41,7 @@ import os
 import sys
 import time
 
-LEDGER_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                           "alert_ledger.jsonl")
+LEDGER_FILE = paths.data("alert_ledger.jsonl")
 _DEFAULT_LEDGER_FILE = LEDGER_FILE
 GENESIS = "0" * 64
 # "gap": a span in which appends FAILED, written into the chain itself once
@@ -146,7 +146,7 @@ def _write(f, seq: int, prev: str, data: str) -> dict:
 
 
 # ── what the genesis line commits to ────────────────────────────────────────
-BOOK_DIR = os.path.dirname(os.path.abspath(__file__))
+BOOK_DIR = None          # a test points this at its own folder; None = the live data (paths)
 BOOKS = {"flip": "flip_outcomes.json", "zone": "zone_outcomes.json",
          "vegas": "vegas_outcomes.json", "thrust": "thrust_outcomes.json",
          "s5": "s5_outcomes.json", "s6": "s6_outcomes.json",
@@ -174,7 +174,7 @@ def _book_totals() -> dict:
     out = {}
     for name, fn in BOOKS.items():
         try:
-            with open(os.path.join(BOOK_DIR, fn), encoding="utf-8") as f:
+            with open((os.path.join(BOOK_DIR, fn) if BOOK_DIR else paths.data(fn)), encoding="utf-8") as f:
                 out[name] = book_counts(name, json.load(f) or {})
         except (OSError, ValueError):
             continue
@@ -235,7 +235,7 @@ def web_view(path: str = None, limit: int = 12) -> dict:
         if "tally_n" not in g:
             continue
         try:
-            with open(os.path.join(BOOK_DIR, BOOKS[name]), encoding="utf-8") as f:
+            with open((os.path.join(BOOK_DIR, BOOKS[name]) if BOOK_DIR else paths.data(BOOKS[name])), encoding="utf-8") as f:
                 now = book_counts(name, json.load(f) or {})
         except (OSError, ValueError, KeyError):
             continue

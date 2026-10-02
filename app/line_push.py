@@ -25,6 +25,7 @@ Everything here is failure-safe: a LINE outage logs and returns False,
 never raises into the scanner loop. `_post` is the single network
 choke-point (stubbed by the tests' autouse guard).
 """
+import paths
 import atomic_io
 import base64
 import hashlib
@@ -40,7 +41,7 @@ import requests
 import config
 
 API = "https://api.line.me/v2/bot/message"
-IDS_FILE = os.path.join(os.path.dirname(__file__), "line_ids.json")
+IDS_FILE = paths.data("line_ids.json")
 MAX_LEN = 4900          # LINE text-message limit is 5000 chars
 BATCH = 5               # API limit: 5 message objects per call
 
@@ -370,7 +371,7 @@ def _get(url: str) -> tuple:
 # result is persisted so /health (a SEPARATE web process) can display it
 # without making its own live LINE API calls on every page poll.
 QUOTA_WARN_RATIO = 0.8
-QUOTA_STATE_FILE = os.path.join(os.path.dirname(__file__), "line_quota_state.json")
+QUOTA_STATE_FILE = paths.data("line_quota_state.json")
 _quota_state = {"date": ""}
 
 
@@ -622,7 +623,7 @@ def send_lifecycle(text: str) -> bool:
 # message object per member, so a second object would cost the same 4 units as
 # the separate message we just removed. The carousel is still used when the TW
 # digest has to go out on its own (see send_tw_digest).
-TW_STATE = os.path.join(os.path.dirname(__file__), "tw_stocks_state.json")
+TW_STATE = paths.data("tw_stocks_state.json")
 TW_PLAN_MAX_AGE_DAYS = 4          # a long weekend, not a stale week
 
 

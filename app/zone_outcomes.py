@@ -13,12 +13,12 @@ died when the best five symbols were removed and the early half of the window
 straddled zero. That is promising, not proven, and the only thing that settles
 it is a forward record nobody can tune.
 """
-import os
+import paths
 import time
 
 import flip_outcomes as F
 
-STORE_FILE = os.path.join(os.path.dirname(__file__), "zone_outcomes.json")
+STORE_FILE = paths.data("zone_outcomes.json")
 
 
 def load() -> dict:

@@ -10,6 +10,7 @@ a perp AND Yahoo has enough history to compute a 200-day SMA. Signals on names
 that cannot be traded are noise, and a perp with no underlying history cannot
 be measured.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -19,7 +20,7 @@ import strategy6 as S6
 import strategy6_outcomes as S6O
 import us_stocks as US
 
-STATE_FILE = os.path.join(os.path.dirname(__file__), "s6_scan_state.json")
+STATE_FILE = paths.data("s6_scan_state.json")
 # Yahoo history to pull. Derived from the detector, never a literal here.
 RANGE = os.getenv("S6_RANGE", "2y")
 PACE_SEC = float(os.getenv("S6_PACE_SEC", "0.3"))

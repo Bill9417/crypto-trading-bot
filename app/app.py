@@ -1,3 +1,4 @@
+import paths
 import atomic_io
 import gzip
 import json
@@ -244,7 +245,7 @@ rest_client = SafeBinanceClient(
 )
 
 # Data file path (shared with bot.py)
-DATA_FILE = os.path.join(os.path.dirname(__file__), "scan_results.json")
+DATA_FILE = paths.data("scan_results.json")
 CLEAR_QUEUE_REQUEST_FILE = os.path.join(os.path.dirname(__file__), "clear_queue.request")
 ALLOW_PUBLIC_REGISTRATION = os.getenv('ALLOW_PUBLIC_REGISTRATION', 'false').lower() == 'true'
 
@@ -2772,8 +2773,7 @@ def get_funnel():
         daily sweep stores for every symbol it checks. Same data the rule was
         applied to, not a re-derivation that could disagree with it."""
         try:
-            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                   state_file), encoding="utf-8") as f:
+            with open(paths.data(state_file), encoding="utf-8") as f:
                 st = json.load(f) or {}
         except Exception:  # noqa: BLE001
             st = {}
@@ -2864,7 +2864,7 @@ def _s1_runtime() -> dict:
     {'exec': 'binance'|'bybit'|'scan_only', 'strategy': key}. Empty when the
     marker is missing (an old bot that predates the field, or never started)."""
     try:
-        with open(os.path.join(os.path.dirname(__file__), "bot_strategy.json")) as f:
+        with open(paths.data("bot_strategy.json")) as f:
             return json.load(f) or {}
     except Exception:  # noqa: BLE001 — no marker = nothing claimed
         return {}
@@ -3593,7 +3593,7 @@ def build_health():
 
     s2 = {"age_sec": None, "live": None, "stale": True}
     try:
-        with open(os.path.join(base, "strategy2_signals.json")) as f:
+        with open(paths.data("strategy2_signals.json")) as f:
             s2_data = json.load(f) or {}
         s2["age_sec"] = max(0, int(time.time() - float(s2_data.get("generated_at", 0))))
         s2["live"] = bool(s2_data.get("live"))
@@ -3984,7 +3984,7 @@ def api_strategy2_signals():
     """Recent fired 15m signals from the stand-alone scanner (strategy2_scanner.py).
     Read-only: returns an idle payload if the scanner isn't running yet. Distinct
     path (not /api/strategy2/...) so it never collides with the <path:symbol> route."""
-    path = os.path.join(os.path.dirname(__file__), "strategy2_signals.json")
+    path = paths.data("strategy2_signals.json")
     try:
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
@@ -4044,10 +4044,8 @@ def _strategies_params() -> dict:
     s2rec = {}
     try:
         import json as _json
-        import os as _os
         import signal_outcomes as _SO
-        with open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)),
-                                "signal_outcomes.json"), encoding="utf-8") as _f:
+        with open(paths.data("signal_outcomes.json"), encoding="utf-8") as _f:
             _tot = (_json.load(_f) or {}).get("totals") or {}
         # totals[cohort][rule] = {n, sum, wins, ...} — the same shape
         # cohort_table() reads, so the page and the Telegram table cannot
@@ -4462,7 +4460,7 @@ def build_strategies_status() -> dict:
 
     # ── S2 — the 15m scanner's most recent sweep ──
     try:
-        path = os.path.join(os.path.dirname(__file__), "strategy2_signals.json")
+        path = paths.data("strategy2_signals.json")
         with open(path, "r", encoding="utf-8") as f:
             sd = json.load(f) or {}
         sigs = sd.get("signals", []) or []
@@ -6223,8 +6221,7 @@ def _s7_scan_state() -> dict:
     """The daily sweep's state file. A named seam rather than an inline open()
     so a test can substitute it without patching builtins.open for the whole
     request — which is broad enough to reach Flask's own file access."""
-    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                           "s7_scan_state.json"), encoding="utf-8") as f:
+    with open(paths.data("s7_scan_state.json"), encoding="utf-8") as f:
         return json.load(f) or {}
 
 

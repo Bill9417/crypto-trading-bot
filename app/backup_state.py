@@ -7,6 +7,7 @@ file used to mean starting that feature from zero. Now the first sweep of
 each day zips them into backups/state-YYYY-MM-DD.zip (kept KEEP days,
 gitignored). Restore = unzip over app/ while the stack is stopped.
 """
+import paths
 import atomic_io
 import glob
 import os
@@ -26,8 +27,13 @@ OFFSITE_DIR = os.getenv(
 
 
 def _targets() -> list:
-    """Every state file worth keeping: app/*.json + the login DB."""
-    files = sorted(glob.glob(os.path.join(APP_DIR, "*.json")))
+    """Every state file worth keeping: the live data (app/data/, plus any not
+    yet migrated out of app/ — see paths.py) and the login DB. Entries keep
+    their bare names, so a backup from before the move restores the same."""
+    files = sorted(glob.glob(os.path.join(paths.DATA_DIR, "*.json")) +
+                   glob.glob(os.path.join(paths.DATA_DIR, "*.jsonl")) +
+                   glob.glob(os.path.join(APP_DIR, "*.json")) +
+                   glob.glob(os.path.join(APP_DIR, "*.jsonl")))
     db = os.path.join(APP_DIR, "instance", "users.db")
     if os.path.exists(db):
         files.append(db)

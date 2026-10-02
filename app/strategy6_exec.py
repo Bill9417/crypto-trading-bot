@@ -17,6 +17,7 @@ PAPER UNTIL ASKED. S6_LIVE defaults false: this is new code on a new venue
 pairing (US closes driving a crypto perp), and the strategy evidence being
 strong is a separate question from this module being correct.
 """
+import paths
 import atomic_io
 import os
 import time
@@ -25,7 +26,7 @@ import config
 import strategy3_exec as X
 import strategy6 as S6
 
-STATE_FILE = os.path.join(os.path.dirname(__file__), "s6_positions.json")
+STATE_FILE = paths.data("s6_positions.json")
 
 LIVE = os.getenv("S6_LIVE", "false").strip().lower() in ("1", "true", "yes")
 ORDER_USDT = float(os.getenv("S6_ORDER_USDT", "50"))

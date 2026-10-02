@@ -49,6 +49,7 @@ is never spent on a symbol that was never going to alert.
 
 Data: Binance public futures-data endpoints. No API key, no account.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -61,7 +62,7 @@ import tg_format as F
 import telegram_utils
 
 _DIR = os.path.dirname(__file__)
-STATE_FILE = os.path.join(_DIR, "crowd_radar_state.json")
+STATE_FILE = paths.data("crowd_radar_state.json")
 
 BASE = "https://fapi.binance.com"
 PERIOD = "15m"

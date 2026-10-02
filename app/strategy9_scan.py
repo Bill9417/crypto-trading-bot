@@ -10,6 +10,7 @@ DailySweep so every sweep must answer "what happens on a signal". Here the
 answer is a Telegram message to the owner's private trades channel. There is
 no strategy9_exec; the test suite asserts this callback cannot reach one.
 """
+import paths
 import os
 import time
 
@@ -17,7 +18,7 @@ import daily_sweep
 import strategy9 as S9
 import strategy9_outcomes as S9O
 
-STATE_FILE = os.path.join(os.path.dirname(__file__), "s9_scan_state.json")
+STATE_FILE = paths.data("s9_scan_state.json")
 PACE_SEC = float(os.getenv("S9_PACE_SEC", "0.12"))
 AFTER_MIN_UTC = int(os.getenv("S9_AFTER_MIN_UTC", "20"))
 

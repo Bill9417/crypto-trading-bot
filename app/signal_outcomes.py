@@ -22,6 +22,7 @@ evaluated (signal_outcomes.json didn't exist after 3 days live). Every tick
 now SNAPSHOTS new signals into this module's own state first; evaluation
 reads the snapshot, not the page feed, so page retention can't starve it.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -29,8 +30,8 @@ import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-STATE_FILE = os.path.join(os.path.dirname(__file__), "signal_outcomes.json")
-SIGNALS_FILE = os.path.join(os.path.dirname(__file__), "strategy2_signals.json")
+STATE_FILE = paths.data("signal_outcomes.json")
+SIGNALS_FILE = paths.data("strategy2_signals.json")
 TZ = ZoneInfo("Asia/Taipei")
 
 WINDOW_H = 48                 # evaluation window after the signal

@@ -59,8 +59,8 @@ smaller claim than "add MACD", and it is the one the data leans toward.
 
 NOT WIRED IN. It goes to paper_tracker first, like every other candidate here.
 """
+import paths
 import json
-import os
 import sys
 import time
 
@@ -71,7 +71,7 @@ TF = "1h"
 # Collecting costs ~25 min of paginated ccxt fetches. Cache the tagged trade
 # list so follow-up analysis (threshold sweeps, composition checks) is
 # instant — re-analysing must never require re-fetching.
-CACHE_FILE = os.path.join(os.path.dirname(__file__), "s1_regime_lab_trades.json")
+CACHE_FILE = paths.data("s1_regime_lab_trades.json")
 
 
 def atr_pct_series(ohlcv, period=14):

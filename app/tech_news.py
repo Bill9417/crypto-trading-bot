@@ -15,6 +15,7 @@ Runs inside the strategy2_scanner loop like event_radar. State (seen titles,
 last digest time) persists in tech_news_state.json; the first ever run sends
 a starter digest immediately so a fresh setup shows signs of life.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -24,7 +25,7 @@ import time
 import market_intel
 import telegram_utils
 
-STATE_FILE = os.path.join(os.path.dirname(__file__), "tech_news_state.json")
+STATE_FILE = paths.data("tech_news_state.json")
 
 DIGEST_SEC = int(os.getenv("TECH_DIGEST_SEC", "21600"))     # one digest / 6h
 DIGEST_MAX = int(os.getenv("TECH_DIGEST_MAX", "12"))        # headlines per digest

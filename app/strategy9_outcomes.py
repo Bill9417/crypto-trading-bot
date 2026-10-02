@@ -18,13 +18,14 @@ The percentages are UNLEVERED price moves. `size` on each row is what the
 vol-target rule would have used; the page shows both, so a 1x record is never
 read as the leveraged one or the other way round.
 """
+import paths
 import os
 
 import paper_book
 
 import strategy9 as S9
 
-STORE_FILE = os.path.join(os.path.dirname(__file__), "s9_outcomes.json")
+STORE_FILE = paths.data("s9_outcomes.json")
 # Bybit perp TAKER both ways plus slippage: the rule acts on a daily close, at
 # market. S7/S8 record maker 0.08; a breakout is chased, not rested for.
 COST_PCT = float(os.getenv("S9_COST_PCT", "0.21"))

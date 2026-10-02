@@ -55,6 +55,7 @@ and the accountability review below work on the day this ships. The 台股
 outcome ledger shipped with a scorecard that read 0/0 forever because it had
 to accumulate its own history first ([[tw-outcome-ledger]]); this does not.
 """
+import paths
 import atomic_io
 import datetime as dt
 import json
@@ -65,7 +66,7 @@ import time
 import sectors
 
 _DIR = os.path.dirname(os.path.abspath(__file__))
-STATE_FILE = os.path.join(_DIR, "flow_board.json")
+STATE_FILE = paths.data("flow_board.json")
 
 DAYS = int(os.getenv("FLOW_DAYS", "31"))          # 30 deltas need 31 samples
 RUN_EVERY_SEC = float(os.getenv("FLOW_EVERY_SEC", "1800"))

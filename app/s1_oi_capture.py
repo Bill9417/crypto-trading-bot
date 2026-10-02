@@ -28,12 +28,13 @@ At S1's rate, 25 symbols produce roughly 4 signals a month, so a usable sample
 is a year away on this universe. That is a genuine and unwelcome answer; it is
 still the true one, and knowing it beats acting on three trades.
 """
+import paths
 import atomic_io
 import json
 import os
 import time
 
-STORE_FILE = os.path.join(os.path.dirname(__file__), "s1_oi_capture.json")
+STORE_FILE = paths.data("s1_oi_capture.json")
 KEEP = int(os.getenv("S1_OI_KEEP", "2000"))
 # Same window crowd_radar ranks on, so "OI was building" means one thing across
 # this codebase rather than two.

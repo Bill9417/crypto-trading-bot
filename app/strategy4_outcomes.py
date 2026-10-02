@@ -42,13 +42,14 @@ lifetime totals never stored a sum of squares and the per-trade R values are
 long pruned. This starts clean, so it stores sumsq from the first trade and
 reality.ci() can compute the real thing. Same reader, better data.
 """
+import paths
 import atomic_io
 import json
 import os
 import time
 
 TZ_NAME = os.getenv("TZ_DISPLAY", "Asia/Taipei")
-STORE_FILE = os.path.join(os.path.dirname(__file__), "strategy4_outcomes.json")
+STORE_FILE = paths.data("strategy4_outcomes.json")
 
 # How long a setup gets to resolve before it is marked to market. 48h at 15m is
 # 192 bars — the same window signal_outcomes uses, so the two records are

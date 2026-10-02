@@ -33,18 +33,16 @@ price they are compared with is BYBIT's too. Reading a Binance ticker against a
 Bybit band is the cross-exchange collision this repo has already paid for (a
 ticker is not an asset ID across venues; 1000PEPE is not PEPE).
 """
+import paths
 import json
 import math
-import os
 import time
 
 import strategy7 as S7
 
-STATE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                     "s7_scan_state.json")
+STATE = paths.data("s7_scan_state.json")
 
-ODDS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                         "s7_watch_odds.json")
+ODDS_FILE = paths.data("s7_watch_odds.json")
 
 # Tiers are cut on the MEASURED odds table (labs/s7_watch_odds.py), not on a
 # feel for "close": below 1.5 typical days a coin fired the next day 7.6–34% of
@@ -238,8 +236,7 @@ def _record() -> dict:
     return out
 
 
-S9_STATE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                        "s9_scan_state.json")
+S9_STATE = paths.data("s9_scan_state.json")
 
 
 def s9_block(prices: dict) -> dict:

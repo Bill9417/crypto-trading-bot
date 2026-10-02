@@ -16,13 +16,14 @@ WHAT WOULD CHANGE THE VERDICT: a positive MEDIAN over a real sample. Two lucky
 trades drag a mean positive; the median is what says whether the typical trade
 paid. Reported side by side, always.
 """
+import paths
 import os
 
 import paper_book
 
 import strategy8 as S8
 
-STORE_FILE = os.path.join(os.path.dirname(__file__), "s8_outcomes.json")
+STORE_FILE = paths.data("s8_outcomes.json")
 # Bybit crypto-perp maker round trip, the same assumption S7's book records
 # under, so the two are comparable without a conversion.
 COST_PCT = float(os.getenv("S8_COST_PCT", "0.08"))

@@ -15,6 +15,7 @@ completed leg so /mom can show the accumulating forward-test record. NOTHING
 here trades; promotion to real money is a human decision made against this
 ledger after 60-90 days. Kill switch: ETH_MOM_ALERTS=false.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -26,7 +27,7 @@ SYMBOL = "ETH/USDT:USDT"
 TIMEFRAME = "2h"
 TF_SEC = 7200
 N = 168                    # 14 days of 2h bars — the backtested lookback
-STATE_FILE = os.path.join(os.path.dirname(__file__), "eth_mom_state.json")
+STATE_FILE = paths.data("eth_mom_state.json")
 ALERTS_ON = os.getenv("ETH_MOM_ALERTS", "true").strip().lower() \
     in ("1", "true", "yes", "on")
 

@@ -24,6 +24,7 @@ Every data source is optional: an API blip degrades that section to
 date a report was sent) persists in daily_report_state.json so a scanner
 restart never double-sends.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -33,7 +34,7 @@ from zoneinfo import ZoneInfo
 
 import telegram_utils
 
-STATE_FILE = os.path.join(os.path.dirname(__file__), "daily_report_state.json")
+STATE_FILE = paths.data("daily_report_state.json")
 
 REPORT_HOUR = int(os.getenv("DAILY_REPORT_HOUR", "8"))   # local hour (0-23)
 TZ = ZoneInfo("Asia/Taipei")
@@ -186,7 +187,7 @@ def _engine_verdict(name: str, s: dict) -> list:
 
 
 # ── balance history (the real equity curve) ──────────────────────────────────
-BALANCE_FILE = os.path.join(os.path.dirname(__file__), "balance_history.json")
+BALANCE_FILE = paths.data("balance_history.json")
 
 
 def record_balance(data: dict, now: datetime) -> bool:

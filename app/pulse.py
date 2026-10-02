@@ -26,14 +26,14 @@ Everything here is public read-only market data (Binance USD-M via ccxt +
 alternative.me), disk-cached so the four processes that import it (web, bot,
 S2 scanner, S3 scanner) share one fetch instead of each paying for their own.
 """
+import paths
 import json
-import os
 import statistics
 import time
 
 import market_intel
 
-SCAN_FILE = os.path.join(os.path.dirname(__file__), "scan_results.json")
+SCAN_FILE = paths.data("scan_results.json")
 
 # ── sector map ───────────────────────────────────────────────────────────────
 # Crypto's answer to a stock dashboard's sector heat map. Curated by hand: there is no

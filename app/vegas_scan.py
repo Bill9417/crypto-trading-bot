@@ -17,6 +17,7 @@ complete one, and this repo has already lost three days to exactly that
 ambiguity — so `scanned` and `universe` both ship in the state file and both
 reach the card.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -25,7 +26,7 @@ import time
 import vegas_reclaim as V
 import vegas_outcomes as O
 
-STATE_FILE = os.path.join(os.path.dirname(__file__), "vegas_state.json")
+STATE_FILE = paths.data("vegas_state.json")
 RUN_EVERY_SEC = float(os.getenv("VEGAS_RUN_EVERY_SEC", "3600"))
 MAX_SYMBOLS = int(os.getenv("VEGAS_MAX_SYMBOLS", "180"))
 # DERIVED, not a literal — same reason strategy4 and strategy2_scanner derive

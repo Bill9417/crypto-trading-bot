@@ -15,12 +15,13 @@ notification" should never mean "I stopped collecting the data".
 Runtime, not env. An env var needs a file edit and a restart to silence
 something that is annoying you right now; /mute takes effect on the next alert.
 """
+import paths
 import atomic_io
 import json
 import os
 import time
 
-STORE_FILE = os.path.join(os.path.dirname(__file__), "alert_prefs.json")
+STORE_FILE = paths.data("alert_prefs.json")
 
 # The registry is what /mute lists, so an unregistered kind cannot be muted by
 # a typo that silently matches nothing.

@@ -18,6 +18,7 @@ TWSE MIS realtime quotes (the same free endpoint the /stocks page uses,
 cached 60s). Quotes >30 min stale during the session = holiday → the whole
 day is skipped. /twnow answers with a live snapshot on demand.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -30,7 +31,7 @@ import stocks_data
 import tw_stocks
 from tw_stocks import TZ, _px
 
-STATE_FILE = os.path.join(os.path.dirname(__file__), "tw_intraday_state.json")
+STATE_FILE = paths.data("tw_intraday_state.json")
 
 MOVER_PCT = float(os.getenv("TW_MOVER_PCT", "3.5"))
 TAIEX_ALERT_PCT = float(os.getenv("TW_TAIEX_ALERT_PCT", "1.5"))

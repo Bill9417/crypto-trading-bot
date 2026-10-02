@@ -9,6 +9,7 @@ MEDIAN BESIDE THE MEAN, always. This rule wins 67% of the time with small
 wins and occasional larger losses, so the two disagree in character and either
 alone tells half the story.
 """
+import paths
 import os
 import time
 
@@ -16,7 +17,7 @@ import paper_book
 
 import strategy6 as S6
 
-STORE_FILE = os.path.join(os.path.dirname(__file__), "s6_outcomes.json")
+STORE_FILE = paths.data("s6_outcomes.json")
 # Bybit stock-perp maker is 0.010%; a maker round trip plus modest slippage is
 # what the cost study said the rule needs to survive. Imported from the shared
 # module where possible so the card, the book and the measurement cannot drift.

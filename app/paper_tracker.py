@@ -61,6 +61,7 @@ Wired into bot.py's existing 1-minute scheduler (self-throttled to hourly
 here) exactly like s1_bybit_mirror.guardian_tick() — try/except-wrapped at
 the call site so a bug in here can never touch a real trade.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -69,7 +70,7 @@ import time
 import backtest as BT
 import market_data
 
-STATE_FILE = os.path.join(os.path.dirname(__file__), "paper_tracker_state.json")
+STATE_FILE = paths.data("paper_tracker_state.json")
 
 TICK_SEC = 3600              # once per closed 1h candle — no point checking faster
 FETCH_DAYS = 14               # enough real history for evaluate()'s 260-candle window

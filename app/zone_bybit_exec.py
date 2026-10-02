@@ -37,6 +37,7 @@ WHERE IT DIVERGES FROM THE CARD, and it must be said: the replay behind that
 of ZONE_BYBIT_MAX_OPEN the live result is a different subset of the same
 signals — the card reports what the cap would have cost as "若同時只持有 N 筆".
 """
+import paths
 import json
 import os
 import time
@@ -45,7 +46,7 @@ import config
 import strategy3_exec as X
 import trade_log
 
-STATE_FILE = os.path.join(os.path.dirname(__file__), "zone_bybit_positions.json")
+STATE_FILE = paths.data("zone_bybit_positions.json")
 
 MARGIN_BUFFER = 1.3
 # How long a bid rests before it is pulled. 8h is the window the measurement

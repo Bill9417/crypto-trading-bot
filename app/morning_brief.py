@@ -23,6 +23,7 @@ Sent once per local (Asia/Taipei) day, first sweep after MORNING_BRIEF_HOUR
 morning_brief_state.json; a confirmed send is required before the day is
 marked done, so a Telegram blip retries next sweep (same as daily_report).
 """
+import paths
 import atomic_io
 import json
 import os
@@ -33,8 +34,8 @@ from zoneinfo import ZoneInfo
 import telegram_utils
 import tg_format
 
-STATE_FILE = os.path.join(os.path.dirname(__file__), "morning_brief_state.json")
-SIGNALS_FILE = os.path.join(os.path.dirname(__file__), "strategy2_signals.json")
+STATE_FILE = paths.data("morning_brief_state.json")
+SIGNALS_FILE = paths.data("strategy2_signals.json")
 
 BRIEF_HOUR = int(os.getenv("MORNING_BRIEF_HOUR", "8"))   # local hour (0-23)
 TZ = ZoneInfo("Asia/Taipei")

@@ -1,3 +1,4 @@
+import paths
 import atomic_io
 import atexit
 import traceback
@@ -130,11 +131,11 @@ except ImportError:
 S1_KEEPS_RECORD = os.getenv("S1_KEEPS_RECORD", "0") not in ("0", "", "false", "False")
 
 # Shared data files for Web UI and candle cache
-DATA_FILE = os.path.join(os.path.dirname(__file__), "scan_results.json")
-CANDLE_CACHE_FILE = os.path.join(os.path.dirname(__file__), "ohlcv_cache.json")
+DATA_FILE = paths.data("scan_results.json")
+CANDLE_CACHE_FILE = paths.data("ohlcv_cache.json")
 BOT_LOCK_FILE = os.path.join(os.path.dirname(__file__), "bot.lock")
 QUEUE_CLEAR_REQUEST_FILE = os.path.join(os.path.dirname(__file__), "clear_queue.request")
-CIRCUIT_STATE_FILE = os.path.join(os.path.dirname(__file__), "circuit_state.json")
+CIRCUIT_STATE_FILE = paths.data("circuit_state.json")
 
 
 def s1_exec_mode() -> str:
@@ -2672,7 +2673,7 @@ def startup_message() -> None:
         print(f"[strategy] LIVE strategy = {_key} ({_name}) — management: {_manage}")
         # Marker the web Account page reads to flag "saved ≠ running" divergence.
         try:
-            with open(os.path.join(os.path.dirname(__file__), "bot_strategy.json"), "w") as _f:
+            with open(paths.data("bot_strategy.json"), "w") as _f:
                 json.dump({"strategy": _key, "manage": _manage,
                            "exec": s1_exec_mode(), "pid": os.getpid(),
                            "started": get_now_taiwan().strftime("%Y-%m-%d %H:%M:%S")}, _f)

@@ -21,12 +21,12 @@ THE HORIZONS MATCH THE CLAIM. vol_thrust.MEASURED quotes forward returns at
 +1/6/24/48h, so the live book measures the same four. A record kept in
 different units to the claim it is testing cannot settle it.
 """
-import os
+import paths
 
 import vegas_outcomes as V
 import vol_thrust as T
 
-STORE_FILE = os.path.join(os.path.dirname(__file__), "thrust_outcomes.json")
+STORE_FILE = paths.data("thrust_outcomes.json")
 
 # The same horizons vol_thrust.MEASURED reports, so backtest and live sit in
 # the same units and can be read side by side.

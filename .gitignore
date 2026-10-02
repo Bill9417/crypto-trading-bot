@@ -149,11 +149,17 @@ btc_hourly.json
 # not a record. Unlike s*_outcomes.json (which IS the forward record and is
 # tracked), nothing is lost by deleting it.
 app/flow_board.json
+app/data/flow_board.json
+# the migration's marker (scripts/migrate_data_dir.py) — per-machine state
+app/data/.migrated
 .preflight_green
 # Re-fetchable caches (not records): TWSE 三大法人 pull + the rival-score lab's
 # candle cache (7.7 MB). Rebuilt on demand; committing them only bloats history.
 tw_flow_cache.json
 app/labs/.rival_cache.json
+# hand-made copies of state files, set aside by the migration (the seven git
+# already tracked stay tracked; ignore rules never untrack a file)
+app/backups/manual/
 
 # atomic-write leftovers
 *.tmp

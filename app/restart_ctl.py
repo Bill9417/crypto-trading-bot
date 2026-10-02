@@ -26,6 +26,7 @@ list this replaced never mentioned tg_commands.py or watchdog.py, so edits to
 the command bot and the watchdog itself — this very feature — would have been
 invisible to the staleness check that is supposed to announce them.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -38,7 +39,7 @@ import proc_util
 
 APP = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(APP)
-STATE_FILE = os.path.join(APP, "restart_state.json")
+STATE_FILE = paths.data("restart_state.json")
 LOG_FILE = os.path.join(APP, "logs", "restart.log")
 RUNNER = os.path.join(ROOT, "restart.sh")
 

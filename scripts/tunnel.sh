@@ -27,7 +27,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 set -u
-DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # the repo root (this lives in scripts/)
 LOG="$DIR/cloudflared.log"
 PORT="${PORT:-4000}"
 PATTERN="[c]loudflared tunnel --url http://localhost:$PORT"

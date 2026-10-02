@@ -38,12 +38,13 @@ connection is a thread gone until restart. So:
   · the poll fallback stays in place, so refusing a stream degrades to
     exactly today's behaviour rather than to a dead card
 """
+import paths
 import json
 import os
 import threading
 import time
 
-_DIR = os.path.dirname(os.path.abspath(__file__))
+_DIR = None              # a test points this at its own folder; None = the live data (paths)
 
 # feed name -> the state file whose mtime means "there is new data", or a
 # TUPLE of them when one card is fed by more than one writer.
@@ -135,7 +136,7 @@ def snapshot() -> dict:
         stamps = []
         for one in _paths(name):
             try:
-                stamps.append(os.path.getmtime(os.path.join(_DIR, one)))
+                stamps.append(os.path.getmtime(os.path.join(_DIR, one) if _DIR else paths.data(one)))
             except OSError:
                 continue
         if stamps:

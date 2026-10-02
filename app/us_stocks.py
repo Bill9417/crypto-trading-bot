@@ -54,6 +54,7 @@ lower than +1.34%.
 Data: Yahoo daily candles. Runs inside the strategy2_scanner loop; state in
 us_stocks_state.json.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -65,7 +66,7 @@ import requests
 
 from stocks_data import US100
 
-STATE_FILE = os.path.join(os.path.dirname(__file__), "us_stocks_state.json")
+STATE_FILE = paths.data("us_stocks_state.json")
 TZ = ZoneInfo("Asia/Taipei")
 TZ_NY = ZoneInfo("America/New_York")
 

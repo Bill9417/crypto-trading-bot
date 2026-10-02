@@ -39,6 +39,7 @@ today before then returns 很抱歉，沒有符合條件的資料 rather than a 
 figure — which is the right behaviour and the reason this never reads a
 half-finished day.
 """
+import paths
 import atomic_io
 import datetime as dt
 import json
@@ -47,7 +48,7 @@ import time
 import urllib.request
 
 _DIR = os.path.dirname(os.path.abspath(__file__))
-CACHE_FILE = os.path.join(_DIR, "tw_flow_cache.json")
+CACHE_FILE = paths.data("tw_flow_cache.json")
 
 DAYS = int(os.getenv("TW_FLOW_DAYS", "30"))
 MIN_MEMBERS = int(os.getenv("TW_FLOW_MIN_MEMBERS", "3"))

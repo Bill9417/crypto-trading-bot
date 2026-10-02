@@ -5,7 +5,7 @@ set -euo pipefail
 # Safe to run alongside the live bot (its own REST client / rate budget).
 echo "Starting Strategy-2 15m signal scanner..."
 
-cd "$(dirname "${BASH_SOURCE[0]}")/app"
+cd "$(dirname "${BASH_SOURCE[0]}")/../app"
 
 PY=/Users/wolfman/miniforge3/bin/python
 

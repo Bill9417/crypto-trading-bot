@@ -72,6 +72,7 @@ has no prices for any of them, `stale` with the age when its readings predate
 its own refresh interval, and a plain count when it simply looked and found
 nothing. The page prints the difference.
 """
+import paths
 import os
 import time
 from datetime import datetime
@@ -144,8 +145,7 @@ def _age_h(ts, now_ts):
 def _read_state(path: str) -> dict:
     import json
     try:
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), path),
-                  encoding="utf-8") as f:
+        with open(paths.data(path), encoding="utf-8") as f:
             return json.load(f) or {}
     except Exception:  # noqa: BLE001 — a missing file is "no readings", not a 500
         return {}

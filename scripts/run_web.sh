@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Navigate to the app directory first
-cd "$(dirname "${BASH_SOURCE[0]}")/app"
+cd "$(dirname "${BASH_SOURCE[0]}")/../app"
 
 # Pre-flight tests BEFORE killing the running server, so a red suite never takes
 # the web UI down with nothing to replace it. Bypass with SKIP_TESTS=1.

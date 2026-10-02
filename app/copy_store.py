@@ -13,6 +13,7 @@ Each record:
 
 Secrets are encrypted via copy_vault before they ever reach disk.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -21,7 +22,7 @@ import time
 
 import copy_vault
 
-STORE_FILE = os.path.join(os.path.dirname(__file__), "copy_followers.json")
+STORE_FILE = paths.data("copy_followers.json")
 _lock = threading.Lock()
 
 MIN_MARGIN = 5.0            # Bybit rejects dust; also a floor against fat-finger 0

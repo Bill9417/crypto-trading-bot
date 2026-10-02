@@ -8,6 +8,7 @@ process), and a ✅ recovery note when it comes back. If BOTH scanners die at
 once nobody is left to bark — that residual risk is accepted; the /health
 page still shows it.
 """
+import paths
 import atomic_io
 import contextlib
 import fcntl
@@ -30,7 +31,7 @@ EXPECTED = {
 # can share the same down/last_alert/recovery machinery.
 TUNNEL_KEY = "cloudflared"
 TUNNEL_LABEL = "Cloudflare 通道（對外網址）"
-TUNNEL_FIX = "./tunnel.sh start"
+TUNNEL_FIX = "./scripts/tunnel.sh start"
 # The public URL moved to a Tailscale Funnel, which is a system service and not
 # a cloudflared process — so this check found "cloudflared tunnel" missing and
 # fired a 🚨 alert every hour for a component that was retired on purpose.
@@ -103,7 +104,7 @@ RESTART_AUTO = os.getenv("RESTART_AUTO", "false").strip().lower() \
 STALE_QUIET_SEC = float(os.getenv("RESTART_QUIET_SEC", "600"))
 STALE_COOLDOWN_SEC = float(os.getenv("RESTART_NOTICE_COOLDOWN_SEC", "21600"))  # 6h
 
-STATE_FILE = os.path.join(os.path.dirname(__file__), "watchdog_state.json")
+STATE_FILE = paths.data("watchdog_state.json")
 CHECK_SEC = 300
 ALERT_COOLDOWN_SEC = 3600
 LOG_DIR = os.path.join(os.path.dirname(__file__), "logs")
@@ -448,11 +449,11 @@ FEEDS = {
 
 
 def stale_feeds(now: float, base: str = None) -> list:
-    base = base or os.path.dirname(os.path.abspath(__file__))
+    # the feeds are data files (paths.data); `base` is for tests' own folder
     out = []
     for name, (fn, key, max_age, _label) in FEEDS.items():
         try:
-            with open(os.path.join(base, fn), encoding="utf-8") as f:
+            with open(os.path.join(base, fn) if base else paths.data(fn), encoding="utf-8") as f:
                 ts = float((json.load(f) or {}).get(key) or 0)
         except (OSError, ValueError):
             continue                        # unreadable = unknown, never "stale"
@@ -488,7 +489,8 @@ def _tick(self_name: str) -> list:
         # Temp files are uniquely named now (atomic_io), so one orphaned by a
         # write that died mid-way is never overwritten by the next save.
         _here = os.path.dirname(os.path.abspath(__file__))
-        gone = atomic_io.sweep_stale([_here, os.path.join(_here, "instance")])
+        import paths
+        gone = atomic_io.sweep_stale([_here, paths.DATA_DIR, paths.INSTANCE_DIR])
         if gone:
             print(f"[watchdog] removed {len(gone)} stale temp file(s)")
     except Exception as exc:  # noqa: BLE001 — housekeeping never stops the sweep

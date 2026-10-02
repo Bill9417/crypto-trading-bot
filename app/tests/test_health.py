@@ -181,7 +181,7 @@ def test_installer_escapes_xml_so_an_ampersand_in_the_path_cannot_break_it():
 
 def test_installer_and_migration_scripts_are_executable():
     root = _repo_root()
-    for rel in ("launchd/install_autoheal.sh", "migrate_off_desktop.sh"):
+    for rel in ("launchd/install_autoheal.sh", "scripts/migrate_off_desktop.sh"):
         p = root / rel
         assert p.exists(), f"{rel} missing"
         assert p.stat().st_mode & 0o111, f"{rel} is not executable"

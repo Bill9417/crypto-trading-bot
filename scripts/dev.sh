@@ -12,7 +12,7 @@
 #   Ctrl+C             stop it
 #
 set -u
-DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # the repo root (this lives in scripts/)
 cd "$DIR/app"
 
 # free the port if a previous web instance is up

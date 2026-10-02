@@ -77,7 +77,7 @@ def test_tick_alerts_on_dead_tunnel_with_correct_fix_command(monkeypatch, tmp_pa
     sent = _wire_tick(monkeypatch, ps_no_tunnel, tmp_path, watch_tunnel=True)
     alerted = watchdog.tick("app.py")
     assert "cloudflared" in alerted
-    assert sent and "Cloudflare" in sent[0] and "./tunnel.sh start" in sent[0]
+    assert sent and "Cloudflare" in sent[0] and "./scripts/tunnel.sh start" in sent[0]
     assert "./run_all.sh bg" not in sent[0]   # tunnel gets its OWN fix, not the stack restart
 
 

@@ -20,6 +20,7 @@ import time
 
 import pytest
 
+import paths
 import live_feed as L
 
 APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -275,7 +276,7 @@ def test_every_watched_file_belongs_to_a_real_producer():
     look exactly like a quiet scanner."""
     missing = [f"{feed}:{one}" for feed, name in L.FEEDS.items()
                for one in L._paths(name)
-               if not os.path.exists(os.path.join(APP_DIR, one))]
+               if not os.path.exists(paths.data(one))]
     assert not missing, f"watched files that do not exist: {missing}"
 
 
@@ -289,9 +290,9 @@ def test_a_multi_file_feed_ages_from_its_NEWEST_writer():
     import time
     name = L.FEEDS["czsc"]
     assert not isinstance(name, str), "czsc must watch both of its state files"
-    stamps = [os.path.getmtime(os.path.join(APP_DIR, one))
+    stamps = [os.path.getmtime(paths.data(one))
               for one in L._paths(name)
-              if os.path.exists(os.path.join(APP_DIR, one))]
+              if os.path.exists(paths.data(one))]
     if len(stamps) < 2:
         return                      # one of them has never been written yet
     assert abs(L.ages()["czsc"] - (time.time() - max(stamps))) < 2.0

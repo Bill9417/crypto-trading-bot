@@ -35,13 +35,14 @@ alerts:
 Everything is failure-safe: an unreadable ledger means "spend nothing extra",
 never a crash, and never a silent send.
 """
+import paths
 import atomic_io
 import json
 import os
 import time
 from datetime import datetime, timedelta
 
-LEDGER_FILE = os.path.join(os.path.dirname(__file__), "line_budget_state.json")
+LEDGER_FILE = paths.data("line_budget_state.json")
 
 # LINE free plan. `limit` is re-read from LINE's own quota API by
 # line_push.quota_tick() — this is only the value we assume until it answers.

@@ -61,6 +61,7 @@ only deliberate divergence, in both: the trendline factor (weight 5) is neutral.
 State (last signal per symbol, consumed marker, our open direction) persists in
 strategy3_state.json so a restart never re-enters or loses track of a flip.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -89,7 +90,7 @@ POLL_SEC = int(os.getenv("STRATEGY3_POLL_SEC", "45"))       # candle-close watch
 CANDLES = max(int(os.getenv("STRATEGY3_CANDLES", "1000")),
               SIG.MIN_CANDLES + 20)
 
-STATE_FILE = os.path.join(os.path.dirname(__file__), "strategy3_state.json")
+STATE_FILE = paths.data("strategy3_state.json")
 
 
 def symbols() -> list:

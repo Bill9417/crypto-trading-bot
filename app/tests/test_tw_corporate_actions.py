@@ -130,8 +130,8 @@ def test_no_live_setup_is_off_its_own_price_scale():
     """On the REAL state: every stored ref must still match the close it was
     taken from. This is the check that found 2890."""
     import json
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    path = os.path.join(root, "tw_stocks_state.json")
+    import paths
+    path = paths.data("tw_stocks_state.json")
     if not os.path.exists(path):
         pytest.skip("no state file")
     with open(path, encoding="utf-8") as f:
@@ -276,8 +276,8 @@ def test_an_old_row_without_an_entry_falls_back_and_says_so():
 def test_the_shipped_ledger_is_all_scored_the_same_way():
     """Two scoring definitions in one ledger makes the total meaningless."""
     import json
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    path = os.path.join(root, "tw_outcomes.json")
+    import paths
+    path = paths.data("tw_outcomes.json")
     if not os.path.exists(path):
         pytest.skip("no ledger")
     with open(path, encoding="utf-8") as f:
@@ -385,8 +385,8 @@ def test_the_cost_is_derived_at_read_time_not_frozen_into_rows():
     correctly without rewriting the ledger, and a rate change re-costs the
     whole history rather than only what came after it."""
     import json
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    path = os.path.join(root, "tw_outcomes.json")
+    import paths
+    path = paths.data("tw_outcomes.json")
     if not os.path.exists(path):
         pytest.skip("no ledger")
     with open(path, encoding="utf-8") as f:

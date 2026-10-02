@@ -48,7 +48,8 @@ import strategy7 as S  # noqa: E402
 
 SP = os.environ["SP"]
 CD = os.path.join(SP, "cd")
-OUT = os.path.join(APP, "s7_watch_odds.json")
+import paths  # noqa: E402
+OUT = paths.data("s7_watch_odds.json")
 EDGES = [0, 0.25, 0.5, 1, 1.5, 2, 3, 99]
 L, N, RMAX = S.SMA_TREND, S.RSI_LEN, S.RSI_MAX
 

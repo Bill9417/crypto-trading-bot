@@ -10,13 +10,14 @@ rather than guarded by a flag, because the rule measured negative
 (labs/s8_lab.py) and the safest way to keep a losing rule off an account is
 for the code that could place the order not to exist.
 """
+import paths
 import os
 
 import daily_sweep
 import strategy8 as S8
 import strategy8_outcomes as S8O
 
-STATE_FILE = os.path.join(os.path.dirname(__file__), "s8_scan_state.json")
+STATE_FILE = paths.data("s8_scan_state.json")
 PACE_SEC = float(os.getenv("S8_PACE_SEC", "0.12"))
 MAX_NAMES = int(os.getenv("S8_MAX_NAMES", "40"))
 AFTER_MIN_UTC = int(os.getenv("S8_AFTER_MIN_UTC", "20"))

@@ -26,6 +26,7 @@ Commands: /whale shows every tracked whale's live book; /whaleadd <addr> [label]
 and /whalerm <addr> curate the list (admin only). Address list persists in
 whale_addresses.json, per-address last-state in whale_state.json.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -36,8 +37,8 @@ import requests
 
 HL_API = "https://api.hyperliquid.xyz/info"
 _DIR = os.path.dirname(os.path.abspath(__file__))
-ADDR_FILE = os.path.join(_DIR, "whale_addresses.json")
-STATE_FILE = os.path.join(_DIR, "whale_state.json")
+ADDR_FILE = paths.data("whale_addresses.json")
+STATE_FILE = paths.data("whale_state.json")
 
 # Only positions at/above this USD notional are worth an alert (dust filter).
 MIN_NOTIONAL_USD = float(os.getenv("WHALE_MIN_NOTIONAL_USD", "250000"))

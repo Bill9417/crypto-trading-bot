@@ -19,13 +19,14 @@ character is that those two disagree in sign: the average is carried by a
 minority of large winners while the typical signal drifts down. A book that
 kept only the mean would confirm the flattering half of its own claim.
 """
+import paths
 import atomic_io
 import json
 import os
 import statistics
 import time
 
-STORE_FILE = os.path.join(os.path.dirname(__file__), "vegas_outcomes.json")
+STORE_FILE = paths.data("vegas_outcomes.json")
 
 # The horizons the card quotes, in hours. Changing these orphans the stored
 # rows against the printed claim, so they are not env-tunable.

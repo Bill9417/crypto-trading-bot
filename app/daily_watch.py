@@ -35,6 +35,7 @@ against the same rotation null as every other alert there. Note what that is
 NOT: it is not a second record of zones or flips firing — those own their books
 — it is the compound claim, which no engine book contains.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -43,8 +44,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 TZ = ZoneInfo(os.getenv("TZ_DISPLAY", "Asia/Taipei"))
-STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                          "daily_watch.json")
+STATE_FILE = paths.data("daily_watch.json")
 # FIVE, and the objection to five is now answered rather than ignored.
 #
 # This was ten, and the comment here argued that five "hid most of a tier and
@@ -178,8 +178,7 @@ def _sightings() -> dict:
 
     try:
         import json as _j
-        d = _j.load(open(os.path.join(os.path.dirname(STATE_FILE),
-                                      "strategy2_signals.json"), encoding="utf-8"))
+        d = _j.load(open(paths.data("strategy2_signals.json"), encoding="utf-8"))
         for s in (d.get("signals") or []):
             side = "long" if s.get("direction") == "long" else "short"
             dirn = "做多" if side == "long" else "做空"
@@ -233,8 +232,7 @@ def _sightings() -> dict:
 
     try:
         import json as _j
-        d = _j.load(open(os.path.join(os.path.dirname(STATE_FILE),
-                                      "crowd_radar_state.json"), encoding="utf-8"))
+        d = _j.load(open(paths.data("crowd_radar_state.json"), encoding="utf-8"))
         for r in (d.get("recent") or [])[:60]:
             base = (r.get("symbol") or r.get("base") or "").replace("USDT", "")
             oi = r.get("oi_pct")

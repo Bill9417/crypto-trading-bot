@@ -16,6 +16,7 @@ COST IS SUBTRACTED, NOT ANNOTATED. Every stored row carries gross and net, at
 the same 0.31% taker round trip the backtest used, so the live number and the
 measured one are directly comparable instead of nearly comparable.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -24,7 +25,7 @@ import time
 
 import strategy5 as S5
 
-STORE_FILE = os.path.join(os.path.dirname(__file__), "s5_outcomes.json")
+STORE_FILE = paths.data("s5_outcomes.json")
 # Same round trip the backtest charged. Imported rather than restated so the
 # card, the book and the measurement can never drift apart.
 import trade_costs as TC

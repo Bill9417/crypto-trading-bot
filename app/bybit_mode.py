@@ -36,6 +36,7 @@ modes, so they must never inherit what we learned about the owner's account —
 copy_engine namespaces its keys as "<uid>@<symbol>" (see scope_key). The owner's
 own engines pass the plain ccxt symbol.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -44,7 +45,7 @@ import threading
 ONE_WAY = "one_way"
 HEDGE = "hedge"
 
-STATE_FILE = os.path.join(os.path.dirname(__file__), "bybit_position_mode.json")
+STATE_FILE = paths.data("bybit_position_mode.json")
 
 _lock = threading.Lock()
 _cache = {"loaded": False, "modes": {}}

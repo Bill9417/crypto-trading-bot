@@ -39,6 +39,7 @@ the freshest US read before Monday's TW open.
 Failure-safe throughout: a Yahoo outage logs and retries on the next sweep,
 never raises into the scanner loop.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -52,7 +53,7 @@ import requests
 TZ = ZoneInfo("Asia/Taipei")
 TZ_NY = ZoneInfo("America/New_York")
 
-STATE_FILE = os.path.join(os.path.dirname(__file__), "us_market_state.json")
+STATE_FILE = paths.data("us_market_state.json")
 
 SEND_HOUR = int(os.getenv("US_CLOSE_SEND_HOUR", "8"))   # 台北 local, pre-open
 # The window is BOUNDED on purpose — see _due(). 08:00–13:00 台北 by default:

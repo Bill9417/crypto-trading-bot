@@ -258,8 +258,8 @@ def test_writing_through_the_module_lands_in_the_sandbox():
 
     import strategy6_outcomes as S6O
 
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    prod = os.path.join(root, "s6_outcomes.json")
+    import paths
+    prod = paths.data("s6_outcomes.json")
     keep = None
     if os.path.exists(prod):
         with open(prod, encoding="utf-8") as fh:
@@ -274,6 +274,16 @@ def test_writing_through_the_module_lands_in_the_sandbox():
         # If the guard IS broken this probe has just overwritten the real
         # record, so put it back. A test that proves the book is unprotected
         # must not be the thing that destroys it.
-        if keep is not None:
-            with open(prod, "w", encoding="utf-8") as fh:
-                fh.write(keep)
+        # ONLY then — when its own sentinel is in the file. Until 2026-10-02 it
+        # rewrote the book on every run, guard broken or not, and run_all.sh
+        # runs this gate BEFORE it stops the old stack: a row the live scanner
+        # wrote between the read above and this line was put back to the old
+        # copy, through a truncate-then-write a reader could catch half-done.
+        if keep is not None and os.path.exists(prod):
+            with open(prod, encoding="utf-8") as fh:
+                ours = "s6|SENTINEL|1" in fh.read()
+            if ours:
+                tmp = f"{prod}.{os.getpid()}.probe.tmp"
+                with open(tmp, "w", encoding="utf-8") as fh:
+                    fh.write(keep)
+                os.replace(tmp, prod)

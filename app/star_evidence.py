@@ -31,6 +31,7 @@ The numbers are recomputed from the records (cached ten minutes), never typed
 into this file: the table above is the day it was written, not what any page
 prints.
 """
+import paths
 import json
 import math
 import os
@@ -67,7 +68,7 @@ def verdict(s: dict) -> str:
 
 def _load(name: str):
     try:
-        with open(os.path.join(HERE, name), encoding="utf-8") as f:
+        with open(paths.data(name), encoding="utf-8") as f:
             return json.load(f)
     except (OSError, ValueError):
         return None

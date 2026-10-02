@@ -16,6 +16,7 @@ rules that keep other people's money safe:
   • Runtime status is written to copy_status.json (scanner-owned) so the web
     process can show health without this process ever writing copy_followers.json.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -28,7 +29,7 @@ import config
 import copy_store
 import strategy3_exec as X
 
-STATUS_FILE = os.path.join(os.path.dirname(__file__), "copy_status.json")
+STATUS_FILE = paths.data("copy_status.json")
 _clients: dict = {}          # api_key → ccxt client (markets loaded once)
 
 

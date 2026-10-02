@@ -13,12 +13,12 @@ fetches from inside a web request: the /trades page must not wait on an
 exchange, and a page that silently fell back to "flat" when the fetch failed
 would assert a market condition nobody observed.
 """
+import paths
 import json
 import os
 import time
 
-STORE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                          "btc_hourly.json")
+STORE_FILE = paths.data("btc_hourly.json")
 SYMBOL = os.getenv("BTC_CONTEXT_SYMBOL", "BTC/USDT:USDT")
 HOURS = int(os.getenv("BTC_CONTEXT_HOURS", "720"))     # 30 days
 REFRESH_SEC = float(os.getenv("BTC_CONTEXT_REFRESH_SEC", "1800"))

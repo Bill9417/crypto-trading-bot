@@ -16,8 +16,9 @@ outcomes (interval clear of zero) and every replayed exit rule is negative.
 You read the signal, the record beside it, and decide.
 
 Run detached (like the bot/web):
-    nohup ./run_strategy2.sh >/dev/null 2>&1 & disown
+    nohup ./scripts/run_strategy2.sh >/dev/null 2>&1 & disown
 """
+import paths
 import atomic_io
 import json
 import os
@@ -94,7 +95,7 @@ MOVER_ALERT_COOLDOWN_SEC = int(os.getenv("MOVER_ALERT_COOLDOWN_SEC", "7200"))
 MOVER_KEEP = int(os.getenv("MOVER_KEEP", "12"))                 # rows on the dashboard
 MOVER_STALE_SEC = 1800                                          # drop entries not re-seen
 
-SIGNALS_FILE = os.path.join(os.path.dirname(__file__), "strategy2_signals.json")
+SIGNALS_FILE = paths.data("strategy2_signals.json")
 
 # Latest meter score per top symbol, refreshed in place during each sweep.
 LATEST_SCORES: dict = {}
@@ -474,7 +475,7 @@ def _get_ohlcv(client, sym: str, tickers: dict, now: float = None):
 # a second copy of one signal, 987 of them with the identical result. Zones and
 # flips re-fired the same way: 4 zones after each of that day's two restarts,
 # counted twice by the book.
-COOLDOWN_FILE = os.path.join(os.path.dirname(__file__), "sweep_cooldowns.json")
+COOLDOWN_FILE = paths.data("sweep_cooldowns.json")
 _DEFAULT_COOLDOWN_FILE = COOLDOWN_FILE
 # Longer than any cooldown restored here (S2 4h, flips 4h, zones 6h), so an
 # entry is never dropped while it could still suppress a repeat.

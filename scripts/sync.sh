@@ -6,7 +6,7 @@
 #   ./sync.sh push         commit ALL local changes and push (message = timestamp)
 #   ./sync.sh push "msg"   same, with your own commit message
 set -e
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."   # the repo root (this lives in scripts/)
 
 BRANCH=$(git rev-parse --abbrev-ref HEAD)
 

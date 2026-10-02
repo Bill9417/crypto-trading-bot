@@ -22,14 +22,14 @@ scaffolding requires it precisely because a copied strategy once inherited a
 live executor by accident. This board takes no position: the entry measured no
 edge (see czsc_crypto.MEASURED), and the panel says so.
 """
+import paths
 import os
 import time
 
 import czsc_crypto as C
 import daily_sweep
 
-STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                          "czsc_scan_state.json")
+STATE_FILE = paths.data("czsc_scan_state.json")
 PACE_SEC = float(os.getenv("CZSC_PACE_SEC", "0.12"))
 MAX_NAMES = int(os.getenv("CZSC_MAX_NAMES", "60"))
 AFTER_MIN_UTC = int(os.getenv("CZSC_AFTER_MIN_UTC", "25"))

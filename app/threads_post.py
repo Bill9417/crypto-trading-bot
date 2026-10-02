@@ -49,6 +49,7 @@ Meta app setup, if you want the automatic mode:
 
 Commands: python threads_post.py --url · --preview · --post (send now, once).
 """
+import paths
 import atomic_io
 import json
 import os
@@ -68,7 +69,7 @@ REFRESH_URL = "https://graph.threads.net/refresh_access_token"
 SCOPES = "threads_basic,threads_content_publish"
 
 _DIR = os.path.dirname(os.path.abspath(__file__))
-STATE_FILE = os.path.join(_DIR, "threads_state.json")
+STATE_FILE = paths.data("threads_state.json")
 
 APP_ID = os.getenv("THREADS_APP_ID", "").strip()
 APP_SECRET = os.getenv("THREADS_APP_SECRET", "").strip()

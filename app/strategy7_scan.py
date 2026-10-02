@@ -8,13 +8,14 @@ NO CROSS-VENUE TICKER PROBLEM, unlike S6. The signal and the money are the
 same instrument on the same exchange, which removes the whole class of bug
 that made S6 need a price-agreement check on every name.
 """
+import paths
 import os
 
 import daily_sweep
 import strategy7 as S7
 import strategy7_outcomes as S7O
 
-STATE_FILE = os.path.join(os.path.dirname(__file__), "s7_scan_state.json")
+STATE_FILE = paths.data("s7_scan_state.json")
 PACE_SEC = float(os.getenv("S7_PACE_SEC", "0.12"))
 MAX_NAMES = int(os.getenv("S7_MAX_NAMES", "40"))
 AFTER_MIN_UTC = int(os.getenv("S7_AFTER_MIN_UTC", "20"))

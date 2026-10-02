@@ -18,6 +18,7 @@ Every alert punches through quiet mode (force=True) on channel="events" — the
 shock cooldowns) persists in event_radar_state.json so a restart never
 re-alerts old news; the very first run only SEEDS the seen-set silently.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -27,7 +28,7 @@ import time
 import market_intel
 import telegram_utils
 
-STATE_FILE = os.path.join(os.path.dirname(__file__), "event_radar_state.json")
+STATE_FILE = paths.data("event_radar_state.json")
 
 # ── tunables (env-overridable) ───────────────────────────────────────────────
 FRESH_SEC = int(os.getenv("EVENT_FRESH_SEC", "7200"))           # headline max age

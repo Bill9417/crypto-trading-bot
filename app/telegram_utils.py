@@ -1,3 +1,4 @@
+import paths
 import atomic_io
 import json
 import os
@@ -72,7 +73,7 @@ _last_send_ts = 0.0
 # every command reply / incoming command seen by tg_commands) is appended
 # here. Telegram refuses deletion of anything older than 48h, so the ledger
 # trims itself past LEDGER_RETAIN_SEC.
-SENT_LOG = os.path.join(os.path.dirname(__file__), "tg_sent_log.json")
+SENT_LOG = paths.data("tg_sent_log.json")
 LEDGER_RETAIN_SEC = 72 * 3600
 DELETE_MAX_AGE_H = 48.0          # hard Telegram limit — older is undeletable
 _sent_lock = threading.Lock()
@@ -172,7 +173,7 @@ def deep_clean(chat_id, upto_mid: int, limit: int = 3000) -> dict:
 # hour the scanner sweeps the >24h ledger automatically.
 AUTO_CLEAN = os.getenv("TG_AUTO_CLEAN", "true").strip().lower() in ("1", "true", "yes", "on")
 AUTO_CLEAN_HOUR = int(os.getenv("TG_AUTO_CLEAN_HOUR", "4"))
-_AC_STATE = os.path.join(os.path.dirname(__file__), "tg_autoclean_state.json")
+_AC_STATE = paths.data("tg_autoclean_state.json")
 
 
 # A daily auto-clean can delete hundreds of messages at ~0.1s each — 90s+ of

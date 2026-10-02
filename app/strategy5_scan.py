@@ -10,6 +10,7 @@ One position per coin at a time — a coin that stays under RSI 30 for six hours
 would otherwise book twenty-four overlapping trades off one dip and the record
 would count that afternoon twenty-four times.
 """
+import paths
 import atomic_io
 import os
 import time
@@ -17,7 +18,7 @@ import time
 import strategy5 as S5
 import strategy5_outcomes as S5O
 
-STATE_FILE = os.path.join(os.path.dirname(__file__), "s5_scan_state.json")
+STATE_FILE = paths.data("s5_scan_state.json")
 SCAN_SYMBOLS = int(os.getenv("S5_SCAN_SYMBOLS", "120"))
 EVERY_MIN = int(os.getenv("S5_EVERY_MIN", "15"))
 PACE_SEC = float(os.getenv("S5_PACE_SEC", "0.12"))

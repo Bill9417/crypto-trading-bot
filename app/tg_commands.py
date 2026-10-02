@@ -44,6 +44,7 @@ a reply storm (same pattern as event_radar's first-run seeding).
 No webhook needed: getUpdates long-polling works from behind NAT and nothing
 else consumes this bot's update queue.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -56,8 +57,8 @@ import requests
 import config
 import telegram_utils
 
-STATE_FILE = os.path.join(os.path.dirname(__file__), "tg_commands_state.json")
-SIGNALS_FILE = os.path.join(os.path.dirname(__file__), "strategy2_signals.json")
+STATE_FILE = paths.data("tg_commands_state.json")
+SIGNALS_FILE = paths.data("strategy2_signals.json")
 
 POLL_TIMEOUT = int(os.getenv("TG_CMD_POLL_TIMEOUT", "25"))   # long-poll seconds
 

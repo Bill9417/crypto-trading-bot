@@ -40,6 +40,7 @@ breakdowns and an hourly heat series the /api/liquidations route serves.
 start() is idempotent and spawns daemon threads — call it lazily from the
 route so importing this module (e.g. in tests) opens no sockets.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -91,7 +92,7 @@ logging.getLogger("websocket").addFilter(_RoutineDropIsInfo())
 # Two processes can run a collector (the web app and the S2 scanner). Both
 # write atomically and MERGE on load, deduped, so the loser of a race loses
 # at most its most recent slice rather than corrupting the file.
-BUFFER_FILE = os.path.join(os.path.dirname(__file__), "liquidations_buffer.json")
+BUFFER_FILE = paths.data("liquidations_buffer.json")
 SAVE_EVERY_SEC = 60
 _last_save: float = 0.0
 # Three WebSocket threads all call _maybe_save() via _push, and a PID-tagged

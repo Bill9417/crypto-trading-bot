@@ -23,14 +23,14 @@ So this sweep does the whole pipeline on one venue:
 The detector itself is unchanged — zones.consider, the same function the
 Binance sweep uses. Only the data underneath it moves.
 """
+import paths
 import os
 import time
 
 import config
 import zones
 
-STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                          "zone_bybit_scan_state.json")
+STATE_FILE = paths.data("zone_bybit_scan_state.json")
 
 # Read through config, which is what loads .env — reading os.getenv here made
 # the setting depend on whether config had been imported first, and it

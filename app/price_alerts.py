@@ -16,6 +16,7 @@ Shared file: price_alerts.json (web writes, scanner reads+marks). Writes are
 atomic (tmp + os.replace), the same pattern every other cross-process JSON in
 this repo uses.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -24,7 +25,7 @@ import uuid
 
 import telegram_utils
 
-FILE = os.path.join(os.path.dirname(__file__), "price_alerts.json")
+FILE = paths.data("price_alerts.json")
 
 TRIGGERED_RETAIN_SEC = 24 * 3600      # keep fired alerts on the card for a day
 MAX_ALERTS = 40                       # sanity cap on active levels

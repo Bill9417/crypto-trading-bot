@@ -25,6 +25,7 @@ setups.
 Data: Yahoo daily candles (.TW / .TWO) — watch-only, nothing here trades.
 Runs inside the strategy2_scanner loop; state in tw_stocks_state.json.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -36,11 +37,11 @@ import requests
 
 from stocks_data import TW50, _TW_OTC
 
-STATE_FILE = os.path.join(os.path.dirname(__file__), "tw_stocks_state.json")
+STATE_FILE = paths.data("tw_stocks_state.json")
 # Permanent record of every setup that reached an outcome. SEPARATE from the
 # state file on purpose: state is working memory that gets pruned every scan,
 # and the track record must never be prunable. See _append_outcome.
-OUTCOMES_FILE = os.path.join(os.path.dirname(__file__), "tw_outcomes.json")
+OUTCOMES_FILE = paths.data("tw_outcomes.json")
 TZ = ZoneInfo("Asia/Taipei")
 
 SEND_HOUR = 14          # Taipei — market closes 13:30, Yahoo bar is final

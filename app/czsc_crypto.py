@@ -65,6 +65,7 @@ page, and it is not a trade recommendation.
 So the board leads with the reading (每個幣現在在哪) and marks 三買/三賣 as
 events, with the measurement above in the drawer. It never says "buy".
 """
+import paths
 import atomic_io
 import os
 import time
@@ -90,8 +91,7 @@ MIN_BARS = int(os.getenv("CZSC_MIN_BARS", "300"))
 # with it, because the lab imports this constant rather than choosing its own.
 WINDOW = int(os.getenv("CZSC_WINDOW", "600"))
 
-STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                          "czsc_state.json")
+STATE_FILE = paths.data("czsc_state.json")
 # A daily engine: a 三買 stays interesting for days, not hours.
 RETAIN_HOURS = float(os.getenv("CZSC_RETAIN_HOURS", "120"))
 MAX_KEEP = 120

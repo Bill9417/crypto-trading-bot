@@ -24,7 +24,7 @@ import followthrough as FT        # noqa: E402
 
 
 def main() -> None:
-    rows = (json.load(open("crowd_radar_state.json", encoding="utf-8"))
+    rows = (json.load(open(CR.STATE_FILE, encoding="utf-8"))
             .get("recent") or [])
     store = FT.load()
     added = skipped = 0

@@ -21,6 +21,7 @@ the per-trade emergency stop still protects each position, and blocking a
 live engine on an API blip would be the worse failure mode.
 Kill switch: set both limits to 0.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -29,7 +30,7 @@ import time
 MAX_DAILY_STOPS = int(os.getenv("STRATEGY3_MAX_DAILY_STOPS", "2"))
 MAX_DAILY_LOSS_USDT = float(os.getenv("STRATEGY3_MAX_DAILY_LOSS_USDT", "45"))
 WINDOW_H = 24
-HALT_FILE = os.path.join(os.path.dirname(__file__), "s3_halt.json")
+HALT_FILE = paths.data("s3_halt.json")
 # The breaker judges S3's own trading only — the same env list the scanner
 # trades (bases, e.g. {"XAUT"}; closed-P&L rows print symbols like "XAUTUSDT").
 S3_BASES = {s.strip().upper() for s in

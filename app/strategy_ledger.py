@@ -15,12 +15,13 @@ trade is then attributed by asking which interval covers its close time.
 Every write is fail-soft. A ledger line is bookkeeping; losing one must never
 interfere with a real order.
 """
+import paths
 import atomic_io
 import json
 import os
 import time
 
-LEDGER_FILE = os.path.join(os.path.dirname(__file__), "strategy_ledger.json")
+LEDGER_FILE = paths.data("strategy_ledger.json")
 RETAIN_D = 400                  # keep ~a year of attribution history
 GRACE_S = 900                   # exchange close time vs our own can differ
 

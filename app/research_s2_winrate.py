@@ -32,6 +32,7 @@ Usage (from app/):
 
 NEVER touches Telegram, the executor, or any live state. Read-only research.
 """
+import paths
 import glob
 import json
 import os
@@ -358,7 +359,7 @@ def _real_signals():
             if s.get("sl"):
                 sigs[f"{s.get('symbol')}:{int(s.get('ts') or 0)}"] = s
     try:
-        with open(os.path.join(APP_DIR, "strategy2_signals.json"), encoding="utf-8") as f:
+        with open(paths.data("strategy2_signals.json"), encoding="utf-8") as f:
             for s in (json.load(f).get("signals") or []):
                 if s.get("sl"):
                     sigs[f"{s.get('symbol')}:{int(s.get('ts') or 0)}"] = s

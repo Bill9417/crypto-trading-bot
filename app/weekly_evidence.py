@@ -19,6 +19,7 @@ Channel: the owner's private chat unless WEEKLY_EVIDENCE_CHANNEL says
 otherwise (e.g. "signals" to post it in the group). It carries no balance,
 size or account figure — only the paper books' results — so either is safe.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -27,7 +28,7 @@ from datetime import datetime, timedelta, timezone
 
 import telegram_utils
 
-STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "weekly_evidence.json")
+STATE_FILE = paths.data("weekly_evidence.json")
 TZ = timezone(timedelta(hours=8))                       # 台北
 SEND_WEEKDAY = 6                                        # Sunday
 SEND_HOUR = int(os.getenv("WEEKLY_EVIDENCE_HOUR", "20"))

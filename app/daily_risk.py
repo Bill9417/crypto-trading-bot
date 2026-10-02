@@ -25,6 +25,7 @@ exchange's own record rather than a local tally that can drift from it.
 OFF by default (MAX_DAILY_LOSS_USDT=0). It gates entries, so a
 misconfiguration is a silent no-trade day — that has to be opt-in.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -33,7 +34,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 TZ = ZoneInfo("Asia/Taipei")
-STATE_FILE = os.path.join(os.path.dirname(__file__), "daily_risk_state.json")
+STATE_FILE = paths.data("daily_risk_state.json")
 
 # 0 disables the brake entirely (the default).
 MAX_DAILY_LOSS_USDT = float(os.getenv("MAX_DAILY_LOSS_USDT", "0") or 0)

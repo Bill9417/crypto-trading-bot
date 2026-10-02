@@ -21,6 +21,7 @@ blue sky +0.137R vs ceiling-nearby −0.261R, and that is exactly the claim
 forward data needs to confirm or kill. Pooled into one number it cannot do
 either.
 """
+import paths
 import atomic_io
 import json
 import os
@@ -28,7 +29,7 @@ import time
 
 import strategy4_outcomes as S4O
 
-STORE_FILE = os.path.join(os.path.dirname(__file__), "flip_outcomes.json")
+STORE_FILE = paths.data("flip_outcomes.json")
 
 TRACK_HOURS = float(os.getenv("FLIP_TRACK_HOURS", "48"))
 MAX_EVAL_PER_TICK = int(os.getenv("FLIP_EVAL_PER_TICK", "12"))
