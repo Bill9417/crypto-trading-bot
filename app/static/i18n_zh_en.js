@@ -376,6 +376,7 @@ window.WOLF_ZH_EN = {
   "Bybit 實盤": "Bybit live",
   "Bybit 鏡單": "Bybit mirror",
   "⚡ 隧道上方爆量": "⚡ Volume Thrust",
+  "⭐ 只看最佳篩選": "⭐ Best filters only",
   "三個條件全滿足 ": "all three ",
   "上線後實際追蹤：": "live record: ",
   "信賴區間一樣包含": "the confidence interval still contains ",

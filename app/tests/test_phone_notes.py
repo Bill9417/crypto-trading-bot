@@ -123,7 +123,8 @@ def test_security_notices_say_what_the_owner_can_do():
 
 def test_the_test_notice_lists_what_this_phone_receives():
     t = P.test_texts({"zh": "目前沒有策略通過", "en": "No strategy passes yet"})
-    assert "策略訊號" in t["zh"][1] and "系統異常" in t["zh"][1] and "登入安全" in t["zh"][1]
+    assert "紀錄為正的策略" in t["zh"][1] and "系統異常" in t["zh"][1] and "登入安全" in t["zh"][1]
+    assert "⭐ 最佳篩選" in t["zh"][1]                     # boards only when switched on
     assert t["zh"][1].endswith("目前沒有策略通過") and "No strategy passes yet" in t["en"][1]
 
 

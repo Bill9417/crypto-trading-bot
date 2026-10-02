@@ -179,6 +179,9 @@ def _claims_sub() -> str:
 KINDS = {
     "trade":    {"urgency": "high", "ttl": TTL_SEC},
     "star":     {"urgency": "high", "ttl": TTL_SEC},       # a dashboard ⭐ (star_push)
+    # an engine ON TRIAL (phone_gate): positive so far, not yet 30 trades. Its
+    # entries are next-close, so it can wait for the phone to wake up.
+    "trial":    {"urgency": "normal", "ttl": 12 * 3600},
     "gate":     {"urgency": "normal", "ttl": 24 * 3600},
     "outage":   {"urgency": "high", "ttl": 12 * 3600},
     "recovery": {"urgency": "normal", "ttl": 12 * 3600},
@@ -234,7 +237,8 @@ def _headers(kind: str, topic: str = None) -> dict:
 
 def send_all(title: str = "", body: str = "", url: str = "/", tag: str = None,
              webpush=None, *, texts: dict = None, kind: str = "info",
-             ts: float = None, topic: str = None, pref: str = None) -> dict:
+             ts: float = None, topic: str = None, pref: str = None,
+             pref_default: bool = True) -> dict:
     """Synchronous fan-out to every subscription. Drops the ones the push
     service says are gone.
 
@@ -247,8 +251,9 @@ def send_all(title: str = "", body: str = "", url: str = "/", tag: str = None,
         return out
     subs = _read(SUBS_FILE, [])
     if pref:
-        # a ⭐ board this phone switched off in the 📲 menu
-        subs = [s for s in subs if (s.get("stars") or {}).get(pref, True)]
+        # a ⭐ board: the phone's own switch when it set one, else the
+        # default the caller passes (star_evidence: on only when proven)
+        subs = [s for s in subs if (s.get("stars") or {}).get(pref, pref_default)]
     if not subs:
         return out
     k = keys()
@@ -312,7 +317,8 @@ def _seen(key: str, now: float) -> bool:
 
 def notify_once(key: str, title: str, body: str, url: str = "/",
                 now: float = None, background: bool = True, *,
-                texts: dict = None, kind: str = "trade", pref: str = None) -> bool:
+                texts: dict = None, kind: str = "trade", pref: str = None,
+                pref_default: bool = True) -> bool:
     """One signal to every subscribed phone, once. Never raises."""
     try:
         if not _live() or not count():
@@ -320,7 +326,7 @@ def notify_once(key: str, title: str, body: str, url: str = "/",
         now = now if now is not None else time.time()
         if _seen(key, now):
             return False
-        kw = {"texts": texts, "kind": kind, "ts": now, "pref": pref}
+        kw = {"texts": texts, "kind": kind, "ts": now, "pref": pref, "pref_default": pref_default}
         if background:
             threading.Thread(target=send_all, args=(title, body, url, key), kwargs=kw,
                              name="web-push", daemon=True).start()

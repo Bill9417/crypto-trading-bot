@@ -59,6 +59,12 @@ _DEFAULT_STATE_FILE = STATE_FILE
 # What a follower pays on a market order in and out (trade_costs, per side ×2).
 FOLLOWER_RT_PCT = 2 * (TC.TAKER_FEE + TC.SLIPPAGE) * 100
 NOTICE_GAP_SEC = 24 * 3600          # one join/leave notice per engine per day
+# ON TRIAL (owner, 2026-10-02: 「send the best and high quality signal」). An
+# engine with at least TRIAL_MIN_N forward trades whose 95% lower bound is
+# ALREADY above zero after the follower's cost — positive so far, just short of
+# the 30 a verdict needs. Its alerts reach the phone, labelled 試用中 n/30 with
+# the record, so the reader knows it is the best the evidence has, not proven.
+TRIAL_MIN_N = 10
 _LOCK = threading.Lock()
 
 
@@ -98,10 +104,15 @@ def judge(engine: dict) -> dict:
     if engine.get("error") or n is None:
         return {"ok": False, "zh": "讀不到紀錄", "en": "record unreadable"}
     need = _min_n()
-    if n < need:
-        return {"ok": False, "zh": f"前瞻 {n}/{need} 筆", "en": f"{n} of {need} forward trades"}
     ci = engine.get("ci")
-    if not ci or len(ci) != 2 or not all(isinstance(x, (int, float)) for x in ci):
+    ci_ok = bool(ci) and len(ci) == 2 and all(isinstance(x, (int, float)) for x in ci)
+    if n < need:
+        if n >= TRIAL_MIN_N and ci_ok and ci[0] - follower_extra(engine) > 0:
+            return {"ok": False, "trial": True,
+                    "zh": f"試用中 {n}/{need} 筆（扣跟單成本後區間仍高於 0）",
+                    "en": f"on trial, {n} of {need} trades (interval above 0 after follower cost)"}
+        return {"ok": False, "zh": f"前瞻 {n}/{need} 筆", "en": f"{n} of {need} forward trades"}
+    if not ci_ok:
         return {"ok": False, "zh": "沒有信賴區間", "en": "no interval"}
     if ci[1] < 0:
         return {"ok": False, "zh": "前瞻紀錄為負（整個區間低於 0）",
@@ -116,24 +127,34 @@ def judge(engine: dict) -> dict:
 def status(board: dict = None) -> dict:
     """Every engine's standing, the passing keys, and one line each way."""
     board = board if board is not None else _board()
-    rows, passing = [], []
+    rows, passing, trial = [], [], []
     for e in board.get("engines") or []:
         j = judge(e)
         rows.append({"key": e.get("key"), "zh": e.get("zh"), "en": e.get("en"),
                      "unit": e.get("unit"), "n": e.get("n"),
                      "per_trade": e.get("per_trade"), "ci": e.get("ci"),
                      "extra": round(follower_extra(e), 4), **{f"why_{k}": j[k] for k in ("zh", "en")},
-                     "ok": j["ok"]})
+                     "ok": j["ok"], "trial": bool(j.get("trial"))})
         if j["ok"]:
             passing.append(e.get("key"))
-    return {"engines": rows, "passing": passing, "summary": _summary(rows, passing)}
+        elif j.get("trial"):
+            trial.append(e.get("key"))
+    return {"engines": rows, "passing": passing, "trial": trial,
+            "summary": _summary(rows, passing, trial)}
 
 
-def _summary(rows: list, passing: list) -> dict:
+def _summary(rows: list, passing: list, trial: list = None) -> dict:
+    trial = trial or []
+    tr = [r for r in rows if r["key"] in trial]
+    tzh = "；試用中：" + "、".join(f"{r['zh']} {r['n']}/{_min_n()}（每筆 {_num(r['unit'], r['per_trade'])}）" for r in tr) if tr else ""
+    ten = "; on trial: " + ", ".join(f"{r['en']} {r['n']}/{_min_n()} ({_num(r['unit'], r['per_trade'])}/trade)" for r in tr) if tr else ""
     if passing:
         names = [r for r in rows if r["key"] in passing]
-        return {"zh": "目前送到手機：" + "、".join(r["zh"] for r in names),
-                "en": "Reaching the phone: " + ", ".join(r["en"] for r in names)}
+        return {"zh": "目前送到手機：" + "、".join(r["zh"] for r in names) + tzh,
+                "en": "Reaching the phone: " + ", ".join(r["en"] for r in names) + ten}
+    if tr:
+        return {"zh": "還沒有已證明的策略" + tzh + "（附紀錄送到手機）",
+                "en": "No proven strategy yet" + ten + " (sent with its record)"}
     # the nearest: most trades among the trading engines whose interval is
     # already above the line, else most trades among the trading engines
     trading = [r for r in rows if r["unit"] != "horizon" and isinstance(r.get("n"), int)]
@@ -216,13 +237,20 @@ def message(book: str, f: dict, row: dict, lang: str = "zh") -> tuple:
 def _offer_now(book: str, fields: dict) -> bool:
     import web_push
     st = status()
-    if book not in st["passing"]:
+    on_trial = book in (st.get("trial") or [])
+    if book not in st["passing"] and not on_trial:
         return False
     row = next(r for r in st["engines"] if r["key"] == book)
     tx, url = texts(book, fields, row)
+    if on_trial:
+        need = _min_n()
+        tx = {"zh": (tx["zh"][0] + "（試用中）",
+                     tx["zh"][1] + f" · 還要 {max(0, need - (row.get('n') or 0))} 筆才算證明"),
+              "en": (tx["en"][0] + " (on trial)",
+                     tx["en"][1] + f" · {max(0, need - (row.get('n') or 0))} more trades to prove")}
     title, body = tx["zh"]
     return web_push.notify_once(f"gate:{fields.get('key') or book}", title, body, url,
-                                background=False, texts=tx, kind="trade")
+                                background=False, texts=tx, kind="trial" if on_trial else "trade")
 
 
 def offer(book: str, fields: dict, background: bool = True) -> bool:

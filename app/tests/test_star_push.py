@@ -18,6 +18,19 @@ import web_push as W
 
 APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SUB = {"endpoint": "https://web.push.apple.com/p1", "keys": {"p256dh": "B", "auth": "a"}}
+EV = {"zone": {"verdict": "unproven", "zh": "未證明：50 筆，每筆 -0.23R", "en": "unproven: 50 trades, -0.23R per trade"},
+      "flip": {"verdict": "losing", "zh": "實測虧損：249 筆，每筆 -0.31R", "en": "measured losing: 249 trades, -0.31R per trade"},
+      "vegas": {"verdict": "losing", "zh": "實測虧損：53 筆", "en": "measured losing: 53 trades"},
+      "thrust": {"verdict": "unproven", "zh": "未證明：23 筆", "en": "unproven: 23 trades"},
+      "oi": {"verdict": "losing", "zh": "實測虧損：92 筆，4 小時後 -2.33%", "en": "measured losing: 92 events, -2.33% 4h after"}}
+
+
+@pytest.fixture(autouse=True)
+def evidence(monkeypatch):
+    import star_evidence
+    ev = {k: dict(v) for k, v in EV.items()}
+    monkeypatch.setattr(star_evidence, "all_boards", lambda now=None: ev)
+    return ev
 
 
 def _src(*p):
@@ -47,33 +60,35 @@ def test_volume_boards_star_at_the_best_positive_rung():
 
 
 # ── every message carries its record ────────────────────────────────────────
-def test_a_zone_star_carries_the_plan_and_the_books_record(monkeypatch):
-    import zone_outcomes as Z
-    monkeypatch.setattr(Z, "web_view", lambda: {"stats": {
-        "blue": {"n": 51, "exp": -0.063, "ci": [-0.58, 0.45]}, "all": {"n": 1561, "exp": -0.357}}})
+def test_the_message_says_the_verdict_in_the_title_and_the_record_under_the_plan():
+    """2026-10-02: a ⭐ that measured losing must not arrive looking like a
+    high-quality pick — ⭐ proven · 🔎 unproven · ⚠️ measured losing."""
     tx, url = S.texts("zone", {"symbol": "SOL/USDT:USDT", "base": "SOL", "side": "long", "blue_sky": True,
                                "plan": {"entry": 150.0, "sl": 147.0, "tp": 159.0, "rr": 3}})
     t, b = tx["zh"]
-    assert t == "⭐ 做多 SOL · 供需區" and url == "/coin/SOL"
+    assert t == "🔎 做多 SOL · 供需區" and url == "/coin/SOL"                  # unproven
     assert "進場 150 · 停損 147（-2.0%） · 目標 159（+6.0%） · 3R" in b
-    assert "實盤 51 筆 -0.06R/筆（全部 -0.36R），區間含 0 —— 還沒證明會賺" in b
-    assert tx["en"][0] == "⭐ Long SOL · Supply/demand zone" and "interval includes 0" in tx["en"][1]
-
-
-def test_a_flip_star_shows_the_replay_and_the_live_book():
+    assert b.endswith("未證明：50 筆，每筆 -0.23R")
     tx, _ = S.texts("flip", {"symbol": "ZRO/USDT:USDT", "base": "ZRO", "side": "long", "full_setup": True,
                              "plan": {"entry": 2.0, "sl": 1.9, "tp": 2.3, "rr": 3}})
-    b = tx["zh"][1]
-    assert "回放" in b and "實盤全部" in b and "分不出來" in b
+    assert tx["zh"][0].startswith("⚠️ 做多 ZRO") and "實測虧損" in tx["zh"][1]  # losing
+    assert tx["en"][0] == "⚠️ Long ZRO · Resistance-to-support flip"
 
 
-def test_volume_and_oi_stars_say_what_they_are():
+def test_a_proven_board_gets_the_star(evidence):
+    evidence["flip"]["verdict"] = "proven"
+    tx, _ = S.texts("flip", {"symbol": "ZRO/USDT:USDT", "base": "ZRO", "side": "long", "full_setup": True,
+                             "plan": {"entry": 2.0, "sl": 1.9, "tp": 2.3, "rr": 3}})
+    assert tx["zh"][0].startswith("⭐ 做多 ZRO")
+
+
+def test_volume_and_oi_messages_say_what_they_are():
     tx, _ = S.texts("vegas", {"symbol": "BERA/USDT:USDT", "base": "BERA", "fire_px": 0.2524, "vol_mult": 7.2})
-    assert "量能 7.2×" in tx["zh"][1] and "觀察用" in tx["zh"][1]
+    assert "量能 7.2×" in tx["zh"][1] and "實測虧損" in tx["zh"][1]
     tx, url = S.texts("oi", {"symbol": "ETHFIUSDT", "state": "longs_opening", "oi_pct": 12.3, "px_pct": 2.1,
                              "span_h": 6, "quality": {"tier": "top"}})
     assert url == "/coin/ETHFI" and "新多單進場 · OI +12.3%（6 小時） · 價格 +2.1%" in tx["zh"][1]
-    assert "篩選條件，不是勝率" in tx["zh"][1] and "a filter, not a win rate" in tx["en"][1]
+    assert "4 小時後 -2.33%" in tx["zh"][1] and tx["zh"][0].startswith("⚠️")
 
 
 # ── per-phone switches, once per signal ─────────────────────────────────────
@@ -92,27 +107,35 @@ def phones(tmp_path, monkeypatch):
     return sent
 
 
-def test_every_board_is_on_until_switched_off(phones):
+def test_a_board_is_off_unless_proven_or_switched_on(phones, evidence):
+    """2026-10-02: the ⭐ cuts measured losing or unproven going forward, so a
+    phone gets a board only when its ⭐ is proven — or when the owner turns
+    that board on in 📲 (the switch always wins)."""
     sig = {"symbol": "SOL/USDT:USDT", "base": "SOL", "side": "long", "full_setup": True, "ts": 1,
            "plan": {"entry": 1.0, "sl": 0.9, "tp": 1.3, "rr": 3}}
-    assert S.offer("flip", sig, background=False)
-    assert sorted(p for p, _t in phones) == ["p1", "p2"]
-    assert W.set_prefs(SUB["endpoint"], {"flip": False})
+    S.offer("flip", sig, background=False)
+    assert phones == []                                                  # losing → nobody by default
+    assert W.set_prefs(SUB["endpoint"], {"flip": True})
+    S.offer("flip", {**sig, "symbol": "B/USDT:USDT"}, background=False)
+    assert [p for p, _t in phones] == ["p1"]                             # the one who opted in
+    evidence["zone"]["verdict"] = "proven"
     phones.clear()
-    assert S.offer("flip", {**sig, "ts": 2}, background=False)
-    assert [p for p, _t in phones] == ["p2"]                             # p1 switched flips off
-    assert W.prefs_of(SUB["endpoint"]) == {"flip": False}
+    S.offer("zone", {**sig, "blue_sky": True}, background=False)
+    assert sorted(p for p, _t in phones) == ["p1", "p2"]                  # proven → on by default
     W.subscribe(SUB)                                                     # a refresh keeps the switch
-    assert W.prefs_of(SUB["endpoint"]) == {"flip": False}
+    assert W.prefs_of(SUB["endpoint"]) == {"flip": True}
 
 
-def test_one_signal_is_one_push_and_a_non_star_is_none(phones):
+def test_one_push_per_coin_per_board_in_the_window(phones, evidence):
+    """The first night sent TRX and MAGMA three times each."""
+    evidence["zone"]["verdict"] = "proven"
     sig = {"symbol": "X/USDT:USDT", "base": "X", "side": "long", "blue_sky": True, "ts": 5,
            "plan": {"entry": 1.0, "sl": 0.9, "tp": 1.3, "rr": 3}}
     assert S.offer("zone", sig, background=False)
-    assert not S.offer("zone", sig, background=False)                    # the same signal again
-    assert not S.offer("zone", {**sig, "ts": 6, "blue_sky": False}, background=False)
-    assert len(phones) == 2
+    assert not S.offer("zone", {**sig, "ts": 6}, background=False)      # same coin, new bar
+    assert not S.offer("zone", {**sig, "symbol": "Y/USDT:USDT", "blue_sky": False}, background=False)
+    assert S.offer("zone", {**sig, "symbol": "Y/USDT:USDT"}, background=False)
+    assert len(phones) == 4
 
 
 def test_garbage_never_raises():
@@ -129,7 +152,7 @@ def test_the_menu_has_a_switch_per_board_and_says_what_comes():
     assert "post('/api/push/prefs', {endpoint: SUB.endpoint, stars: p})" in idx
     assert "'/api/push/key?endpoint=' + encodeURIComponent(SUB.endpoint)" in idx
     import phone_notes
-    assert "⭐ 高品質" in phone_notes.test_texts({})["zh"][1]
+    assert "紀錄為正的策略" in phone_notes.test_texts({})["zh"][1] and "⭐ 最佳篩選" in phone_notes.test_texts({})["zh"][1]
 
 
 def test_a_restart_does_not_re_alert_a_surge_already_announced():

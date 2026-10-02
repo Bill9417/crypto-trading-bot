@@ -1113,6 +1113,8 @@ CARDS_0929 = {
     "Edit layout — 排序、隱藏看板": "Edit layout — reorder and hide boards",
     "搜尋幣種：篩選所有看板，Enter 開啟分析": "Find a coin: filter every board, Enter opens the analysis",
     "只推送前瞻紀錄通過的策略到這支手機": "Only strategies whose forward record passes reach this phone", "篩選": "Filter",
+    # the ⭐ toggle's first paint, before its script relabels it (2026-10-02)
+    "⭐ 只看最佳篩選": "⭐ Best filters only",
 }
 
 

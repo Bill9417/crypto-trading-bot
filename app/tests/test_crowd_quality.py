@@ -127,7 +127,11 @@ def test_the_tile_names_facts_and_never_claims_confidence():
     code = "\n".join(line.split("//")[0] for line in b.split("\n"))
     for claim in ("高信心", "High confidence", "high confidence"):
         assert claim not in code, f"the OI tile claims {claim!r} ahead of the record"
-    assert "T('高品質', 'High quality')" in b
+    # 2026-10-02: the ⭐ tier is the board's BEST FILTER, and its header says
+    # what that filter has done forward (star_evidence) — "高品質" would claim
+    # a quality the record contradicts (OI ⭐ measured −2.33% at 4h).
+    assert "wolfStarWord()" in b and "wolfStarVerdict('oi')" in b
+    assert "T('高品質', 'High quality')" not in b
 
 
 def test_the_thresholds_come_from_the_server():

@@ -866,7 +866,7 @@ def sync_record_states_in_scan_data() -> None:
 # this ONE value whenever app.css / i18n.js change and every template busts its
 # cache — no more hunting down 10 hardcoded copies (which once shipped an
 # unstyled page to users). Templates reference it as ?v={{ asset_ver }}.
-ASSET_VER = "20261005"   # 🕐 ↻ dashboard clock+refresh (poll.js wolfPollNow, feedhealth mark/since) · UX pass · two-way i18n · strategy2 explainer i18n · [hidden] wins site-wide, dashboard header gap, performance labels
+ASSET_VER = "20261006"   # ⭐ = 最佳篩選 + evidence badges (i18n table) · 🕐 ↻ dashboard clock+refresh (poll.js wolfPollNow, feedhealth mark/since) · UX pass · two-way i18n · strategy2 explainer i18n · [hidden] wins site-wide, dashboard header gap, performance labels
 
 
 @app.context_processor
@@ -2514,8 +2514,27 @@ def index():
     except Exception:  # noqa: BLE001
         crowd_min_oi_pct = 5.0
 
+    # ⭐ by evidence (star_evidence) — the dashboard's ⭐ rows say what each cut
+    # has actually done going forward, from the same numbers the phone uses —
+    # and the engines whose record is positive so far (phone_gate's trial/pass).
+    try:
+        import star_evidence
+        star_ev = star_evidence.all_boards()
+    except Exception as e:  # noqa: BLE001 — a badge must never break the page
+        print(f"[dash] star evidence unavailable: {e}")
+        star_ev = {}
+    try:
+        import phone_gate
+        evidence_best = [{k: r.get(k) for k in ("key", "zh", "en", "n", "per_trade", "unit", "ci", "ok", "trial")}
+                         for r in phone_gate.status()["engines"] if r.get("ok") or r.get("trial")]
+    except Exception as e:  # noqa: BLE001
+        print(f"[dash] phone gate status unavailable: {e}")
+        evidence_best = []
+
     return render_template(
         "index.html", 
+        star_evidence=star_ev,
+        evidence_best=evidence_best,
         crowd_min_oi_pct=crowd_min_oi_pct,
         mover_short_note=mover_short_note,
         layout_css=layout_css,
@@ -5069,13 +5088,19 @@ def _phone_gate_summary() -> dict:
 def api_push_key():
     import web_push
     ep = request.args.get("endpoint") or ""
+    import star_evidence
     import star_push
+    ev = star_evidence.all_boards()
+    prefs = web_push.prefs_of(ep) if ep else {}
     return jsonify({"public": web_push.keys()["public"],
                     "subscribed": bool(ep) and web_push.subscribed(ep),
                     "gate": _phone_gate_summary(),
-                    # the dashboard ⭐ boards this phone receives (unset = on)
-                    "stars": {k: web_push.prefs_of(ep).get(k, True) for k in star_push.BOARDS} if ep else {},
-                    "boards": {k: {"zh": v[0], "en": v[1]} for k, v in star_push.BOARDS.items()}})
+                    # the dashboard ⭐ boards this phone receives: its own switch
+                    # where it set one, else ON ONLY when that ⭐ is proven
+                    "stars": {k: prefs.get(k, star_evidence.ok(k)) for k in star_push.BOARDS} if ep else {},
+                    "boards": {k: {"zh": v[0], "en": v[1], "verdict": (ev.get(k) or {}).get("verdict"),
+                                   "why_zh": (ev.get(k) or {}).get("zh"), "why_en": (ev.get(k) or {}).get("en")}
+                               for k, v in star_push.BOARDS.items()}})
 
 
 @app.route("/api/push/prefs", methods=["POST"])

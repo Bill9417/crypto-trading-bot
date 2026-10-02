@@ -141,7 +141,13 @@ def texts(board: str, sig: dict) -> tuple:
     """({"zh": (title, body), "en": (title, body)}, url)."""
     zh_name, en_name = BOARDS[board]
     base = sig.get("base") or str(sig.get("symbol") or "").split("/")[0].replace("USDT", "")
-    rec_zh, rec_en = record(board)
+    # WHAT THIS CUT HAS DONE GOING FORWARD (star_evidence), not the replay it
+    # was picked on: since 2026-10-02 the ⭐ says its verdict in the title —
+    # ⭐ proven · 🔎 unproven · ⚠️ measured losing.
+    import star_evidence
+    ev = star_evidence.all_boards().get(board) or {}
+    mark = {"proven": "⭐", "losing": "⚠️"}.get(ev.get("verdict"), "🔎")
+    rec_zh, rec_en = (ev.get("zh") or record(board)[0]), (ev.get("en") or record(board)[1])
     if board == "oi":
         import crowd_radar as CR
         head_zh = CR.HEAD_ZH.get(sig.get("state"), "OI 異常").split(" ", 1)[-1]
@@ -155,8 +161,8 @@ def texts(board: str, sig: dict) -> tuple:
         line_en = (f"{read_en} · OI {oi:+.1f}%" if isinstance(oi, (int, float)) else read_en) + \
                   (f" ({span:g}h)" if isinstance(span, (int, float)) else "") + \
                   (f" · price {px:+.1f}%" if isinstance(px, (int, float)) else "")
-        return ({"zh": (f"⭐ {head_zh} {base} · {zh_name}", f"{line_zh}\n⭐ {rec_zh}"),
-                 "en": (f"⭐ {en_name} {base}", f"{line_en}\n⭐ {rec_en}")}, f"/coin/{base}")
+        return ({"zh": (f"{mark} {head_zh} {base} · {zh_name}", f"{line_zh}\n{rec_zh}"),
+                 "en": (f"{mark} {en_name} {base}", f"{line_en}\n{rec_en}")}, f"/coin/{base}")
     short = sig.get("side") == "short"
     side_zh, side_en = ("做空", "Short") if short else ("做多", "Long")
     if board in ("zone", "flip"):
@@ -177,15 +183,15 @@ def texts(board: str, sig: dict) -> tuple:
         vm = sig.get("vol_mult")
         line_zh = f"發出時 {_px(px)} · 量能 {vm:.1f}×" if isinstance(vm, (int, float)) else f"發出時 {_px(px)}"
         line_en = f"At alert {_px(px)} · volume {vm:.1f}×" if isinstance(vm, (int, float)) else f"At alert {_px(px)}"
-    return ({"zh": (f"⭐ {side_zh} {base} · {zh_name}", f"{line_zh}\n⭐ {rec_zh}"),
-             "en": (f"⭐ {side_en} {base} · {en_name}", f"{line_en}\n⭐ {rec_en}")}, f"/coin/{base}")
+    return ({"zh": (f"{mark} {side_zh} {base} · {zh_name}", f"{line_zh}\n{rec_zh}"),
+             "en": (f"{mark} {side_en} {base} · {en_name}", f"{line_en}\n{rec_en}")}, f"/coin/{base}")
 
 
 def _key(board: str, sig: dict) -> str:
-    if board == "oi":                        # a persistent build is one event
-        return f"star:oi:{sig.get('symbol')}:{sig.get('state')}"
-    t = sig.get("ts") or sig.get("bar_ts") or sig.get("fired_ts") or 0
-    return f"star:{board}:{sig.get('symbol')}:{int(float(t))}"
+    """One push per COIN per board inside notify_once's window (6 h). Keyed
+    per signal, the first night sent TRX and MAGMA three times each: a
+    persistent build changes state, a flip re-forms on the next bar."""
+    return f"star:{board}:{sig.get('symbol')}"
 
 
 def _send(board: str, sig: dict) -> bool:
@@ -193,8 +199,10 @@ def _send(board: str, sig: dict) -> bool:
         import web_push
         tx, url = texts(board, sig)
         title, body = tx["zh"]
+        import star_evidence
         return web_push.notify_once(_key(board, sig), title, body, url, background=False,
-                                    texts=tx, kind="star", pref=board)
+                                    texts=tx, kind="star", pref=board,
+                                    pref_default=star_evidence.ok(board))
     except Exception as exc:  # noqa: BLE001 — runs in its own thread: say so, never raise
         print(f"[star-push] {board} send failed: {exc}")
         return False

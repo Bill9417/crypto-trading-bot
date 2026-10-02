@@ -63,4 +63,7 @@ def test_precision_mode_is_on_by_default_and_never_hides_a_star_row():
     assert "-top" not in rule, "precision mode hides a ⭐ row"
     for strip in ("#oi-row", "#zone-row", "#flip-row", "#vegas-row", "#thrust-row", "#czsc-row", "#radar-row"):
         assert strip in rule, f"precision mode leaves {strip} up"
-    assert "T('精準模式', 'Precision mode')" in s
+    # 2026-10-02: the mode is named for what it shows — each board's BEST
+    # FILTER — and its note says whether any is proven (star_evidence).
+    assert "T('最佳篩選', 'Best filters')" in s and "T('只看最佳篩選', 'Best filters only')" in s
+    assert "T('實測都還沒有證明會賺', 'None is proven to make money yet')" in s

@@ -61,11 +61,15 @@ def test_observation_boards_never_pass():
 
 
 def test_summary_names_the_nearest_when_nothing_passes():
-    st = G.status({"engines": [_e(n=18, ci=(0.75, 7.76)), _e(key="zone", unit="R", n=1530,
-                                                            ci=(-0.44, -0.27), cost=None)]})
-    assert st["passing"] == []
+    # 8 trades: below the trial floor too (TRIAL_MIN_N), so only "nearest"
+    st = G.status({"engines": [_e(n=8, ci=(0.75, 7.76)), _e(key="zone", unit="R", n=1530,
+                                                           ci=(-0.44, -0.27), cost=None)]})
+    assert st["passing"] == [] and st["trial"] == []
     assert "目前沒有策略通過" in st["summary"]["zh"] and "美股回檔" in st["summary"]["zh"]
-    assert f"18/{N}" in st["summary"]["zh"]
+    assert f"8/{N}" in st["summary"]["zh"]
+    # 18 positive trades with the interval above the follower's cost: on trial
+    st = G.status({"engines": [_e(n=18, ci=(0.75, 7.76))]})
+    assert st["trial"] == ["s6"] and f"試用中：美股回檔 18/{N}" in st["summary"]["zh"]
     st = G.status({"engines": [_e()]})
     assert st["passing"] == ["s6"] and "美股回檔" in st["summary"]["zh"]
 

@@ -390,6 +390,12 @@
             border:1px solid color-mix(in srgb, var(--wolf-gold) 40%, transparent); }
         .zn-precise.on { color:var(--wolf-gold); background:color-mix(in srgb, var(--wolf-gold) 12%, transparent); }
         .precise-note { font-size:.72rem; color:var(--wolf-muted); margin:0 0 8px 2px; }
+        /* the ⭐ verdict badge (wolfStarVerdict) */
+        .sv { display:inline-block; font-size:.68rem; font-weight:800; padding:1px 8px; margin-left:6px;
+              border-radius:999px; vertical-align:middle; white-space:nowrap; }
+        .sv-proven { color:var(--long); background:color-mix(in srgb, var(--long) 14%, transparent); }
+        .sv-unproven { color:var(--wolf-amber); background:color-mix(in srgb, var(--wolf-amber) 14%, transparent); }
+        .sv-losing { color:var(--short); background:color-mix(in srgb, var(--short) 14%, transparent); }
         /* 📲 menu — a small sheet over a dimmed page, bottom on a phone */
         .push-menu { position:fixed; inset:0; z-index:960; display:flex; align-items:center; justify-content:center;
             padding:16px; background:rgba(4,8,16,.6); -webkit-backdrop-filter:blur(2px); backdrop-filter:blur(2px); }
@@ -2574,6 +2580,16 @@
     {# The saved layout, rendered server-side. Doing this in JavaScript after
        load would paint the default order and then visibly jump, every view. #}
     <script>
+    // ⭐ by evidence (star_evidence.py, server-side, the same numbers the phone
+    // uses): what each board's ⭐ cut has actually done going forward, and the
+    // engines whose own record is positive so far. `is defined`: a template
+    // reloads before app.py does, and a missing name must not 500 the page.
+    // A block of its OWN: tests lift the script below out of the raw template
+    // and run it in node, where Jinja's double-brace markers are a syntax error.
+    window.WOLF_STAR_EVIDENCE = {{ (star_evidence if star_evidence is defined else {})|tojson }};
+    window.WOLF_EVIDENCE_BEST = {{ (evidence_best if evidence_best is defined else [])|tojson }};
+    </script>
+    <script>
     // ONE clock format for the whole page, global because it is used from
     // several independent script blocks. The header prints a 24-hour server
     // stamp ("更新 2026-08-31 20:28:31") while cards printed the browser's
@@ -2965,10 +2981,32 @@
        draws it. A board whose measurements rank no cut above its average
        still gets the row — saying why nothing is starred — because a star on
        nothing is the one claim this page could not back. */
+    /* 2026-10-02 (owner: 「the high quality on the web is not that precise」):
+       measured forward, no board's ⭐ cut is positive after costs, and three do
+       worse than their own board. So ⭐ is called what it is — the board's BEST
+       FILTER — and every ⭐ header carries its verdict: 實測有效 (green),
+       未證明 (amber), 實測虧損 (red). "高品質" returns when a cut earns it. */
+    window.wolfStarWord = function () {
+        return (window.wolfT || function (zh) { return zh; })('最佳篩選', 'Best filter');
+    };
+    window.wolfStarVerdict = function (board) {
+        var ev = (window.WOLF_STAR_EVIDENCE || {})[board];
+        if (!ev || ev.n == null) return '';
+        var T = window.wolfT || function (zh) { return zh; }, e = window.wolfEsc;
+        var lead = {proven: ['實測有效', 'measured positive'], losing: ['實測虧損', 'measured losing']}[ev.verdict] ||
+                   ['未證明', 'unproven'];
+        var u = ev.unit === 'R' ? 'R' : '%';
+        var num = ev.mean == null ? '—' : (ev.mean >= 0 ? '+' : '') + Number(ev.mean).toFixed(2) + u;
+        var txt = T(lead[0], lead[1]) + ' · ' + ev.n + T(' 筆 ', ' trades ') + num +
+                  (u === 'R' ? T('/筆', '/trade') : T('（4 小時）', ' (4h)'));
+        return ' <span class="sv sv-' + e(ev.verdict || 'unproven') + '" title="' + e(T(ev.zh || '', ev.en || '')) +
+               '">' + e(txt) + '</span>';
+    };
     window.wolfStarRow = function (el, o) {
         if (!el) return;
         var T = window.wolfT || function (zh) { return zh; }, e = window.wolfEsc;
-        el.innerHTML = '<div class="oi-top-h">⭐ ' + e(T('高品質', 'High quality')) +
+        el.innerHTML = '<div class="oi-top-h">⭐ ' + e(window.wolfStarWord()) +
+            (o.board ? window.wolfStarVerdict(o.board) : '') +
             ' <small>= ' + e(o.rule || '') + (o.record ? ' · ' + e(o.record) : '') + '</small></div>' +
             (o.tiles && o.tiles.length
                 ? '<div class="chip-strip">' + o.tiles.join('') + '</div>'
@@ -3075,7 +3113,7 @@
             // them has. A row is emphasised for sitting further out on its own
             // scale, and the banner prints the scale it is far out on.
             // ⭐ names the board's measured cut the tile belongs to.
-            (c.star ? '<div class="q-ribbon">⭐ ' + esc((window.wolfT || function (z) { return z; })('高品質', 'High quality')) +
+            (c.star ? '<div class="q-ribbon">⭐ ' + esc(window.wolfStarWord ? window.wolfStarWord() : '最佳篩選') +
                 ' · ' + esc(c.star) + '</div>' : '') +
             (c.hi ? '<div class="sig-hi">' + esc(c.hi) + '</div>' : '') +
             '<div class="sig-top">' +
@@ -3618,7 +3656,7 @@
         <div class="precise-note" id="precise-note" hidden></div>
         <nav class="zones-nav" id="zones-nav" aria-label="專區">
             <button type="button" class="zn-all on" data-zone="">全部</button>
-            <button type="button" class="zn-precise" id="zn-precise" aria-pressed="true">⭐ 只看高品質</button>
+            <button type="button" class="zn-precise" id="zn-precise" aria-pressed="true">⭐ 只看最佳篩選</button>
             <button type="button" class="zn-precise zn-push" id="zn-push" aria-pressed="false" title="只推送前瞻紀錄通過的策略到這支手機">📲 通知</button>
             {% for title, items in nav_groups %}
             <div class="zn-group">
@@ -5772,6 +5810,7 @@
                 var tstars=((d&&d.top)||[]).concat((d&&d.rest)||[]).filter(tstar);
                 tstars.forEach(function(r){ r._star = wolfT('量能 ≥ ','volume ≥ ') + trung[0] + '×'; });
                 wolfStarRow(document.getElementById('thrust-top'), {
+                    board: 'thrust',
                     rule: trung ? wolfT('量能 ≥ ','volume ≥ ') + trung[0] + wolfT('×：量能劑量裡唯一不是負的一階','×: the one rung of the volume ladder that is not negative')
                                 : wolfT('量能劑量沒有一階是正的','no rung of the volume ladder measured above zero'),
                     record: tm.dose ? wolfLadder(tm.dose) + wolfT('；全部 ','; all ') + wolfStarR(tm.mean_r) +
@@ -6292,6 +6331,7 @@
                 rows=rows.filter(function(r){ return vstars.indexOf(r) < 0; });
                 vstars.forEach(function(r){ r._star = wolfT('量能 ≥ ','volume ≥ ') + vrung[0] + '×'; });
                 wolfStarRow(document.getElementById('vegas-top'), {
+                    board: 'vegas',
                     rule: vrung ? wolfT('量能 ≥ ','volume ≥ ') + vrung[0] + wolfT('×：量能劑量裡最好的一階','×: the best rung of the volume ladder')
                                 : wolfT('量能劑量沒有一階是正的','no rung of the volume ladder measured above zero'),
                     record: vm.dose ? wolfLadder(vm.dose) + (vrung ? wolfT('（',' (') + vrung[2] + wolfT(' 筆）',' trades)') : '') +
@@ -6465,7 +6505,7 @@
                 }
                 return '<a href="/coin/' + encodeURIComponent(z.base || '') + '" class="zn-chip ' + (sell ? 'sell' : 'long') +
                     (featured ? ' q-top' : '') + '"' + attrs + '>' +
-                    (featured ? '<div class="q-ribbon">⭐ ' + T('高品質', 'High quality') + ' · ' + T('做多 + 上方無壓', 'long + clear overhead') + '</div>' : '') +
+                    (featured ? '<div class="q-ribbon">⭐ ' + wolfStarWord() + ' · ' + T('做多 + 上方無壓', 'long + clear overhead') + '</div>' : '') +
                     '<div class="oc-top">' + (top && !featured ? '<span class="q-mark">⭐</span>' : '') +
                         '<b>' + esc(z.base || '') + '</b><span class="zn-side">' + (sell ? 'SELL' : 'LONG') + '</span>' +
                         status(z, closed) + '</div>' +
@@ -6489,7 +6529,7 @@
                       (bl.ci && bl.ci[0] <= 0 && bl.ci[1] >= 0 ? T('，區間含 0 —— 最好的一刀，還沒轉正', ', interval includes 0 — the best cut, not yet positive')
                                                               : '')
                     : T('實盤紀錄還沒有這一刀', 'no live record for this cut yet');
-                box.innerHTML = '<div class="oi-top-h">⭐ ' + T('高品質', 'High quality') + ' <small>= ' +
+                box.innerHTML = '<div class="oi-top-h">⭐ ' + wolfStarWord() + wolfStarVerdict('zone') + ' <small>= ' +
                     T('做多 + 上方無壓：回放與實盤裡最好的一刀 · ', 'long + clear overhead: the best cut in the replay and the live book · ') +
                     esc(rec) + '</small></div>' +
                     (tops.length
@@ -6956,6 +6996,7 @@
                         fstars.forEach(function (r) { r._star = wolfT('完整型態', 'full setup'); });
                         var sq = d.measured_seq || {}, fall = (d.stats || {}).all;
                         wolfStarRow(document.getElementById('flip-top'), {
+                            board: 'flip',
                             rule: wolfT('三角訊號 → 突破回踩 → 上方無壓，三個都到齊', 'triangle → breakout-retest → clear overhead, all three'),
                             record: (sq.n ? wolfT('回放 ', 'replay ') + sq.n + wolfT(' 筆 ', ' trades ') + wolfStarR(sq.exp) +
                                      (sq.lift != null ? wolfT('，只比其他翻轉多 ', ', only ') + wolfStarR(sq.lift) + wolfT('（分不出來）', ' over the rest (indistinguishable)') : '') : '') +
@@ -7168,7 +7209,7 @@
                     // THE FACTS, never a grade: 高品質 names what the tile met
                     // (crowd_radar.quality). 高信心 would claim an outcome the
                     // forward book has not measured yet.
-                    (qt === 'top' ? '<div class="q-ribbon">⭐ ' + T('高品質', 'High quality') + ' · ' + esc(lab(m)) + '</div>' : '') +
+                    (qt === 'top' ? '<div class="q-ribbon">⭐ ' + wolfStarWord() + ' · ' + esc(lab(m)) + '</div>' : '') +
                     '<div class="oc-top">' + (qt === 'good' ? '<span class="q-mark">✦</span>' : '') +
                         '<b>' + esc(base) + '</b><span>' + m.ico + '</span>' +
                         (r.tier ? '<span class="oc-tier">' + esc(r.tier) + '</span>' : '') + '</div>' +
@@ -7250,7 +7291,7 @@
                 if (!seen) return '<div class="card-foot">⭐ ' +
                     T('高品質與 ✦ 從今天起分開記分；滿 ', 'High quality and ✦ are scored apart from today; below ') + min +
                     T(' 筆之前不下結論 —— 它們是不是比其他堆積好，要等紀錄說。', ' events there is no verdict — whether they beat the rest is for the record to say.') + '</div>';
-                var TIER = [['top', '⭐ ' + T('高品質', 'High quality')], ['good', '✦ ' + T('符合兩項', 'two of three')], ['none', T('其他', 'the rest')]];
+                var TIER = [['top', '⭐ ' + wolfStarWord()], ['good', '✦ ' + T('符合兩項', 'two of three')], ['none', T('其他', 'the rest')]];
                 return '<div class="card-foot" style="margin-top:8px">⭐ <b>' + T('分級的成績', 'By tier') + '</b> · ' + h + T('h 後', 'h after') + '</div>' +
                     '<div class="rec-wrap"><table class="rec-t"><thead><tr><th>' + T('等級', 'tier') + '</th>' +
                     ORDER.map(function (st) { return '<th>' + READ[st].ico + ' <span>' + esc(lab(READ[st])) + '</span></th>'; }).join('') +
@@ -7285,7 +7326,7 @@
                     T('規模（≥ ', 'size (≥ ') + usd(q.min_notional) + ' OI）+ ' +
                     T('持續（觸發 ≥ ', 'persistent (fired ≥ ') + q.min_hits + T(' 次）', '×)') +
                     T('，最新一次在 ', ', last alert within ') + q.fresh_h + T(' 小時內', 'h');
-                box.innerHTML = '<div class="oi-top-h">⭐ ' + T('高品質', 'High quality') + ' <small>= ' + esc(rule) +
+                box.innerHTML = '<div class="oi-top-h">⭐ ' + wolfStarWord() + wolfStarVerdict('oi') + ' <small>= ' + esc(rule) +
                     T(' —— 是篩選條件，不是勝率', ' — a filter, not a win rate') + '</small></div>' +
                     (tops.length
                         ? '<div class="chip-strip">' + tops.map(function (r) { return chip(r, gate); }).join('') + '</div>'
@@ -8280,9 +8321,9 @@
         box.innerHTML = '<div class="pm-card">' +
             '<div class="pm-h">' + T('📲 這支手機的通知', '📲 Alerts on this phone') + '</div>' +
             '<div class="pm-gate" id="pm-gate">' + T('讀取中…', 'Loading…') + '</div>' +
-            '<div class="pm-kinds">' + T('會收到：看板的 ⭐ 高品質訊號（每則附它的實際紀錄）· 通過前瞻紀錄的策略訊號 · 系統異常與恢復 · 登入安全警示',
-                'You get: the dashboard\'s ⭐ high-quality signals (each with its real record) · signals from strategies whose forward record passes · system problems and recoveries · login-security alerts') + '</div>' +
-            '<div class="pm-sub">' + T('⭐ 看板高品質 —— 點一下開／關', '⭐ Dashboard high quality — tap to turn on/off') + '</div>' +
+            '<div class="pm-kinds">' + T('會收到：紀錄為正的策略（已證明，或試用中、附紀錄）· 系統異常與恢復 · 登入安全警示 · 下面打開的看板 ⭐',
+                'You get: strategies whose record is positive (proven, or on trial with its record) · system problems and recoveries · login-security alerts · any board ⭐ switched on below') + '</div>' +
+            '<div class="pm-sub">' + T('看板 ⭐ 最佳篩選 —— 實測沒證明的預設關閉，點一下開／關', 'Board ⭐ best filters — off unless proven; tap to turn on/off') + '</div>' +
             '<div class="pm-stars" id="pm-stars">' + T('讀取中…', 'Loading…') + '</div>' +
             '<div class="pm-res" id="pm-res" aria-live="polite"></div>' +
             '<div class="pm-row">' +
@@ -8303,9 +8344,12 @@
                 var stars = (k && k.stars) || {}, boards = (k && k.boards) || {};
                 var box = document.getElementById('pm-stars');
                 box.innerHTML = Object.keys(boards).map(function (b) {
-                    var on = stars[b] !== false, nm = T(boards[b].zh, boards[b].en);
+                    var on = stars[b] === true, nm = T(boards[b].zh, boards[b].en);
+                    var vd = {proven: T('實測有效', 'proven'), losing: T('實測虧損', 'losing')}[boards[b].verdict] || T('未證明', 'unproven');
                     return '<button type="button" class="zn-precise pm-star' + (on ? ' on' : '') + '" data-b="' + b +
-                        '" aria-pressed="' + (on ? 'true' : 'false') + '">' + (on ? '⭐ ' : '☆ ') + nm + '</button>';
+                        '" data-v="' + window.wolfEsc(vd) + '" aria-pressed="' + (on ? 'true' : 'false') + '" title="' +
+                        window.wolfEsc(T(boards[b].why_zh || '', boards[b].why_en || '')) + '">' +
+                        (on ? '⭐ ' : '☆ ') + nm + ' · ' + vd + '</button>';
                 }).join('') || '—';
                 Array.prototype.forEach.call(box.querySelectorAll('.pm-star'), function (btn) {
                     btn.onclick = function () {
@@ -8316,7 +8360,7 @@
                             if (!r || !r.ok) throw new Error('not saved');
                             btn.setAttribute('aria-pressed', on ? 'true' : 'false');
                             btn.classList.toggle('on', on);
-                            btn.textContent = (on ? '⭐ ' : '☆ ') + T(boards[b].zh, boards[b].en);
+                            btn.textContent = (on ? '⭐ ' : '☆ ') + T(boards[b].zh, boards[b].en) + ' · ' + btn.getAttribute('data-v');
                         }).catch(function () {
                             document.getElementById('pm-res').textContent = T('沒有存到，請再試一次', 'Not saved — try again');
                         }).then(function () { btn.disabled = false; });
@@ -10234,13 +10278,27 @@
             if (btn) {
                 btn.classList.toggle('on', on);
                 btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-                btn.textContent = '⭐ ' + T('只看高品質', 'High quality only') + (on ? ' ✓' : '');
+                btn.textContent = '⭐ ' + T('只看最佳篩選', 'Best filters only') + (on ? ' ✓' : '');
             }
             if (note) {
                 note.hidden = !on;
-                note.innerHTML = '<b>⭐ ' + T('精準模式', 'Precision mode') + '</b> · ' +
-                    T('每個看板只顯示量過最好的一刀，其餘收起來了 —— 再按一次「只看高品質」看全部。',
-                      'each board shows only its measured best cut; the rest is folded away — tap "High quality only" again to see everything.');
+                // Says what the record says (star_evidence + phone_gate): which
+                // ⭐ filters are proven — none, on 2026-10-02 — and where the
+                // only positive evidence is, so "best" is never read as "good".
+                var ev = window.WOLF_STAR_EVIDENCE || {}, nProven = 0, nLosing = 0;
+                Object.keys(ev).forEach(function (k) {
+                    if (ev[k].verdict === 'proven') nProven++; else if (ev[k].verdict === 'losing') nLosing++;
+                });
+                var best = (window.WOLF_EVIDENCE_BEST || [])[0], esc2 = window.wolfEsc;
+                var bestTxt = best ? T('實證最好的是 ', 'The best evidence is ') + '<b>' + esc2(T(best.zh, best.en)) + '</b>' +
+                    T('：' + (best.ok ? '已證明' : '試用中 ' + best.n + '/30') + '，每筆 ', ': ' + (best.ok ? 'proven' : 'on trial ' + best.n + '/30') + ', ') +
+                    (best.per_trade >= 0 ? '+' : '') + Number(best.per_trade).toFixed(2) + (best.unit === 'R' ? 'R' : '%') +
+                    T('', ' per trade') + ' <a class="analytics-link" href="/performance">' + T('看紀錄 →', 'the record →') + '</a>' : '';
+                note.innerHTML = '<b>⭐ ' + T('最佳篩選', 'Best filters') + '</b> · ' +
+                    T('每個看板只顯示它量過最好的一刀。', 'each board shows only its measured best cut. ') +
+                    (nProven ? '' : T('實測都還沒有證明會賺', 'None is proven to make money yet') +
+                        (nLosing ? T('（' + nLosing + ' 個實測虧損）', ' (' + nLosing + ' measured losing)') : '') + T('。', '. ')) +
+                    bestTxt;
             }
             try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) { }
         }
