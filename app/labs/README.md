@@ -230,3 +230,16 @@ every listed perp (point-in-time top 40), Binance spot BTC/ETH since 2017,
 Stacking indicators on one entry fails again; combining two INDEPENDENT edges
 that fail at different times is what works. S9 was chosen on the same BTC/ETH
 history, so its share of the number is in-sample.
+
+## S9 × S7 hybrids — profit AND win rate? (2026-10-03)
+
+`hybrid_20261003.py`, pre-registered. BTC+ETH spot since 2018 and the PIT
+top-40 perps. Four ways to give S9's profit S7's win rate; none beat S9:
+
+    S9 baseline   +36.3%/yr  MDD -37%  Sharpe 1.05  win 55%
+    S7 on majors   +4.3%/yr  MDD -46%  Sharpe 0.32  win 79%   (no edge)
+    H5 dip in trend → ride     +10.8%  win 30%   H6 core+dips  +18.7%  Sharpe 1.02
+    H8 breakout + quick exit    +2.3%  win 70%   H7 alts  -43%/yr  win 19%
+
+Win rate and profit trade against each other through the exit; S9's money is
+a few long trends. The improvement that worked was another market (👑 S9+S6).
