@@ -213,3 +213,20 @@ pullbacks. Target 0.5R → 2R: win 59% → 23%, net -0.29R → -0.47R, negative 
 every setting. Mirror short: +0.095R net one week, -0.148R the other.
 Verdict recorded in `breakout_flip.MEASURED_LONG_NULL`; the board now says it
 is not an entry signal.
+
+## "Combine everything into one ultimate signal" (2026-10-03)
+
+`ultimate_20261003.py`, pre-registered (H1–H4 written before the data had
+finished downloading; results appended under them). Data: Bybit daily for
+every listed perp (point-in-time top 40), Binance spot BTC/ETH since 2017,
+118 US names × 15 years.
+
+    H1  S7 dips only while BTC's S9 trend is on      FAILS  (-1.05%/trade vs its null)
+    H2  S6 dips only while SPY > 200-day             passes, adds ~nothing (+0.009%/trade)
+    H3  50% S9 (BTC/ETH trend) + 50% S6 (US dips)    PASSES  CAGR +21.3%, MDD -22.5%,
+                                                      Sharpe 1.07, 7/9 years, corr +0.08
+    H4  10 indicators, IC-weighted, walk-forward     FAILS  (halves -0.59% / +0.93%)
+
+Stacking indicators on one entry fails again; combining two INDEPENDENT edges
+that fail at different times is what works. S9 was chosen on the same BTC/ETH
+history, so its share of the number is in-sample.
