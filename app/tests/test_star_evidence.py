@@ -93,7 +93,9 @@ def test_a_trial_alert_is_labelled_as_one(monkeypatch, tmp_path):
     W.subscribe({"endpoint": "https://web.push.apple.com/x", "keys": {"p256dh": "B", "auth": "a"}})
     got = []
     monkeypatch.setattr(W, "notify_once", lambda key, title, body, url="/", **k: got.append((title, body, k)) or True)
-    monkeypatch.setattr(G, "_board", lambda: {"engines": [_e(20, [0.94, 7.3])]})
-    assert G.offer("s6", {"key": "s6|AMZN|1", "ticker": "AMZN", "signal_close": 219.4}, background=False)
+    # S7, not S6: S6 is a 👑 leg since 2026-10-03 and goes out through the
+    # Ultimate path (tests/test_ultimate.py) — still saying it is on trial.
+    monkeypatch.setattr(G, "_board", lambda: {"engines": [_e(20, [0.94, 7.3], key="s7")]})
+    assert G.offer("s7", {"key": "s7|SOL|1", "ticker": "SOL", "signal_close": 219.4}, background=False)
     title, body, k = got[0]
     assert title.endswith("（試用中）") and "還要 10 筆才算證明" in body and k["kind"] == "trial"

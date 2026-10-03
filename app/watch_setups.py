@@ -239,6 +239,20 @@ def _record() -> dict:
 S9_STATE = paths.data("s9_scan_state.json")
 
 
+def board_prices(readings: list = None) -> dict:
+    """The ONE symbol list behind the cached ticker call: every S7 coin plus
+    S9's two. bybit_prices caches the whole dict whatever was asked, so a card
+    asking for fewer symbols would empty the others' prices for PX_TTL — the
+    👑 card asks through here for that reason."""
+    if readings is None:
+        readings = [r for r in (_load_state().get("readings") or []) if r.get("base")]
+    syms = [r["sym"] for r in readings if r.get("sym")]
+    for extra in ("BTC/USDT:USDT", "ETH/USDT:USDT"):     # S9's two ride the same call
+        if extra not in syms:
+            syms.append(extra)
+    return bybit_prices(syms)
+
+
 def s9_block(prices: dict) -> dict:
     """📈 S9 趨勢突破 — where the rule stands on BTC and ETH, live.
 
@@ -341,12 +355,7 @@ def board(prices: dict = None) -> dict:
     readings = [r for r in (st.get("readings") or []) if r.get("base")]
     by_base = {r["base"]: r for r in readings}
     if prices is None:
-        syms = [r["sym"] for r in readings if r.get("sym")]
-        # S9's two symbols ride the same single cached ticker call
-        for extra in ("BTC/USDT:USDT", "ETH/USDT:USDT"):
-            if extra not in syms:
-                syms.append(extra)
-        prices = bybit_prices(syms)
+        prices = board_prices(readings)
     odds = _odds()
     rows = []
     for r in readings:

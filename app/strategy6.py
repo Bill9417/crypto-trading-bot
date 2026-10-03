@@ -129,6 +129,12 @@ def reading(daily: list) -> dict:
         "above_pct": round((px - trend) / trend * 100.0, 2),
         "rsi": round(r, 1),
         "qualifies": bool(px > trend and r < RSI_MAX),
+        # A HELD name exits on the first close above SMA_EXIT, and that average
+        # includes the close itself: c > (S + c) / L  ⇔  c > S / (L - 1), where
+        # S is the sum of the last L-1 closes. So the next session's exit price
+        # is known tonight — the 👑 card prints it beside each open position.
+        "exit_above": (round(sum(closes[-(SMA_EXIT - 1):]) / (SMA_EXIT - 1), 6)
+                       if len(closes) >= SMA_EXIT - 1 else None),
     }
 
 

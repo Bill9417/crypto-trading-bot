@@ -36,6 +36,7 @@ STORE_FILE = paths.data("dashboard_layout.json")
 # indistinguishable from a deletion, so every saved layout would silently drop
 # that row to the bottom.
 CARDS = (
+    ("ultimate", "👑 終極組合"),
     ("picks", "🏆 綜合前三名 買/賣"),
     ("watch", "👀 每日觀察清單"),
     ("vegas", "🌊 隧道翻多"),
@@ -63,6 +64,12 @@ CARDS = (
 CARD_IDS = tuple(c[0] for c in CARDS)
 CARD_TITLE = dict(CARDS)
 
+# A card the owner asked to LEAD the board (👑, 2026-10-03). Missing from a
+# saved order — it shipped after the save — it starts at the TOP rather than
+# the bottom, where every other new card goes. Once someone moves it, their
+# order has it and wins: the rule only ever fills an absence.
+FEATURED = ("ultimate",)
+
 # ── 專區 — the grouped navigator across the top of the dashboard ─────────────
 # The board is one long scroll of sixteen panels; grouping them lets you jump
 # to the one you came for. Short tab labels on purpose — the full title is on
@@ -78,7 +85,7 @@ GROUPS = (
                   ("whale", "巨鯨"), ("zones", "供需區"),
                   ("flips", "壓力翻支撐"), ("czsc", "中樞"),
                   ("coins", "主流幣"), ("liqmap", "清算地圖"))),
-    ("訊號專區", (("picks", "綜合前三"), ("watch", "每日觀察"), ("vegas", "隧道翻多"),
+    ("訊號專區", (("ultimate", "終極組合"), ("picks", "綜合前三"), ("watch", "每日觀察"), ("vegas", "隧道翻多"),
                   ("thrust", "上方爆量"),
                   ("entries", "進場候選"),
                   ("signals", "訊號脈動"), ("hunting", "獵捕中"), ("radar", "動能雷達"))),
@@ -136,10 +143,16 @@ def normalise(saved: dict) -> dict:
             order.append(cid)
             seen.add(cid)
     # Appended in their DEFAULT position relative to each other, so adding two
-    # panels at once does not scramble them into save order.
-    for cid in CARD_IDS:
-        if cid not in seen:
-            order.append(cid)
+    # panels at once does not scramble them into save order. A FEATURED one
+    # goes to the front instead — but only when the layout could not have had
+    # it: saved before it existed. save() records the cards it knew (`known`),
+    # so a layout saved since keeps a left-out featured card last, like any
+    # other.
+    known = saved.get("known")
+    known = set(known) if isinstance(known, list) else None
+    missing = [cid for cid in CARD_IDS if cid not in seen]
+    front = [c for c in missing if c in FEATURED and (known is None or c not in known)]
+    order = front + order + [c for c in missing if c not in front]
     raw_hidden = saved.get("hidden")
     hidden = [c for c in (raw_hidden if isinstance(raw_hidden, list) else [])
               if c in CARD_TITLE]
@@ -221,12 +234,15 @@ def save(user_id, layout: dict, is_admin: bool = False) -> dict:
     keeping the personal copy means the two can diverge later without a
     migration.
     """
-    clean = normalise(layout)
+    # A save is made NOW, from an editor that lists every current card — so it
+    # is never a layout that predates one, and nothing featured jumps on it.
+    clean = normalise(dict(layout if isinstance(layout, dict) else {}, known=list(CARD_IDS)))
+    stored = dict(clean, known=list(CARD_IDS))      # what existed at this save
     with _lock:
         allof = _read_all()
-        allof[_key(user_id)] = clean
+        allof[_key(user_id)] = stored
         if is_admin:
-            allof[DEFAULT_KEY] = clean
+            allof[DEFAULT_KEY] = stored
         _write_all(allof)
     return clean
 

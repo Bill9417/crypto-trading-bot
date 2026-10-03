@@ -183,6 +183,9 @@ KINDS = {
     # entries are next-close, so it can wait for the phone to wake up.
     "trial":    {"urgency": "normal", "ttl": 12 * 3600},
     "gate":     {"urgency": "normal", "ttl": 24 * 3600},
+    # 👑 the Ultimate portfolio's two legs (phone_gate's one exception); daily
+    # rules acting on the next close or open, so half a day is plenty
+    "ultimate": {"urgency": "high", "ttl": 12 * 3600},
     "outage":   {"urgency": "high", "ttl": 12 * 3600},
     "recovery": {"urgency": "normal", "ttl": 12 * 3600},
     "security": {"urgency": "high", "ttl": 24 * 3600},

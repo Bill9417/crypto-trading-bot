@@ -135,9 +135,14 @@ def sweep(client=None, now_ts: float = None) -> dict:
     out = {"scanned": 0, "fired": 0, "errors": 0, "held": len(held),
            "bar_day": None}
     readings = []
-    for ticker, bybit_sym in universe(client):
-        if ticker in held:                 # one position per name
-            continue
+    uni = list(universe(client))
+    in_uni = {t for t, _ in uni}
+    # A HELD name keeps its reading — its exit price is the one number the 👑
+    # card needs for it — even after it leaves today's universe (HOOD, COIN and
+    # JNJ did, 2026-10-03, while the book still held them). It never re-fires:
+    # one position per name.
+    extra = [(t, None) for t in sorted(held) if t not in in_uni]
+    for ticker, bybit_sym in uni + extra:
         try:
             daily = _closed_daily(ticker, now_ts)
         except Exception:  # noqa: BLE001 — one dead ticker must not stop a sweep
@@ -163,9 +168,12 @@ def sweep(client=None, now_ts: float = None) -> dict:
             if r:
                 r["ticker"] = ticker
                 r["bybit_symbol"] = bybit_sym
+                r["held"] = ticker in held
                 readings.append(r)
         except Exception:  # noqa: BLE001
             pass
+        if ticker in held:                 # one position per name
+            continue
         try:
             sig = S6.signal(daily)
         except Exception as exc:  # noqa: BLE001

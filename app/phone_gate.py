@@ -43,6 +43,18 @@ system, not the market, and were asked for separately.
 WHERE IT HOOKS: alert_ledger.append — the single funnel every book's "alert"
 already passes through. So the phone receives exactly the trade the public
 record will score, at the moment it is recorded.
+
+👑 THE ONE EXCEPTION — the owner's, 2026-10-03. 「Yes please I wanna have a
+ultimate signal on the dashboard」, answered after being told it means letting
+S9 onto the phone on its BACKTEST. The Ultimate portfolio (ultimate.py) is
+the one combination that passed labs/ultimate_20261003.py; its S9 leg trades
+~7 times a year, so the rule above would not admit it for years. Its two legs
+(ultimate.LEGS) reach the phone — entries AND exits, because a portfolio is
+followed both ways — titled 👑, each message carrying that leg's own forward
+standing, and a leg with no verdict says so. It is NOT a verdict: status()
+keeps `passing` and `trial` forward-only, so every evidence list (the flip
+banner, the weekly report) still says only what the forward record does. The
+phone's 📲 menu can switch it off (web_push pref "ultimate").
 """
 import atomic_io
 import json
@@ -140,7 +152,16 @@ def status(board: dict = None) -> dict:
         elif j.get("trial"):
             trial.append(e.get("key"))
     return {"engines": rows, "passing": passing, "trial": trial,
+            "ultimate": list(_legs()),
             "summary": _summary(rows, passing, trial)}
+
+
+def _legs() -> tuple:
+    try:
+        import ultimate
+        return tuple(ultimate.LEGS)
+    except Exception:  # noqa: BLE001 — no module, no exception
+        return ()
 
 
 def _summary(rows: list, passing: list, trial: list = None) -> dict:
@@ -237,6 +258,8 @@ def message(book: str, f: dict, row: dict, lang: str = "zh") -> tuple:
 def _offer_now(book: str, fields: dict) -> bool:
     import web_push
     st = status()
+    if book in (st.get("ultimate") or ()):
+        return _ultimate_now(book, fields, st, exit_=False)
     on_trial = book in (st.get("trial") or [])
     if book not in st["passing"] and not on_trial:
         return False
@@ -267,6 +290,76 @@ def offer(book: str, fields: dict, background: bool = True) -> bool:
     except Exception as exc:  # noqa: BLE001 — a push never costs a record
         print(f"[phone] offer failed: {exc}")
         return False
+
+
+def offer_exit(book: str, fields: dict, background: bool = True) -> bool:
+    """👑 One recorded EXIT → the phone, for the Ultimate legs only (every
+    other book's exits stay off the phone). Never raises."""
+    try:
+        if book not in _legs():
+            return False
+        import web_push
+        if not web_push._live() or not web_push.count():
+            return False
+        if background:
+            threading.Thread(target=_ultimate_now, args=(book, dict(fields), None, True),
+                             name="phone-gate-exit", daemon=True).start()
+            return True
+        return _ultimate_now(book, fields, None, True)
+    except Exception as exc:  # noqa: BLE001 — a push never costs a record
+        print(f"[phone] exit offer failed: {exc}")
+        return False
+
+
+_EXIT_EN = (("日均", "close above the 5-day average"), ("天", "held the full 10 sessions"),
+            ("日低點", "daily close below the 20-day low"))
+
+
+def ultimate_texts(book: str, f: dict, row: dict, exit_: bool) -> tuple:
+    """({"zh": (title, body), "en": (title, body)}, url) for one 👑 leg event.
+    The rule in one line, then that leg's own forward standing."""
+    import ultimate
+    tk = f.get("ticker") or (str(f.get("key") or "").split("|") + ["", ""])[1] or "?"
+    leg = "S9" if book == "s9" else "S6"
+    ev = ultimate.evidence(row)
+    if exit_:
+        why = str(f.get("exit_reason") or "")
+        why_en = next((en for k, en in _EXIT_EN if k in why), why or "exit rule")
+        net = f.get("net_pct")
+        res_zh = f" · 這筆 {net:+.2f}%（扣成本）" if isinstance(net, (int, float)) else ""
+        res_en = f" · this trade {net:+.2f}% after costs" if isinstance(net, (int, float)) else ""
+        tx = {"zh": (f"👑 賣出 {tk} · 終極組合 {leg}", f"{why or '出場規則'}{res_zh}\n{ev['zh']}"),
+              "en": (f"👑 Sell {tk} · Ultimate {leg}", f"{why_en}{res_en}\n{ev['en']}")}
+    elif book == "s9":
+        px = _px(f.get("signal_close"))
+        tx = {"zh": (f"👑 買進 {tk} · 終極組合 S9",
+                     f"日收盤 {px} 創 55 日新高 · 用現貨買、不加槓桿，占組合 {ultimate.S9_EACH:g}% · "
+                     f"日收盤跌破 20 日低點才賣\n{ev['zh']}"),
+              "en": (f"👑 Buy {tk} · Ultimate S9",
+                     f"Daily close {px} made a 55-day high · buy SPOT, no leverage, "
+                     f"{ultimate.S9_EACH:g}% of the portfolio · sell on a daily close below the "
+                     f"20-day low\n{ev['en']}")}
+    else:
+        px = _px(f.get("signal_close"))
+        tx = {"zh": (f"👑 買進 {tk} · 終極組合 S6",
+                     f"訊號收盤 {px} · 下一個收盤用限價單買，占組合 {ultimate.S6_EACH:g}% · "
+                     f"收盤站上 5 日均或滿 10 個交易日就賣\n{ev['zh']}"),
+              "en": (f"👑 Buy {tk} · Ultimate S6",
+                     f"Signal close {px} · buy at the next close with a LIMIT order, "
+                     f"{ultimate.S6_EACH:g}% of the portfolio · sell on a close above the 5-day "
+                     f"average or after 10 sessions\n{ev['en']}")}
+    return tx, "/#ultimate-card"
+
+
+def _ultimate_now(book: str, fields: dict, st: dict = None, exit_: bool = False) -> bool:
+    import web_push
+    st = st if st is not None else status()
+    row = next((r for r in st["engines"] if r.get("key") == book), {})
+    tx, url = ultimate_texts(book, fields, row, exit_)
+    title, body = tx["zh"]
+    return web_push.notify_once(f"{'exit' if exit_ else 'gate'}:{fields.get('key') or book}",
+                                title, body, url, background=False, texts=tx, kind="ultimate",
+                                pref="ultimate", pref_default=True)
 
 
 # ── joins and leaves, said once ─────────────────────────────────────────────

@@ -21,6 +21,13 @@ def store(tmp_path, monkeypatch):
     return tmp_path / "layout.json"
 
 
+def _saved(order):
+    """The order without FEATURED cards. A raw layout with no `known` list is
+    one saved before them, so a featured card (👑) correctly jumps to its
+    front; what these tests guard is what happens to the SAVED cards."""
+    return [c for c in order if c not in L.FEATURED]
+
+
 # ── normalise: surviving a changing dashboard ───────────────────────────────
 def test_a_new_panel_appears_for_someone_who_already_saved_a_layout():
     """THE bug this guards. Someone saves a layout today; I ship a panel next
@@ -43,7 +50,7 @@ def test_several_new_panels_keep_their_default_order_relative_to_each_other():
 def test_a_removed_panel_is_dropped_rather_than_emitted_as_dead_css():
     out = L.normalise({"order": ["ghost", "pulse"], "hidden": ["ghost"]})
     assert "ghost" not in out["order"] and "ghost" not in out["hidden"]
-    assert out["order"][0] == "pulse"
+    assert _saved(out["order"])[0] == "pulse"
 
 
 def test_a_duplicate_id_cannot_produce_two_rules_for_one_row():
@@ -51,7 +58,7 @@ def test_a_duplicate_id_cannot_produce_two_rules_for_one_row():
     silently move the row somewhere neither entry asked for."""
     out = L.normalise({"order": ["oi", "oi", "pulse"]})
     assert out["order"].count("oi") == 1
-    assert out["order"][0] == "oi"
+    assert _saved(out["order"])[0] == "oi"
 
 
 def test_garbage_in_does_not_produce_a_broken_page():
@@ -161,6 +168,7 @@ def test_save_returns_what_was_actually_stored():
 # ── the editor's view ───────────────────────────────────────────────────────
 def test_the_editor_lists_every_card_in_the_users_order():
     cards = L.cards_for_editor({"order": ["oi", "pulse"], "hidden": ["pulse"]})
+    cards = [c for c in cards if c["id"] not in L.FEATURED] + [c for c in cards if c["id"] in L.FEATURED]
     assert [c["id"] for c in cards][:2] == ["oi", "pulse"]
     assert len(cards) == len(L.CARD_IDS)
     assert cards[1]["hidden"] is True and cards[0]["hidden"] is False
@@ -346,7 +354,7 @@ def test_a_layout_written_under_a_legacy_key_is_adopted_not_abandoned(store):
     store.write_text(json.dumps(
         {"1|sometoken": {"order": ["hunting"], "hidden": ["pulse"]}}))
     got = L.load("1")
-    assert got["order"][0] == "hunting"
+    assert _saved(got["order"])[0] == "hunting"
     assert got["hidden"] == ["pulse"]
 
 

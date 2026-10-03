@@ -219,7 +219,9 @@ def test_the_watchlist_actually_has_rows_to_measure(page):
 def test_the_s9_strip_renders_both_tile_shapes(page):
     """The strip is the top of the card; a holding coin and a flat coin have
     different lines, and both must fit a phone."""
-    tiles = page.eval_on_selector_all(".s9-c", "e => e.map(x => x.textContent)")
+    # Scoped to the watch card: the 👑 card draws its own BTC/ETH tiles with the
+    # same class, and this test is about THIS strip.
+    tiles = page.eval_on_selector_all('[data-card="watch"] .s9-c', "e => e.map(x => x.textContent)")
     assert len(tiles) == 2, f"expected BTC and ETH tiles, got {tiles}"
     joined = " ".join(tiles)
     assert ("出場" in joined or "exit" in joined) and ("進場" in joined or "entry" in joined)

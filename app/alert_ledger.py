@@ -121,7 +121,19 @@ def append(kind: str, **fields):
         rec = None
     if kind == "alert":
         _to_phone(fields)
+    elif kind == "outcome":
+        _exit_to_phone(fields)
     return rec
+
+
+def _exit_to_phone(fields: dict) -> None:
+    """👑 A portfolio is followed both ways: an exit is offered to the phone
+    as well, and phone_gate.offer_exit keeps only the Ultimate legs'."""
+    try:
+        import phone_gate
+        phone_gate.offer_exit(fields.get("book"), fields)
+    except Exception as exc:  # noqa: BLE001 — a push never costs a record
+        print(f"[ledger] phone exit offer failed: {exc}")
 
 
 def _to_phone(fields: dict) -> None:

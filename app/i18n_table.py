@@ -438,6 +438,12 @@ SUB_OK = {
     # 做多/做空 are two characters and only swap as a WHOLE node, so inside
     # 「回測 2R · 做多」 they never matched. Prefixed keys, vetted as substrings.
     "· 做多": "· long", "· 做空": "· short",
+    # Phone titles, as /health's push log prints them (2026-10-03: twelve
+    # 「⭐ 做多 X · board」 rows put /health over its budget). Emoji-led, so none
+    # can be the inside of a longer word.
+    "⭐ 做多 ": "⭐ Long ", "⭐ 做空 ": "⭐ Short ",
+    "🟢 做多 ": "🟢 Long ", "🔴 做空 ": "🔴 Short ",
+    "👑 買進 ": "👑 Buy ", "👑 賣出 ": "👑 Sell ", " · 終極組合 ": " · Ultimate ",
     # These four ablation labels were ALREADY in the table — keyed with a
     # TRAILING SPACE that the strings do not have in this context, so they
     # never matched and the panel rendered 「只有回到above tunnel」. Keys must be

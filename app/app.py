@@ -867,7 +867,7 @@ def sync_record_states_in_scan_data() -> None:
 # this ONE value whenever app.css / i18n.js change and every template busts its
 # cache — no more hunting down 10 hardcoded copies (which once shipped an
 # unstyled page to users). Templates reference it as ?v={{ asset_ver }}.
-ASSET_VER = "20261006"   # ⭐ = 最佳篩選 + evidence badges (i18n table) · 🕐 ↻ dashboard clock+refresh (poll.js wolfPollNow, feedhealth mark/since) · UX pass · two-way i18n · strategy2 explainer i18n · [hidden] wins site-wide, dashboard header gap, performance labels
+ASSET_VER = "20261007"   # 👑 ultimate card + push-title phrases (i18n table) · ⭐ = 最佳篩選 + evidence badges (i18n table) · 🕐 ↻ dashboard clock+refresh (poll.js wolfPollNow, feedhealth mark/since) · UX pass · two-way i18n · strategy2 explainer i18n · [hidden] wins site-wide, dashboard header gap, performance labels
 
 
 @app.context_processor
@@ -5107,6 +5107,8 @@ def api_push_key():
                     # the dashboard ⭐ boards this phone receives: its own switch
                     # where it set one, else ON ONLY when that ⭐ is proven
                     "stars": {k: prefs.get(k, star_evidence.ok(k)) for k in star_push.BOARDS} if ep else {},
+                    # 👑 the Ultimate portfolio's buys and sells: on unless switched off
+                    "ultimate": prefs.get("ultimate", True) if ep else None,
                     "boards": {k: {"zh": v[0], "en": v[1], "verdict": (ev.get(k) or {}).get("verdict"),
                                    "why_zh": (ev.get(k) or {}).get("zh"), "why_en": (ev.get(k) or {}).get("en")}
                                for k, v in star_push.BOARDS.items()}})
@@ -5119,7 +5121,8 @@ def api_push_prefs():
     import star_push
     import web_push
     body = request.get_json(silent=True) or {}
-    stars = {k: bool(v) for k, v in (body.get("stars") or {}).items() if k in star_push.BOARDS}
+    stars = {k: bool(v) for k, v in (body.get("stars") or {}).items()
+             if k in star_push.BOARDS or k == "ultimate"}
     ok = web_push.set_prefs(body.get("endpoint") or "", stars)
     return jsonify({"ok": ok}), (200 if ok else 404)
 

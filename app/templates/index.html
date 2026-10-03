@@ -3721,6 +3721,183 @@
              zeroes) any input it could not fetch and reports the resulting
              confidence, so a partial read is visible as a partial read.
              ══════════════════════════════════════════════════════════════════ -->
+        <!-- 👑 終極組合 — the Ultimate portfolio (ultimate.py, /api/ultimate).
+             Owner, 2026-10-03: "find a ultimate signal" → "I wanna have a
+             ultimate signal on the dashboard". labs/ultimate_20261003.py tested
+             four pre-registered combinations of everything here; ONE passed:
+             half the money in S9 (BTC/ETH trend, spot) and half in S6 (US
+             dips), reset monthly. Every number on this card is the engines'
+             own state or the DATED lab result, and the lab result is printed
+             with what it cannot promise. Each leg's FORWARD record sits beside
+             it: that is the number that can still prove or disprove it. -->
+        <style>
+        .ult-panel { border:1px solid color-mix(in srgb, var(--wolf-gold) 42%, transparent);
+                     background:radial-gradient(130% 120% at 0% 0%, color-mix(in srgb, var(--wolf-gold) 12%, transparent), transparent 62%), var(--wolf-card); }
+        .ult-kicker { display:inline-block; white-space:nowrap; margin-top:3px;
+                      font-size:.72rem; font-weight:800; padding:2px 8px; border-radius:99px; margin-left:6px; vertical-align:middle;
+                      color:var(--wolf-gold); background:color-mix(in srgb, var(--wolf-gold) 14%, transparent); }
+        .ult-hero { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; margin:6px 0 6px; }
+        .ult-stat { --c: var(--wolf-muted); border-radius:12px; padding:9px 11px 8px;
+                    border:1px solid color-mix(in srgb, var(--c) 32%, transparent);
+                    background:linear-gradient(160deg, color-mix(in srgb, var(--c) 15%, transparent), transparent 70%); }
+        .ult-stat b { display:block; font-size:1.45rem; line-height:1.1; color:var(--c); font-variant-numeric:tabular-nums; }
+        .ult-stat span { display:block; font-size:.72rem; color:var(--wolf-muted); margin-top:2px; }
+        .ult-src { font-size:.7rem; color:var(--wolf-dim); margin:0 0 8px; line-height:1.5; }
+        .ult-note { font-size:.74rem; line-height:1.55; color:var(--wolf-amber); border-radius:var(--r-sm); padding:7px 10px; margin:0 0 10px;
+                    background:color-mix(in srgb, var(--wolf-amber) 9%, transparent);
+                    border:1px solid color-mix(in srgb, var(--wolf-amber) 30%, transparent); }
+        .ult-alloc-h, .ult-cap { font-size:.72rem; font-weight:800; letter-spacing:.03em; color:var(--wolf-muted); margin:8px 0 5px; }
+        .ult-bar { display:flex; height:12px; border-radius:99px; overflow:hidden; background:color-mix(in srgb, var(--wolf-muted) 14%, transparent); }
+        .ult-seg { display:block; height:100%; background:var(--c); }
+        .ult-legend { display:flex; flex-wrap:wrap; gap:4px 14px; margin-top:6px; font-size:.74rem; color:var(--wolf-text); font-variant-numeric:tabular-nums; }
+        .ult-legend i { display:inline-block; width:9px; height:9px; border-radius:3px; margin-right:5px; background:var(--c); }
+        .ult-legs { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px; margin-top:12px; }
+        .ult-leg { border-radius:13px; padding:10px 12px; border:1px solid var(--wolf-border); background:rgba(255,255,255,.02); min-width:0; }
+        .ult-lh { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; margin-bottom:6px; }
+        .ult-lh b { font-size:.9rem; color:var(--wolf-text); }
+        .ult-lh span { font-size:.72rem; color:var(--wolf-muted); }
+        .ult-ev { font-size:.72rem; line-height:1.5; margin:0 0 8px; color:var(--wolf-muted); }
+        .ult-ev.ult-trial, .ult-ev.ult-proven { color:var(--long); }
+        .ult-w { margin-left:auto; font-size:.74rem; font-weight:800; color:var(--wolf-gold); font-variant-numeric:tabular-nums; }
+        .ult-row { padding:7px 0; border-top:1px solid var(--wolf-border); }
+        .ult-row.off { opacity:.55; }
+        .ult-top { display:flex; align-items:baseline; gap:8px; }
+        .ult-top b { font-size:.95rem; }
+        .ult-full { margin-left:auto; font-size:.7rem; color:var(--wolf-muted); }
+        .ult-sub { font-size:.74rem; line-height:1.55; color:var(--wolf-muted); font-variant-numeric:tabular-nums; }
+        .ult-sub b { color:var(--wolf-text); }
+        .ult-foot { margin-top:10px; font-size:.72rem; line-height:1.55; color:var(--wolf-muted); }
+        /* Inside a half-width leg two coin tiles are too narrow for a $75,608.0
+           sell line; they sit side by side only when each gets 260px. */
+        .ult-leg .s9-grid { grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); }
+        @media (max-width: 700px) { .ult-legs { grid-template-columns:minmax(0,1fr); } .ult-hero { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+        </style>
+        <section class="analytics-panel ult-panel" data-card="ultimate" id="ultimate-card">
+            <div class="analytics-head">
+                <div>
+                    <div class="analytics-title"><span data-i18n-t="👑 終極組合|👑 Ultimate portfolio">👑 終極組合</span><span class="ult-kicker" data-i18n-t="唯一通過測試的組合|the one combination that passed">唯一通過測試的組合</span></div>
+                    <div class="analytics-subtitle" data-i18n-t="一半資金 BTC/ETH 趨勢（S9），一半資金 美股回檔（S6），每月 1 號調回各一半。|Half the money in BTC/ETH trend (S9), half in US-stock dips (S6), reset to half and half on the 1st of each month.">一半資金 BTC/ETH 趨勢（S9），一半資金 美股回檔（S6），每月 1 號調回各一半。</div>
+                </div>
+            </div>
+            <div id="ult-body"><div class="analytics-subtitle" data-i18n-t="讀取中…|Loading…">讀取中…</div></div>
+        </section>
+        <script>
+        (function () {
+            if (window.wolfCardOff && window.wolfCardOff('ultimate')) return;
+            var BODY = document.getElementById('ult-body');
+            function T(zh, en) { return window.wolfT ? window.wolfT(zh, en) : zh; }
+            function esc(t) { return window.wolfEsc(t); }
+            function px(v) { return window.wolfPx ? window.wolfPx(v) : (v == null ? '—' : '$' + v); }
+            function pc(v, d) {
+                if (v == null || !isFinite(v)) return '—';
+                d = d == null ? 1 : d;
+                return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d);
+            }
+            function md(ts) {
+                if (!ts) return '—';
+                var d = new Date(ts > 1e12 ? ts : ts * 1000);
+                return (d.getMonth() + 1) + '/' + d.getDate();
+            }
+            function stat(v, label, col) {
+                return '<div class="ult-stat" style="--c:' + col + '"><b>' + v + '</b><span>' + label + '</span></div>';
+            }
+            function hero(m) {
+                return '<div class="ult-hero">' +
+                    stat(pc(m.cagr, 1) + '%', T('每年（回測）', 'per year (backtest)'), WOLF.long) +
+                    stat(pc(m.mdd, 1) + '%', T('最大回撤', 'worst drawdown'), WOLF.short) +
+                    stat(m.years_up + '/' + m.years, T('年份賺錢', 'years up'), WOLF.gold) +
+                    stat(pc(m.corr, 2), T('兩邊同漲同跌程度', 'how much the halves move together'), WOLF.blue) +
+                    '</div><div class="ult-src">' + T('回測 ', 'Backtest ') + esc(m.window) + T(' · 實測於 ', ' · measured ') + esc(m.measured) +
+                    T(' · 交易成本加倍仍有 ', ' · with double trading costs still ') + pc(m.double_cost_cagr, 1) + T('%/年', '%/yr') + '</div>';
+            }
+            function caveat(m) {
+                var y = m.by_year || {};
+                return '<div class="ult-note">⚠️ ' +
+                    T('不是保證：2018 ' + pc(y['2018'], 0) + '%、2022 ' + pc(y['2022'], 0) + '%；最近 2025 ' + pc(y['2025'], 0) + '%、2026 ' + pc(y['2026'], 0) + '%。' +
+                      'S9 的規則是在同一段歷史上選出來的 —— 下面兩邊的前瞻紀錄才是證明。',
+                      'Not a guarantee: 2018 ' + pc(y['2018'], 0) + '%, 2022 ' + pc(y['2022'], 0) + '%; lately 2025 ' + pc(y['2025'], 0) + '%, 2026 ' + pc(y['2026'], 0) + '%. ' +
+                      'S9’s rule was chosen on this same history — the forward records below are the proof.') + '</div>';
+            }
+            function alloc(a) {
+                function seg(w, col) { return w > 0 ? '<span class="ult-seg" style="width:' + w + '%;--c:' + col + '"></span>' : ''; }
+                return '<div class="ult-alloc-h">' + T('現在的配置 · 每月 1 號調回各一半', 'ALLOCATION NOW · reset to half and half on the 1st of each month') + '</div>' +
+                    '<div class="ult-bar">' + seg(a.s9, WOLF.gold) + seg(a.s6, WOLF.blue) + seg(a.cash, WOLF.muted) + '</div>' +
+                    '<div class="ult-legend"><span><i style="--c:' + WOLF.gold + '"></i>S9 BTC/ETH ' + a.s9 + '%</span>' +
+                    '<span><i style="--c:' + WOLF.blue + '"></i>' + T('S6 美股 ', 'S6 US stocks ') + a.s6 + '%' +
+                    (a.s6_waiting ? T('（另有 ' + a.s6_waiting + ' 檔待進場）', ' (+' + a.s6_waiting + ' waiting to buy)') : '') + '</span>' +
+                    '<span><i style="--c:' + WOLF.muted + '"></i>' + T('現金 ', 'cash ') + a.cash + '%</span></div>';
+            }
+            function ev(e) {
+                return e ? '<div class="ult-ev ult-' + esc(e.tag) + '">' + esc(T(e.zh, e.en)) + '</div>' : '';
+            }
+            function s9leg(l) {
+                var tiles = (l.coins || []).map(function (c) {
+                    var on = c.long, col = on ? WOLF.long : WOLF.muted;
+                    var head = '<div class="s9-top"><b>' + esc(c.base) + '</b><span class="s9-st">' +
+                        (on ? T('● 持有 · ' + md(c.since_ts) + ' 起', '● HOLD since ' + md(c.since_ts)) : T('○ 空手', '○ OUT')) +
+                        '</span><span class="ult-w">' + (c.weight || 0) + '%</span></div>';
+                    var l1 = '<div class="s9-l"><span>' + T('現價 ', 'now ') + '<b>' + px(c.live || c.close) + '</b></span>' +
+                        (on && c.pnl_pct != null ? '<span style="color:' + WOLF.dir(c.pnl_pct) + '">' + T('自訊號 ', 'since signal ') + pc(c.pnl_pct, 1) + '%</span>' : '') + '</div>';
+                    var l2 = on
+                        ? '<div class="s9-l"><span>' + T('賣出：日收盤 < ', 'sell: daily close < ') + '<b>' + px(c.low_out) + '</b></span>' +
+                          '<span style="color:' + WOLF.short + '">' + pc(c.to_exit_pct, 1) + '%</span></div>'
+                        : '<div class="s9-l"><span>' + T('買進：日收盤 > ', 'buy: daily close > ') + '<b>' + px(c.high_in) + '</b></span>' +
+                          '<span>' + pc(c.to_entry_pct, 1) + '%</span></div>';
+                    return '<a class="s9-c" style="--c:' + col + '" href="/coin/' + encodeURIComponent(c.base) + '">' + head + l1 + l2 + '</a>';
+                }).join('');
+                return '<div class="ult-leg"><div class="ult-lh"><b>📈 S9 · BTC / ETH ' + T('趨勢', 'trend') + '</b><span>' +
+                    T('一半資金 · 用現貨、不加槓桿 · 持有時每檔 25%', 'half the money · SPOT, no leverage · 25% each while held') + '</span></div>' + ev(l.evidence) +
+                    (tiles ? '<div class="s9-grid">' + tiles + '</div>' : '<div class="analytics-subtitle">' + T('S9 還沒有讀數。', 'No S9 reading yet.') + '</div>') + '</div>';
+            }
+            function s6row(h, waiting) {
+                var top = '<div class="ult-top"><b>' + esc(h.ticker) + '</b>' + (h.in_portfolio
+                    ? '<span class="ult-w">5%</span>' : '<span class="ult-full">' + T('10 格已滿，略過', '10 slots full — skipped') + '</span>') + '</div>';
+                var a = waiting
+                    ? T('訊號收盤 ', 'signal close ') + '<b>' + px(h.signal_close) + '</b> · ' + T('下一個收盤用限價單買', 'buy at the next close with a limit order')
+                    : T('買在 ', 'bought ') + '<b>' + px(h.entry) + '</b> (' + md(h.entry_ts) + ')' + (h.last_close != null
+                        ? ' · ' + T('最後收盤 ', 'last close ') + '<b>' + px(h.last_close) + '</b> <span style="color:' + WOLF.dir(h.move_pct) + '">' + pc(h.move_pct, 1) + '%</span>' : '');
+                var b = waiting ? '' : '<div class="ult-sub">' + (h.exit_above != null
+                    ? T('收盤 > ', 'sell on a close > ') + '<b>' + px(h.exit_above) + '</b>' + T(' 就賣（站上 5 日均）· 最多 10 個交易日', ' (above the 5-day average) · 10 sessions at most')
+                    : T('賣出價：下一次美股收盤掃描後顯示（站上 5 日均，最多 10 個交易日）', 'sell price: shown after the next US-close sweep (close above the 5-day average, 10 sessions at most)')) + '</div>';
+                return '<div class="ult-row' + (h.in_portfolio ? '' : ' off') + '">' + top + '<div class="ult-sub">' + a + '</div>' + b + '</div>';
+            }
+            function s6leg(l) {
+                var held = (l.held || []).map(function (h) { return s6row(h, false); }).join('');
+                var wait = (l.waiting || []).map(function (h) { return s6row(h, true); }).join('');
+                var rec = (l.recent || []).slice(0, 3).map(function (r) {
+                    return esc(r.ticker) + ' <b style="color:' + WOLF.dir(r.net_pct) + '">' + pc(r.net_pct, 1) + '%</b>';
+                }).join(' · ');
+                return '<div class="ult-leg"><div class="ult-lh"><b>🇺🇸 S6 · ' + T('美股回檔', 'US-stock dips') + '</b><span>' +
+                    T('一半資金 · 10 格、每格 5% · 只用限價單', 'half the money · 10 slots of 5% · limit orders only') + '</span></div>' + ev(l.evidence) +
+                    (held ? '<div class="ult-cap">' + T('持有中', 'HOLDING') + '</div>' + held : '') +
+                    (wait ? '<div class="ult-cap">' + T('待進場', 'WAITING TO BUY') + '</div>' + wait : '') +
+                    (!held && !wait ? '<div class="analytics-subtitle">' + T('目前沒有部位 —— 站上 200 日均、RSI(2) 跌破 10 才會出現；沒有部位時這一半就是現金。',
+                        'No position — one appears when a stock above its 200-day has RSI(2) under 10; until then this half is cash.') + '</div>' : '') +
+                    (rec ? '<div class="ult-cap">' + T('最近賣出（扣成本）', 'RECENTLY SOLD (after costs)') + '</div><div class="ult-sub">' + rec + '</div>' : '') + '</div>';
+            }
+            function paint(d) {
+                if (!d || d.error || !d.measured || !d.legs) {
+                    BODY.innerHTML = '<div class="analytics-subtitle">' + T('讀不到組合資料：', 'Could not read the portfolio: ') + esc((d && d.error) || '—') + '</div>';
+                    return;
+                }
+                var s6 = d.legs.s6 || {}, s9 = d.legs.s9 || {};
+                BODY.innerHTML = hero(d.measured) + caveat(d.measured) + alloc(d.allocation || {}) +
+                    '<div class="ult-legs">' + s9leg(s9) + s6leg(s6) + '</div>' +
+                    '<div class="ult-foot">📲 ' + T('兩邊的買進和賣出都會推到手機（標題 👑，可以在 📲 選單關掉）。', 'Both halves’ buys and sells are pushed to the phone (titled 👑 — switch off in the 📲 menu).') +
+                    ' ' + T('讀數：S9 ', 'Read: S9 ') + md(s9.readings_ts) + ' · S6 ' +
+                    esc(/^\d{4}-\d{2}-\d{2}$/.test(s6.last_day || '') ? (+s6.last_day.slice(5, 7)) + '/' + (+s6.last_day.slice(8, 10)) : (s6.last_day || '—')) + '</div>';
+            }
+            function load() {
+                fetch('/api/ultimate', {credentials: 'same-origin'})
+                    .then(function (r) { return r.json(); })
+                    .then(paint)
+                    .catch(function (e) { console.error('[ultimate] paint failed', e); });
+            }
+            load();
+            wolfLive('ultimate', load, 300000);
+        })();
+        </script>
+
         <!-- 🏆 Top 3 買/賣 across every engine. Ranked by AGREEMENT COUNT, not
              by a weighted score: no engine here has a confirmed edge, so
              multiplying their numbers into a "confidence" would manufacture a
@@ -8359,8 +8536,10 @@
         box.innerHTML = '<div class="pm-card">' +
             '<div class="pm-h">' + T('📲 這支手機的通知', '📲 Alerts on this phone') + '</div>' +
             '<div class="pm-gate" id="pm-gate">' + T('讀取中…', 'Loading…') + '</div>' +
-            '<div class="pm-kinds">' + T('會收到：紀錄為正的策略（已證明，或試用中、附紀錄）· 系統異常與恢復 · 登入安全警示 · 下面打開的看板 ⭐',
-                'You get: strategies whose record is positive (proven, or on trial with its record) · system problems and recoveries · login-security alerts · any board ⭐ switched on below') + '</div>' +
+            '<div class="pm-kinds">' + T('會收到：👑 終極組合的買進與賣出 · 紀錄為正的策略（已證明，或試用中、附紀錄）· 系統異常與恢復 · 登入安全警示 · 下面打開的看板 ⭐',
+                'You get: 👑 Ultimate portfolio buys and sells · strategies whose record is positive (proven, or on trial with its record) · system problems and recoveries · login-security alerts · any board ⭐ switched on below') + '</div>' +
+            '<div class="pm-sub">' + T('👑 終極組合 —— S9 + S6 的買進與賣出', '👑 Ultimate portfolio — S9 + S6 buys and sells') + '</div>' +
+            '<div class="pm-stars" id="pm-ult">' + T('讀取中…', 'Loading…') + '</div>' +
             '<div class="pm-sub">' + T('看板 ⭐ 最佳篩選 —— 實測沒證明的預設關閉，點一下開／關', 'Board ⭐ best filters — off unless proven; tap to turn on/off') + '</div>' +
             '<div class="pm-stars" id="pm-stars">' + T('讀取中…', 'Loading…') + '</div>' +
             '<div class="pm-res" id="pm-res" aria-live="polite"></div>' +
@@ -8378,6 +8557,29 @@
             .then(function (k) {
                 var g = (k && k.gate) || {};
                 document.getElementById('pm-gate').textContent = T(g.zh || '', g.en || '') || '—';
+                // 👑 one switch for the Ultimate portfolio's pushes; on unless turned off
+                var ub = document.getElementById('pm-ult');
+                if (ub) {
+                    var uLabel = function (on) {
+                        return (on ? '👑 ' : '○ ') + T('終極組合 · ', 'Ultimate · ') + (on ? T('開', 'on') : T('關', 'off'));
+                    };
+                    var uOn = !(k && k.ultimate === false);
+                    ub.innerHTML = '<button type="button" class="zn-precise pm-star' + (uOn ? ' on' : '') + '" id="pm-ult-btn" aria-pressed="' +
+                        (uOn ? 'true' : 'false') + '">' + uLabel(uOn) + '</button>';
+                    var uBtn = document.getElementById('pm-ult-btn');
+                    uBtn.onclick = function () {
+                        var on = uBtn.getAttribute('aria-pressed') !== 'true';
+                        uBtn.disabled = true;
+                        post('/api/push/prefs', {endpoint: SUB.endpoint, stars: {ultimate: on}}).then(function (r) {
+                            if (!r || !r.ok) throw new Error('not saved');
+                            uBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+                            uBtn.classList.toggle('on', on);
+                            uBtn.textContent = uLabel(on);
+                        }).catch(function () {
+                            document.getElementById('pm-res').textContent = T('沒有存到，請再試一次', 'Not saved — try again');
+                        }).then(function () { uBtn.disabled = false; });
+                    };
+                }
                 // one switch per board the dashboard stars; on unless turned off
                 var stars = (k && k.stars) || {}, boards = (k && k.boards) || {};
                 var box = document.getElementById('pm-stars');

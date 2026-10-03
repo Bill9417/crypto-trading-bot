@@ -92,6 +92,7 @@ FEEDS = {
     # Both files, for the reason in the comment above the dict.
     "czsc": ("czsc_scan_state.json", "czsc_state.json"),
     "flow": "flow_board.json",
+    "ultimate": ("s9_scan_state.json", "s6_scan_state.json", "s6_outcomes.json"),
 }
 
 

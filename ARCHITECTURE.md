@@ -78,7 +78,7 @@ exchange candles ─▶ detector (zones, breakout_flip, vol_thrust, vegas_reclai
                      │
                      ├─▶ web pages  (read the same files; /api/stream pushes the change)
                      ├─▶ Telegram / LINE  (telegram_utils, line_push — house style in tg_format)
-                     └─▶ the phone  (phone_gate: proven or on-trial engines · star_push: board ⭐ the owner switched on)
+                     └─▶ the phone  (phone_gate: proven or on-trial engines · 👑 the Ultimate legs (owner's exception) · star_push: board ⭐ the owner switched on)
                                      ↑ star_evidence judges every ⭐ on its forward record
 ```
 
@@ -116,6 +116,8 @@ quality" unless its forward record supports it.
 - **S7 大幣波段** — `strategy7`, `strategy7_scan`, `strategy7_outcomes`, `strategy7_exec`, `watch_setups`, `daily_watch`
 - **S8 三線動能** — `strategy8`, `strategy8_scan`, `strategy8_outcomes`
 - **S9 趨勢突破** — `strategy9`, `strategy9_scan`, `strategy9_outcomes`
+- **👑 Ultimate portfolio** — `ultimate` (50% S9 + 50% S6, the one combination that passed
+  `labs/ultimate_20261003.py`; the dashboard's first card and the phone gate's one owner exception)
 - **Shared scaffolding** — `paper_book` (one book class), `paper_settle`, `daily_sweep` (one daily sweep),
   `eth_mom` (paper), `strategy4_outcomes` (historical name; S4 was deleted 2026-08-26)
 

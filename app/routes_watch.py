@@ -11,6 +11,21 @@ from web_routes import RouteSet
 routes = RouteSet()
 
 
+@routes.route("/api/ultimate")
+@login_required
+def api_ultimate():
+    """👑 終極組合 — both legs' live state, the allocation it implies, the dated
+    lab result and each leg's forward record (ultimate.view). One cached
+    Bybit ticker call shared with /api/setups; everything else is state files."""
+    try:
+        import ultimate
+        import watch_setups
+        return jsonify(ultimate.view(watch_setups.board_prices()))
+    except Exception as e:  # noqa: BLE001 — a card must never 500 a page
+        print(f"[ultimate] failed: {e}")
+        return jsonify({"error": str(e)[:150]}), 200
+
+
 @routes.route("/api/setups")
 @login_required
 def api_setups():
