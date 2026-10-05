@@ -230,11 +230,26 @@ def _payload(sub: dict, title, body, url, tag, texts, kind, ts) -> str:
                       ensure_ascii=False)
 
 
+def topic_token(topic: str) -> str:
+    """The Topic header for one event name: 24 characters of the URL-safe
+    base64 alphabet, the same for the same name.
+
+    RFC 8030 allows up to 32 such characters — and Apple DECODES them. From
+    2026-10-01 to 10-05 every outage and recovery notice (29 of 29) came back
+    400 {"reason": "BadWebPushTopic"}: their topic "wd-public_url" is 13
+    characters, and a length of 1 mod 4 is not valid base64, while the
+    20-character "sec-password_changed" went through. Stripping characters
+    (the old rule) cannot fix a length. A digest always decodes, and being
+    deterministic, "a newer notice replaces the undelivered one" still works."""
+    import base64
+    import hashlib
+    return base64.urlsafe_b64encode(hashlib.sha256(str(topic).encode()).digest()).decode()[:24]
+
+
 def _headers(kind: str, topic: str = None) -> dict:
     h = {"Urgency": KINDS.get(kind, KINDS["info"])["urgency"]}
     if topic:
-        # RFC 8030: at most 32 characters of the URL-safe base64 alphabet.
-        h["Topic"] = "".join(c for c in topic if c.isalnum() or c in "-_")[:32]
+        h["Topic"] = topic_token(topic)
     return h
 
 

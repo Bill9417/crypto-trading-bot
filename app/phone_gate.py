@@ -315,9 +315,38 @@ _EXIT_EN = (("日均", "close above the 5-day average"), ("天", "held the full 
             ("日低點", "daily close below the 20-day low"))
 
 
-def ultimate_texts(book: str, f: dict, row: dict, exit_: bool) -> tuple:
+def _next_us_close(now: float = None) -> str:
+    """The next weekday US close (16:00 New York) in Taipei time, "10/07 04:00".
+    Holidays are not known here — the message says it slides if one falls."""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    ny = ZoneInfo("America/New_York")
+    t = datetime.fromtimestamp(now if now is not None else time.time(), ny)
+    day = t.date()
+    while True:
+        close = datetime(day.year, day.month, day.day, 16, 0, tzinfo=ny)
+        if close > t and close.weekday() < 5:
+            break
+        day += timedelta(days=1)
+    return close.astimezone(ZoneInfo("Asia/Taipei")).strftime("%m/%d %H:%M")
+
+
+def _s9_exit_level(ticker: str):
+    """The 20-day-low close that ends an S9 trade, from the sweep's own reading."""
+    try:
+        import paths
+        with open(paths.data("s9_scan_state.json"), encoding="utf-8") as fh:
+            for r in (json.load(fh) or {}).get("readings") or []:
+                if r.get("base") == ticker:
+                    return r.get("low_out")
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def ultimate_texts(book: str, f: dict, row: dict, exit_: bool, now: float = None) -> tuple:
     """({"zh": (title, body), "en": (title, body)}, url) for one 👑 leg event.
-    The rule in one line, then that leg's own forward standing."""
+    The action with its price and time first, then that leg's own standing."""
     import ultimate
     tk = f.get("ticker") or (str(f.get("key") or "").split("|") + ["", ""])[1] or "?"
     leg = "S9" if book == "s9" else "S6"
@@ -328,26 +357,31 @@ def ultimate_texts(book: str, f: dict, row: dict, exit_: bool) -> tuple:
         net = f.get("net_pct")
         res_zh = f" · 這筆 {net:+.2f}%（扣成本）" if isinstance(net, (int, float)) else ""
         res_en = f" · this trade {net:+.2f}% after costs" if isinstance(net, (int, float)) else ""
-        tx = {"zh": (f"👑 賣出 {tk} · 終極組合 {leg}", f"{why or '出場規則'}{res_zh}\n{ev['zh']}"),
-              "en": (f"👑 Sell {tk} · Ultimate {leg}", f"{why_en}{res_en}\n{ev['en']}")}
+        when_zh = "還持有的話：現在用現貨賣出" if book == "s9" else "還持有的話：下一個美股開盤賣出"
+        when_en = ("still holding? sell the spot now" if book == "s9"
+                   else "still holding? sell at the next US open")
+        tx = {"zh": (f"👑 賣出 {tk} · 終極組合 {leg}", f"規則已出場：{why or '出場規則'}{res_zh}\n{when_zh}\n{ev['zh']}"),
+              "en": (f"👑 Sell {tk} · Ultimate {leg}", f"The rule exited: {why_en}{res_en}\n{when_en}\n{ev['en']}")}
     elif book == "s9":
-        px = _px(f.get("signal_close"))
+        px, lo = _px(f.get("signal_close")), _s9_exit_level(tk)
+        stop_zh = f"日收盤跌破 20 日低點（目前約 {_px(lo)}）才賣" if lo else "日收盤跌破 20 日低點才賣"
+        stop_en = (f"sell on a daily close below the 20-day low (now about {_px(lo)})" if lo
+                   else "sell on a daily close below the 20-day low")
         tx = {"zh": (f"👑 買進 {tk} · 終極組合 S9",
-                     f"日收盤 {px} 創 55 日新高 · 用現貨買、不加槓桿，占組合 {ultimate.S9_EACH:g}% · "
-                     f"日收盤跌破 20 日低點才賣\n{ev['zh']}"),
+                     f"日收盤 {px} 創 55 日新高 · 現在用現貨買、不加槓桿，占組合 {ultimate.S9_EACH:g}% · "
+                     f"{stop_zh}\n{ev['zh']}"),
               "en": (f"👑 Buy {tk} · Ultimate S9",
-                     f"Daily close {px} made a 55-day high · buy SPOT, no leverage, "
-                     f"{ultimate.S9_EACH:g}% of the portfolio · sell on a daily close below the "
-                     f"20-day low\n{ev['en']}")}
+                     f"Daily close {px} made a 55-day high · buy SPOT now, no leverage, "
+                     f"{ultimate.S9_EACH:g}% of the portfolio · {stop_en}\n{ev['en']}")}
     else:
-        px = _px(f.get("signal_close"))
+        px, at = _px(f.get("signal_close")), _next_us_close(now)
         tx = {"zh": (f"👑 買進 {tk} · 終極組合 S6",
-                     f"訊號收盤 {px} · 下一個收盤用限價單買，占組合 {ultimate.S6_EACH:g}% · "
-                     f"收盤站上 5 日均或滿 10 個交易日就賣\n{ev['zh']}"),
+                     f"訊號收盤 {px} · 下一個美股收盤（台北 {at}，遇休市順延）用限價單買，占組合 "
+                     f"{ultimate.S6_EACH:g}% · 收盤站上 5 日均或滿 10 個交易日就賣\n{ev['zh']}"),
               "en": (f"👑 Buy {tk} · Ultimate S6",
-                     f"Signal close {px} · buy at the next close with a LIMIT order, "
-                     f"{ultimate.S6_EACH:g}% of the portfolio · sell on a close above the 5-day "
-                     f"average or after 10 sessions\n{ev['en']}")}
+                     f"Signal close {px} · buy at the next US close ({at} Taipei, later if the market "
+                     f"is closed) with a LIMIT order, {ultimate.S6_EACH:g}% of the portfolio · sell on a "
+                     f"close above the 5-day average or after 10 sessions\n{ev['en']}")}
     return tx, "/#ultimate-card"
 
 

@@ -107,6 +107,9 @@ STALE_COOLDOWN_SEC = float(os.getenv("RESTART_NOTICE_COOLDOWN_SEC", "21600"))  #
 STATE_FILE = paths.data("watchdog_state.json")
 CHECK_SEC = 300
 ALERT_COOLDOWN_SEC = 3600
+# 📲 The public URL reaches the phone only when it is STILL down this long
+# after the outage was confirmed — the auto-repair has had its chance.
+PUBLIC_PHONE_AFTER_SEC = int(os.getenv("PUBLIC_PHONE_AFTER_SEC", str(15 * 60)))
 LOG_DIR = os.path.join(os.path.dirname(__file__), "logs")
 MAX_LOG_BYTES = 10 * 1024 * 1024
 
@@ -587,9 +590,25 @@ def _tick(self_name: str) -> list:
                 if name == PUBLIC_KEY and pub else
                 f"🚨 看門狗: {name} ({_label(name)}) 已停止運行!\n重啟:  {fix}",
                 force=True, channel="private")
-            _phone("down", name, down_since.get(name, now),
-                   public=pub if name == PUBLIC_KEY else None, fixing=fixing)
             print(f"[watchdog] ALERT: {name} is down")
+    # 📲 THE PHONE HEARS ONLY WHAT NEEDS THE OWNER (2026-10-05). The public URL
+    # dropped and self-repaired every 1-4 hours — rearm, back within 5 minutes
+    # — so the phone was sent 29 outage/recovery notices in 3 days for outages
+    # nobody had to touch (Apple refused every one, see web_push.topic_token;
+    # fixing that alone would have delivered the noise). A stopped process
+    # still goes out at once, once per outage: rare, and real. The public URL
+    # goes out only when it is STILL down PUBLIC_PHONE_AFTER_SEC after it was
+    # confirmed. A recovery is pushed only for an outage that was. Telegram
+    # keeps the full record above.
+    phoned = {k for k in (state.get("phoned") or []) if k in was_down}
+    for name in down:
+        if name in phoned:
+            continue
+        if name == PUBLIC_KEY and now - down_since.get(name, now) < PUBLIC_PHONE_AFTER_SEC:
+            continue
+        _phone("down", name, down_since.get(name, now),
+               public=pub if name == PUBLIC_KEY else None, fixing=fixing)
+        phoned.add(name)
     # Recovery is only claimable for things still being WATCHED. Turning a
     # check off drops its name from `down`, which is indistinguishable from the
     # thing coming back — and on 2026-08-03 that sent a "✅ cloudflared 已恢復
@@ -605,7 +624,11 @@ def _tick(self_name: str) -> list:
         telegram_utils.send_message(
             f"✅ 看門狗: {name} ({_label(name)}) 已恢復運行",
             force=True, channel="private")
-        _phone("up", name, down_since.pop(name, None))
+        if name in phoned:
+            _phone("up", name, down_since.pop(name, None))
+            phoned.discard(name)
+        else:
+            down_since.pop(name, None)
         print(f"[watchdog] recovered: {name}")
 
     # New code waiting to run. Deliberately after the down/recovery pass and
@@ -621,6 +644,7 @@ def _tick(self_name: str) -> list:
 
     state["down"] = down
     state["down_since"] = {k: v for k, v in down_since.items() if k in down}
+    state["phoned"] = sorted(n for n in phoned if n in down)
     state["last_alert"] = last_alert
     _save_state(state)
     return alerted

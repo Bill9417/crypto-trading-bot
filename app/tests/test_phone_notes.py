@@ -64,7 +64,9 @@ def test_urgency_ttl_and_topic_follow_the_kind(files):
     W.send_all("t", "b", kind="outage", topic="wd-app.py", webpush=fake)
     trade, outage = fake.calls
     assert trade["headers"]["Urgency"] == "high" and trade["ttl"] == W.KINDS["trade"]["ttl"] <= 3600
-    assert outage["ttl"] > trade["ttl"] and outage["headers"]["Topic"] == "wd-apppy"   # RFC 8030 alphabet
+    # A decodable base64url token per event (web_push.topic_token): stripping
+    # characters, the old rule, left "wd-public_url" 13 long and Apple refused it.
+    assert outage["ttl"] > trade["ttl"] and outage["headers"]["Topic"] == W.topic_token("wd-app.py")
     assert "Topic" not in trade["headers"]
 
 

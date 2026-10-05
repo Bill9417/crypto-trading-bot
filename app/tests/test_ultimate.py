@@ -133,6 +133,7 @@ def test_s6_entries_carry_their_trial_record(phone):
     p = phone[-1]
     assert p["title"].startswith("👑 買進 HOOD") and "限價單" in p["body"] and "試用中" in p["body"]
     assert f"還要 {N - 20} 筆才算證明" in p["body"] and "more trades to prove" in p["texts"]["en"][1]
+    assert re.search(r"台北 \d\d/\d\d \d\d:00", p["body"]), "an entry must say WHEN, in Taipei time"
 
 
 def test_a_legs_exit_reaches_the_phone_and_no_other_books_does(phone):
@@ -141,6 +142,7 @@ def test_a_legs_exit_reaches_the_phone_and_no_other_books_does(phone):
     p = phone[-1]
     assert p["key"] == "exit:s6|HOOD|1" and p["title"].startswith("👑 賣出 HOOD")
     assert "+2.31%" in p["body"] and "close above the 5-day average" in p["texts"]["en"][1]
+    assert "還持有的話" in p["body"] and "still holding?" in p["texts"]["en"][1]
     assert G.offer_exit("s9", {"key": "s9|ETH|1", "exit_reason": "收盤跌破 20 日低點"}, background=False)
     assert "20-day low" in phone[-1]["texts"]["en"][1]
     before = len(phone)
