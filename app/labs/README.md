@@ -243,3 +243,15 @@ top-40 perps. Four ways to give S9's profit S7's win rate; none beat S9:
 
 Win rate and profit trade against each other through the exit; S9's money is
 a few long trends. The improvement that worked was another market (👑 S9+S6).
+
+## 共振 — do agreeing strategies make a precise signal? (2026-10-05)
+
+`resonance_20261005.py`, pre-registered. 11 engines on one timeline, 9,691
+signals, 2026-09-24 → 10-04, each measured against what a random coin did in
+the same hours, net of a 0.31% round trip:
+
+    agreeing engines   1: -0.49%   2: -0.89%   >=3: -1.32%   (24h)
+    win rate             42.6%      38.9%       29.9%
+
+More agreement is WORSE — every engine fires after a move, so agreement marks
+a coin that already ran. 共振 is lateness, not confirmation.
