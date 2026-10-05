@@ -32,6 +32,7 @@ LABELS = {
     "feed:s2_sweep": ("S2 掃描資料", "the S2 scan data"),
     "public_url": ("對外網址", "the public link"),
     "cloudflared": ("Cloudflare 通道", "the Cloudflare tunnel"),
+    "bybit_key": ("Bybit 金鑰", "the Bybit API key"),
 }
 
 
@@ -82,6 +83,14 @@ def down_texts(name: str, since: float = None, *, public: dict = None,
                   if fixing else "Fix: run ./tailscale.sh rearm on the Mac")
         return {"zh": (f"🔴 {zh}出問題", f"{at} 發現 · {head_zh}\n{fix_zh}"),
                 "en": (f"🔴 Problem with {en}", f"Noticed {at} · {head_en}\n{fix_en}")}
+    if name == "bybit_key":
+        return {"zh": ("🔑 Bybit 金鑰失效了",
+                       f"{at} 發現 · 下單、帳戶頁、跟單停了；訊號和看板照常\n"
+                       "修復：Bybit → API 管理建新金鑰（綁定 IP 就不會過期），更新 .env 後重啟"),
+                "en": ("🔑 The Bybit API key stopped working",
+                       f"Noticed {at} · orders, account pages and copy trading stopped; signals and boards still work\n"
+                       "Fix: make a new key in Bybit → API management (an IP-bound key never expires), "
+                       "put it in .env, restart")}
     if name.startswith("feed:"):
         return {"zh": (f"🟠 {zh}停止更新", f"{at} 發現 · 程式還在跑，但資料沒有更新\n好了會再通知你；持續的話到 Mac 上重啟。"),
                 "en": (f"🟠 {_cap(en)} stopped updating",

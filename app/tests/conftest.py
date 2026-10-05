@@ -249,6 +249,11 @@ def _no_live_side_effects(request, monkeypatch, tmp_path):
     def _no_bybit_client():
         raise RuntimeError("strategy3_exec.client() called in tests — stub it")
     monkeypatch.setattr(strategy3_exec, "client", _no_bybit_client)
+    # Since 2026-10-05 client() is a handle over two connections; the two
+    # factories behind it (and the watchdog's key check, which calls keyed()
+    # directly) are blocked the same way — tests never reach Bybit.
+    monkeypatch.setattr(strategy3_exec, "keyed", _no_bybit_client)
+    monkeypatch.setattr(strategy3_exec, "public", _no_bybit_client)
     # …and its 5-second account cache is cleared, because blocking the client
     # is not enough on its own. account_snapshot() caches a SUCCESSFUL snapshot
     # module-wide, and that outlives the test that produced it.

@@ -80,11 +80,15 @@ def _reading(cl, base="AAA"):
 
 
 def test_no_live_price_means_no_live_claims():
-    """A missing price must not be replaced by the last close pretending to be
-    live — that would print a distance and odds for a moment nobody saw."""
-    row = WS._row(_reading(_walk(3)), None, WS._odds())
-    assert row["live_rsi"] is None and row["need_pct"] is None
-    assert row["odds"] is None and row["in_band"] is False
+    """A missing price is never dressed up as live: `live` stays None and
+    `basis` says "close". Since 2026-10-05 the row is still PLACED, by its last
+    daily close (the key expired and the board drew nothing) — the odds table
+    was measured on closes, so a close-based distance is the very quantity it
+    was built on, and the page says which close above the board."""
+    r = _reading(_walk(3))
+    row = WS._row(r, None, WS._odds())
+    assert row["live"] is None and row["basis"] == "close"
+    assert row["live_rsi"] == r["rsi"] and row["live_above"] == r["above_pct"]
 
 
 def test_a_price_inside_the_band_is_the_fire_tier_and_carries_no_borrowed_odds():

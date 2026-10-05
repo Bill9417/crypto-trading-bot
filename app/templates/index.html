@@ -4741,7 +4741,7 @@
                              '<circle cx="' + p.cx.toFixed(1) + '" cy="' + p.cy.toFixed(1) + '" r="' + (16 * fs) + '" fill="transparent"/>' +
                              '<circle class="ws-dot" cx="' + p.cx.toFixed(1) + '" cy="' + p.cy.toFixed(1) +
                              '" r="' + (p.big ? 4.5 : 3) + '" fill="' + p.t.c + '" fill-opacity="' + (p.big ? .95 : .55) + '">' +
-                             '<title>' + esc(r.base) + ' · RSI(2) ' + r.live_rsi + ' · ' + pc(r.live_above) + '% ' +
+                             '<title>' + esc(r.base) + (r.basis === 'close' ? T('（收盤）', ' (last close)') : '') + ' · RSI(2) ' + r.live_rsi + ' · ' + pc(r.live_above) + '% ' +
                              T('高於 200 日均', 'vs 200-day') + '</title></circle>';
                         if (lab) g += '<text x="' + lab[0].toFixed(1) + '" y="' + lab[1].toFixed(1) + '" font-size="' + LF +
                                       '" font-weight="700" fill="' + p.t.c + '" pointer-events="none">' + esc(r.base) + '</text>';
@@ -4806,7 +4806,8 @@
                     var c = WOLF.dir(h.pnl_pct || 0);
                     return '<a href="/coin/' + encodeURIComponent(h.base) + '">🟢 <b>' + esc(h.base) + '</b>' +
                         (h.waiting ? T(' 等待進場', ' awaiting entry')
-                                   : ' <b style="color:' + c + '">' + pc(h.pnl_pct, 2) + '%</b> · ' +
+                                   : ' <b style="color:' + c + '">' + pc(h.pnl_pct, 2) + '%</b>' +
+                                     (h.pnl_basis === 'close' ? T('（收盤）', ' (last close)') : '') + ' · ' +
                                      T('第 ', 'day ') + (h.days == null ? '—' : Math.ceil(h.days)) + '/' + h.max_days + T(' 天', '')) +
                         (h.exit_above ? ' · ' + T('收盤 > ', 'exits on a close > ') + px(h.exit_above) + T(' 出場', '') : '') + '</a>';
                 }).join('') + '</div>';
@@ -5030,13 +5031,19 @@
                         }).join('') + '</div></details>' : '') +
                     '</div>';
                 var stale = d.readings_ts && (Date.now() / 1000 - d.readings_ts > 36 * 3600);
-                BODY.innerHTML = s9strip(d.s9) + hero + held(d.held) +
+                // No live price: say so at the TOP, with the close the board is
+                // using instead — at the bottom it read as a broken card.
+                var rt = d.readings_ts ? new Date(d.readings_ts * 1000) : null;
+                var noLive = !d.px_live ? '<div class="ws-note" style="color:' + WOLF.amber + ';margin:0 0 10px">⚠ ' +
+                    T('即時價格暫時讀不到 —— 以下用最後日收盤計算', 'Live prices are unavailable — placed by the last daily close') +
+                    (rt ? '（' + (rt.getMonth() + 1) + '/' + rt.getDate() + ' ' + String(rt.getHours()).padStart(2, '0') + ':' + String(rt.getMinutes()).padStart(2, '0') + '）' : '') +
+                    '</div>' : '';
+                BODY.innerHTML = s9strip(d.s9) + hero + noLive + held(d.held) +
                     '<div class="ws-grid"><div class="ws-colL"><div class="ws-a">' + radar(rows) + '</div><div class="ws-c"></div></div>' +
                     '<div class="ws-colR"><div class="ws-b">' + list + '</div>' +
                     '<div class="ws-d">' + recentBox(d.recent) + oddsBox(d.odds_table, d.odds) + curveBox() + '</div></div></div>' +
                     evidence(d.record, d.odds) +
-                    (stale ? '<div class="ws-note" style="color:' + WOLF.amber + '">⚠ ' + T('S7 掃描資料超過 36 小時沒更新。', 'The S7 sweep has not updated in over 36 hours.') + '</div>' : '') +
-                    (!d.px_live ? '<div class="ws-note" style="color:' + WOLF.amber + '">⚠ ' + T('讀不到 Bybit 即時價格，距離與機率暫停。', 'No live Bybit prices — distances and odds are paused.') + '</div>' : '');
+                    (stale ? '<div class="ws-note" style="color:' + WOLF.amber + '">⚠ ' + T('S7 掃描資料超過 36 小時沒更新。', 'The S7 sweep has not updated in over 36 hours.') + '</div>' : '');
                 balance();
             }
             /* EQUAL COLUMNS (owner, 2026-09-27: "let both side same height").

@@ -54,6 +54,16 @@ WATCH_TUNNEL = os.getenv("WATCHDOG_WATCH_TUNNEL", "false").strip().lower() \
 # Public DNS gives the relay IPs; each is forced with --resolve.
 PUBLIC_KEY = "public_url"
 PUBLIC_LABEL = "對外網址（Tailscale Funnel）"
+# 🔑 The Bybit API key (2026-10-05): it expired at 14:43 and nothing said so —
+# the owner found out eight hours later, from a board that looked broken. Its
+# account call is checked every KEY_CHECK_SEC; only a refusal OF THE KEY counts.
+BYBIT_KEY = "bybit_key"
+BYBIT_LABEL = "Bybit API 金鑰"
+WATCH_BYBIT_KEY = bool(os.getenv("BYBIT_API_KEY")) and os.getenv(
+    "WATCHDOG_WATCH_BYBIT_KEY", "true").strip().lower() not in ("0", "false", "no")
+KEY_CHECK_SEC = int(os.getenv("WATCHDOG_KEY_CHECK_SEC", "1800"))
+_KEY_REFUSALS = (("33004", "已過期"), ("expired", "已過期"), ("10003", "無效"),
+                 ("10004", "簽章被拒"), ("10005", "權限不足"))
 # ONE command on purpose. The two-step form was pasted as
 # "./tailscale.sh off && on" on 2026-08-05 — the second half was not a command,
 # so the public URL went from intermittently down to fully down. An alert that
@@ -465,6 +475,19 @@ def stale_feeds(now: float, base: str = None) -> list:
     return out
 
 
+def bybit_key_problem() -> str:
+    """'' when the keyed Bybit client answers an account call, else why not, in
+    words. A network error or a Bybit outage is NOT "your key expired" and must
+    never be reported as one — only Bybit's own refusal codes count."""
+    try:
+        import strategy3_exec as X
+        X.keyed().fetch_balance()
+        return ""
+    except Exception as exc:  # noqa: BLE001
+        msg = str(exc)
+        return next((why for code, why in _KEY_REFUSALS if code in msg), "")
+
+
 def _phone(stage: str, name: str, since: float = None, **kw) -> None:
     """📲 The same alert to the owner's phone, in words (phone_notes): WHAT
     stopped, WHEN, and what is already being done — and on recovery, for how
@@ -548,6 +571,16 @@ def _tick(self_name: str) -> list:
                 strikes = 0
             state["public_strikes"] = strikes
 
+    key_why = ""
+    if WATCH_BYBIT_KEY:
+        ks = state.get("bybit_key") or {}
+        if now - float(ks.get("ts") or 0) >= KEY_CHECK_SEC:
+            ks = {"ts": now, "why": bybit_key_problem()}
+            state["bybit_key"] = ks
+        key_why = ks.get("why") or ""
+        if key_why:
+            down = [*down, BYBIT_KEY]
+
     import telegram_utils
     alerted = []
     last_alert = state.get("last_alert") or {}
@@ -571,6 +604,8 @@ def _tick(self_name: str) -> list:
     state["public_fix"] = attempts
 
     def _label(name):
+        if name == BYBIT_KEY:
+            return BYBIT_LABEL
         if name in FEEDS:
             return FEEDS[name][3]
         return EXPECTED.get(name, PUBLIC_LABEL if name == PUBLIC_KEY else TUNNEL_LABEL)
@@ -588,6 +623,10 @@ def _tick(self_name: str) -> list:
             telegram_utils.send_message(
                 public_alert_text(pub, fix, fixing=fixing, attempts=len(attempts))
                 if name == PUBLIC_KEY and pub else
+                (f"🔑 Bybit API 金鑰{key_why}：下單、帳戶頁、跟單都停了 —— 訊號和看板照常"
+                 f"（公開行情不需要金鑰）。\n修復：Bybit → API 管理 建新金鑰（綁定這台 Mac 的 IP "
+                 f"就不會過期）→ 更新 app/.env 的 BYBIT_API_KEY / BYBIT_API_SECRET → 重啟。")
+                if name == BYBIT_KEY else
                 f"🚨 看門狗: {name} ({_label(name)}) 已停止運行!\n重啟:  {fix}",
                 force=True, channel="private")
             print(f"[watchdog] ALERT: {name} is down")
@@ -615,7 +654,8 @@ def _tick(self_name: str) -> list:
     # 運行" for a tunnel that had been retired, at the moment its check was
     # disabled. Unwatched names leave the state silently.
     watched = (set(EXPECTED) | set(FEEDS) | ({TUNNEL_KEY} if WATCH_TUNNEL else set())
-               | ({PUBLIC_KEY} if WATCH_PUBLIC else set()))
+               | ({PUBLIC_KEY} if WATCH_PUBLIC else set())
+               | ({BYBIT_KEY} if WATCH_BYBIT_KEY else set()))
     for name in sorted(was_down - set(down)):
         if name not in watched:
             last_alert.pop(name, None)

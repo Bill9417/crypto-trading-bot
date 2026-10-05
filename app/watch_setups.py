@@ -101,8 +101,12 @@ def _bucket(kind: str, v: float, edges: list) -> str:
 
 
 def _row(r: dict, live, odds: dict) -> dict:
-    """One coin against the rule. `live` may be None — then every live field
-    is None too, never a copy of the last close pretending to be live."""
+    """One coin against the rule. `live` may be None — then `live` stays None
+    and the row is placed by its LAST DAILY CLOSE instead, saying so in
+    `basis` ("live" | "close"). It was every field None: on 2026-10-05 the
+    Bybit key expired, every price call failed, and the board drew an empty
+    chart and 0 / 0 / 0 with the explanation at the very bottom — it looked
+    broken rather than labelled."""
     close = r.get("close")
     fb, fl = r.get("fire_below"), r.get("floor")
     vol = r.get("vol20")
@@ -115,15 +119,21 @@ def _row(r: dict, live, odds: dict) -> dict:
         "need_pct": None, "z1": None, "z": None, "in_band": False,
         "floor_pct": None, "path": [], "odds": None,
         "trend": bool(close and r.get("sma") and close > r["sma"]),
+        "basis": "live" if live else "close",
     }
-    if not (live and close and fb and fl and vol and r.get("au") is not None):
+    if not (close and fb and fl and vol and r.get("au") is not None):
         return out
-    px = live
-    out["live_rsi"] = round(S7.live_rsi(close, r["au"], r["ad"], px), 1)
-    # the SMA200 as it would stand if today closed here — it includes px
-    sma_now = (fl * (S7.SMA_TREND - 1) + px) / S7.SMA_TREND
-    out["live_above"] = round((px - sma_now) / sma_now * 100.0, 2)
-    out["trend"] = px > sma_now
+    px = live or close
+    if live:
+        out["live_rsi"] = round(S7.live_rsi(close, r["au"], r["ad"], px), 1)
+        # the SMA200 as it would stand if today closed here — it includes px
+        sma_now = (fl * (S7.SMA_TREND - 1) + px) / S7.SMA_TREND
+        out["live_above"] = round((px - sma_now) / sma_now * 100.0, 2)
+        out["trend"] = px > sma_now
+    else:
+        # the reading's OWN numbers at that close — not a live estimate
+        out["live_rsi"] = r.get("rsi")
+        out["live_above"] = r.get("above_pct")
     out["floor_pct"] = round((fl - px) / px * 100.0, 2)
     if out["reachable"]:
         out["in_band"] = fl < px < fb
@@ -183,12 +193,13 @@ def _held(prices: dict, readings: dict) -> list:
         rd = readings.get(base) or {}
         live = prices.get(rd.get("sym")) if rd else None
         entry = r.get("entry")
+        px = live or rd.get("close")             # last daily close when there is no live price
         out.append({
             "base": base, "entry": entry, "fired_ts": r.get("fired_ts"),
             "entry_ts": r.get("entry_ts"), "waiting": entry is None,
-            "live": live,
-            "pnl_pct": (round((live - entry) / entry * 100.0, 2)
-                        if (live and entry) else None),
+            "live": live, "pnl_basis": "live" if live else "close",
+            "pnl_pct": (round((px - entry) / entry * 100.0, 2)
+                        if (px and entry) else None),
             "exit_above": rd.get("exit_above"),
             "days": (round((time.time() - r["entry_ts"]) / 86400.0, 1)
                      if r.get("entry_ts") else None),

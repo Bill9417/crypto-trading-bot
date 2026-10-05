@@ -59,17 +59,60 @@ def is_live() -> bool:
     return bool(config.LIVE_TRADING and keys_present())
 
 
-def client():
+# ── one handle, two connections (2026-10-05) ─────────────────────────────────
+# The Bybit API key expired at 14:43 that day (retCode 33004 "Your api key has
+# expired"), and the keyed client refused even PUBLIC calls with it: the S5
+# sweep and settles, the Bybit zone sweep, the S7/👑 boards' live prices, and —
+# at the next daily close — S7/S9's own daily data all stopped together. Public
+# market data never needed the key. client() is now one handle over two
+# connections: account actions (balance, orders, positions, private_*) go to
+# the keyed client, everything else to a client with NO key — so a key that
+# expires can only stop trading, never the signals or the boards.
+_public = None
+_PRIVATE_PREFIXES = (
+    "private", "create", "cancel", "edit", "set_", "add_margin", "reduce_margin",
+    "close_", "withdraw", "transfer", "borrow", "repay", "fetch_balance",
+    "fetch_position", "fetch_order", "fetch_open", "fetch_closed", "fetch_my",
+    "fetch_ledger", "fetch_deposit", "fetch_withdraw", "fetch_leverage",
+    "fetch_trading_fee", "fetch_margin", "fetch_account", "fetch_borrow",
+)
+
+
+def keyed():
+    """The client WITH the key — account actions only."""
     global _client
     if _client is None:
-        _client = ccxt.bybit({
+        c = ccxt.bybit({
             "apiKey": os.getenv("BYBIT_API_KEY", ""),
             "secret": os.getenv("BYBIT_API_SECRET", ""),
             "enableRateLimit": True,
             "options": {"defaultType": "swap"},
         })
-        _client.load_markets()
+        c.load_markets()
+        _client = c
     return _client
+
+
+def public():
+    """A client with NO key — tickers, candles, funding prints, markets."""
+    global _public
+    if _public is None:
+        c = ccxt.bybit({"enableRateLimit": True, "options": {"defaultType": "swap"}})
+        c.load_markets()
+        _public = c
+    return _public
+
+
+class _Bybit:
+    def __getattr__(self, name):
+        return getattr(keyed() if name.startswith(_PRIVATE_PREFIXES) else public(), name)
+
+
+_HANDLE = _Bybit()
+
+
+def client():
+    return _HANDLE
 
 
 def qty_for(price: float, margin: float, leverage: int,
