@@ -255,3 +255,15 @@ the same hours, net of a 0.31% round trip:
 
 More agreement is WORSE — every engine fires after a move, so agreement marks
 a coin that already ran. 共振 is lateness, not confirmation.
+
+## A third leg for 👑: gold (2026-10-07)
+
+`third_leg_20261007.py`, pre-registered. S9 + S6 + gold, 1/3 each, monthly:
+
+    👑 now (S9 + S6)        +21.3%/yr  MDD -22.5%  Sharpe 1.07
+    + gold, S9's trend rule +17.1%/yr  MDD -16.6%  Sharpe 1.17   PASSES
+    + gold held             +19.5%/yr  MDD -18.8%  Sharpe 1.27   PASSES
+
+Gold moves with neither leg (correlation 0.00-0.17), so drawdowns fall — but
+gold alone LOST 2011-2018 (trend -4.8%/yr, held -4.1%/yr, MDD -42%). It is a
+diversifier whose return is the gold regime's, not an edge.
