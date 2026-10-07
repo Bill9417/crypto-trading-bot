@@ -113,3 +113,35 @@ def test_the_phone_note_names_the_fix():
     import phone_notes
     t = phone_notes.down_texts("bybit_key", 0)
     assert "Bybit" in t["zh"][0] and ".env" in t["zh"][1] and ".env" in t["en"][1]
+
+
+def test_a_restarted_watchdog_rechecks_the_key_at_once(wd, monkeypatch):
+    """The owner renews the key and restarts: a result from before the restart
+    is about the OLD key and must not hold the recovery back for 30 minutes."""
+    calls = []
+    monkeypatch.setattr(W, "KEY_CHECK_SEC", 1800)
+    monkeypatch.setattr(W, "bybit_key_problem", lambda: calls.append(1) or "")
+    W.tick("strategy2_scanner.py")                      # this process's first check
+    st = json.loads(wd["state"].read_text())
+    st["bybit_key"] = {"ts": st["bybit_key"]["ts"], "why": "已過期"}   # as an old process left it
+    wd["state"].write_text(json.dumps(st))
+    monkeypatch.setattr(W, "_STARTED", st["bybit_key"]["ts"] + 1)    # …and then a restart
+    W.tick("strategy2_scanner.py")
+    assert len(calls) == 2 and json.loads(wd["state"].read_text())["bybit_key"]["why"] == ""
+
+
+def test_the_key_reminder_is_twice_a_day_not_hourly(wd, monkeypatch):
+    W.tick("strategy2_scanner.py")
+    key_msgs = lambda: [m for m in wd["sent"] if "Bybit API 金鑰" in m]   # noqa: E731
+    assert len(key_msgs()) == 1
+    st = json.loads(wd["state"].read_text())
+    st["last_alert"]["bybit_key"] -= 2 * 3600                          # two hours on
+    wd["state"].write_text(json.dumps(st))
+    W.tick("strategy2_scanner.py")
+    assert len(key_msgs()) == 1, "an hourly reminder for something only the owner can fix"
+    st = json.loads(wd["state"].read_text())
+    st["last_alert"]["bybit_key"] -= 11 * 3600                         # thirteen hours on
+    wd["state"].write_text(json.dumps(st))
+    W.tick("strategy2_scanner.py")
+    assert len(key_msgs()) == 2
+    assert wd["phone"] == [("down", "bybit_key")], "the phone still hears once"

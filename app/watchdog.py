@@ -62,6 +62,14 @@ BYBIT_LABEL = "Bybit API 金鑰"
 WATCH_BYBIT_KEY = bool(os.getenv("BYBIT_API_KEY")) and os.getenv(
     "WATCHDOG_WATCH_BYBIT_KEY", "true").strip().lower() not in ("0", "false", "no")
 KEY_CHECK_SEC = int(os.getenv("WATCHDOG_KEY_CHECK_SEC", "1800"))
+# A key only the owner can renew does not need an hourly Telegram: 2026-10-05
+# → 10-07 it sent 33 of them. Twice a day is a reminder; the phone hears once.
+KEY_ALERT_COOLDOWN_SEC = int(os.getenv("WATCHDOG_KEY_ALERT_COOLDOWN_SEC", str(12 * 3600)))
+# A result checked by an EARLIER process may be about an old key: the owner
+# renews the key and restarts — exactly when he wants to hear it works.
+# 2026-10-07: last check 12:34:32 with the old key, restart at 12:35:31, and
+# the recovery would have waited until 13:04.
+_STARTED = time.time()
 _KEY_REFUSALS = (("33004", "已過期"), ("expired", "已過期"), ("10003", "無效"),
                  ("10004", "簽章被拒"), ("10005", "權限不足"))
 # ONE command on purpose. The two-step form was pasted as
@@ -574,7 +582,7 @@ def _tick(self_name: str) -> list:
     key_why = ""
     if WATCH_BYBIT_KEY:
         ks = state.get("bybit_key") or {}
-        if now - float(ks.get("ts") or 0) >= KEY_CHECK_SEC:
+        if now - float(ks.get("ts") or 0) >= KEY_CHECK_SEC or float(ks.get("ts") or 0) < _STARTED:
             ks = {"ts": now, "why": bybit_key_problem()}
             state["bybit_key"] = ks
         key_why = ks.get("why") or ""
@@ -611,7 +619,8 @@ def _tick(self_name: str) -> list:
         return EXPECTED.get(name, PUBLIC_LABEL if name == PUBLIC_KEY else TUNNEL_LABEL)
 
     for name in down:
-        if now - last_alert.get(name, 0) >= ALERT_COOLDOWN_SEC:
+        cooldown = KEY_ALERT_COOLDOWN_SEC if name == BYBIT_KEY else ALERT_COOLDOWN_SEC
+        if now - last_alert.get(name, 0) >= cooldown:
             last_alert[name] = now
             alerted.append(name)
             fix = (TUNNEL_FIX if name == TUNNEL_KEY else
