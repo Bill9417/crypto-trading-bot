@@ -267,3 +267,15 @@ a coin that already ran. 共振 is lateness, not confirmation.
 Gold moves with neither leg (correlation 0.00-0.17), so drawdowns fall — but
 gold alone LOST 2011-2018 (trend -4.8%/yr, held -4.1%/yr, MDD -42%). It is a
 diversifier whose return is the gold regime's, not an edge.
+
+## "Can it earn a lot?" — size vs risk on 👑 (2026-10-07)
+
+`sizing_20261007.py`: leverage 1/1.5/2/3x on 👑, financing 8%/yr on the
+borrowed part, 5,000 five-year futures from its own 3-month blocks.
+
+    1.0x  +21%/yr  MDD -23%  P(-50% in 5y)  0%  bad-10% path x1.31
+    1.5x  +26%     -36%                       7%                x1.15
+    2.0x  +30%     -48%                      34%                x0.99
+    3.0x  +34%     -68%                      89%                x0.65
+
+Size buys a few % a year and multiplies the crash odds.
