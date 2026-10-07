@@ -11,6 +11,7 @@ Parity with pine/indicators/CVD_Divergence_PRO.pine is asserted against the
 .pine FILE, because this repo has twice shipped a Python mirror that drifted
 from the chart it claimed to reproduce.
 """
+import inspect
 import os
 import re
 import sys
@@ -309,3 +310,43 @@ def test_agreement_is_never_presented_as_edge():
         "the chart marks agreement without saying what it is not"
     assert "-0.171R" in c or "−0.171R" in c, \
         "the measured CVD gate result is not stated"
+
+
+def test_agreement_is_the_same_pair_of_pivots():
+    """Both sources are tested on the SAME price pivots, so ⭐ must mean both
+    judged the same two swings. A bar window paired RSI's verdict on one swing
+    with CVD's on another at any setting above the pivot lookback."""
+    c = _combo()
+    assert re.search(r"bothBull\s*=\s*rsiBull and cvdBull\s*$", c, re.M)
+    assert re.search(r"bothBear\s*=\s*rsiBear and cvdBear\s*$", c, re.M)
+    assert "conBars" not in c
+
+
+def test_nothing_is_decided_on_the_forming_bar():
+    """A pivot on the live bar can vanish on its next tick; both sides of
+    f_div must wait for the close."""
+    c = _combo()
+    assert c.count("gate and barstate.isconfirmed") == 2
+    assert re.search(r"squeezeStart\s*=\s*squeeze and not squeeze\[1\] and "
+                     r"barstate\.isconfirmed", c)
+    assert "alertcondition(squeezeStart," in c
+    assert "alertcondition(squeeze," not in c, "squeeze alert repeats every bar"
+
+
+def test_cvd_is_silent_until_the_detrend_has_warmed_up():
+    """Mirrors the max(n // 4, 20) floor in cvd.reading(): before it, the
+    'detrended' series is still mostly the raw drifting sum."""
+    c = _combo()
+    assert "math.max(math.floor(detrendLen / 4), 20)" in c
+    assert "f_div(cvdOsc, cvdLive," in c
+    assert "showCvd and cvdLive" in c
+    src = inspect.getsource(C.reading)
+    assert "max(n // 4, 20)" in src, "cvd.py's warm-up floor moved; re-mirror it"
+
+
+def test_intrabar_timeframe_never_exceeds_the_chart():
+    """security_lower_tf errors on a timeframe above the chart's, and a fixed
+    1m under a daily chart runs out of intrabar history almost at once."""
+    c = _combo()
+    assert 'ltf == "" ? "1"' not in c, "Auto is hardcoded to 1m again"
+    assert "timeframe.in_seconds(ltfMode) > tfSec ? timeframe.period" in c

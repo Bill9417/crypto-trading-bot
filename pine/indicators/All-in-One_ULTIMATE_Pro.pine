@@ -13,7 +13,7 @@
 //
 //  ★ CLEAN CHART MODE (① Modules, default ON) — one switch that hides the
 //    visual noise so the S/R zones and trend are readable: EMA 50/100,
-//    Tunnel 2, SMC structure lines, order blocks, and FVG. Surplus trendlines
+//    SMC internal structure lines, order blocks, and FVG. Surplus trendlines
 //    are DIMMED, not deleted. CALCULATIONS ARE UNCHANGED — the Confidence
 //    Meter score is identical with it on or off (this is now true; see v2 note 2).
 //
@@ -65,6 +65,61 @@
 //     box, or SMC zone into the wrong pane. Same asset-agnostic volume
 //     normalization as Sykes_Vegas_Tunnel_Pro.pine's v2 fix — see its section
 //     13 for the full reasoning.
+// ════════════════════════════════════════════════════════════════════════════
+//  WHAT CHANGED IN v5 — what was drawn, measured or alerted that wasn't true
+//
+//  1. TRENDLINES WERE STORED WITH THE WRONG ANCHOR AND SLOPE. The pivot arrays
+//     hold the bar a pivot was CONFIRMED (pivot + Pivot Period), but the price
+//     belongs to the pivot bar itself. The drawn line was right on its first
+//     bar; the stored model used the confirmation bar as its anchor, which made
+//     its slope steeper than the drawn line. From the next bar on, every
+//     set_xy2 bent the line toward the wrong price, and breaks were tested
+//     against that wrong price. Now anchored at the pivot bar.
+//  2. "TL ×N" COUNTED BARS, NOT TOUCHES. Five bars drifting along the line
+//     read as five tests. A touch now counts once per visit to the band.
+//     Cap-retired lines also kept printing "TL ×N" as if live; now cleared.
+//  3. S/R ZONES CLASSIFIED BY THE MIDPOINT, NOT THE ZONE. A break made through
+//     a close INSIDE the zone was logged as "the zone held", and an absorb that
+//     moved the anchor could still log a break that never happened. Each zone
+//     now remembers the side price last CLOSED OUTSIDE it: leaving on the
+//     other side is a break, returning to the same side is a touch, and an
+//     anchor move re-seats that side instead of counting as a break. A zero-
+//     volume pivot also turned the volume-weighted anchor into 0/0 = na
+//     forever; that now falls back to an equal-weight mean.
+//  4. FVG LEAKED THE FUTURE. With 'FVG Timeframe' above the chart, it read the
+//     CURRENT higher-timeframe bar's high/low with lookahead_on — on history,
+//     the whole future candle. It now reads the last CLOSED three candles. Its
+//     auto-threshold also averaged higher-timeframe bodies over CHART bars.
+//  5. SMC: order blocks and FVGs were removed from an array while a for-in
+//     loop walked it (the defect v3 fixed for MSB boxes); mitigated order-block
+//     boxes stayed drawn because unused boxes were never cleared; the
+//     confluence filter compared the upper wick to min(close, open − low)
+//     instead of the lower wick; Clean Chart Mode did NOT hide internal
+//     structure lines although it said so; in Historical mode structure/EQ
+//     drawings grew without bound and evicted live trendlines through Pine's
+//     object cap; Color Candles painted "no structure yet" as bearish.
+//  6. NOTHING DECIDED ON A FORMING BAR. Trendline creation and breaks, S/R
+//     touches/breaks, SMC alerts, the legacy zone alert() and the Sykes
+//     BUY/SELL now finalize at bar close. Sykes also obeys "Confirm Signals
+//     on Bar Close", which it ignored, and hiding its markers no longer
+//     silences its alerts or changes its state machine.
+//  7. A SCORE ON A SLIVER OF ITS BASIS. With other factors abstaining, SMC
+//     alone (25 of 100) could drive the score to 0 or 100 and fire signals and
+//     High-Confidence alerts. 'Min Basis' (default 60) now gates both, and the
+//     panel says so instead of printing LONG/SHORT.
+//  8. MISSING READINGS SHOWN AS READINGS: the Trend row printed a red "Below
+//     200" before the EMA existed (and said 200 whatever the input); Active TL
+//     printed 0 with the module off; relative volume defaulted to 1.0 ("exactly
+//     average") with no volume feed; a Sykes row printed 中性 before its tunnel
+//     existed. Each now says it has no data.
+//  9. MTF PANEL: weights were 30/25/20/15/10 while claiming to score "the same
+//     way" as the meter (whose price factors are 20/15/15/10/10) — it now uses
+//     the meter's weights; each row shows its basis when partial; "untouched"
+//     levels now really drop a level once price closes through it; rows below
+//     the chart timeframe no longer vote in Align; negative distances print
+//     as −1.2%, not a mixed-sign string.
+//  10. The MEASURED block and per-factor numbers are labelled as what they are:
+//     a static lab result (25 perps, 15m, 12h forward), not a live reading.
 // ════════════════════════════════════════════════════════════════════════════
 //  WHAT CHANGED IN v3 — the abstain rule, finished
 //
@@ -426,6 +481,7 @@ showInternalBearInput = input.string(ALL, 'Bearish', group=gI, inline='ibear', o
 internalBearColorInput = input(RED, '', group=gI, inline='ibear')
 internalFilterConfluenceInput = input(false, 'Confluence Filter', group=gI)
 internalStructureSize = input.string(TINY, 'Internal Label Size', group=gI, options=[TINY,SMALL,NORMAL])
+smcKeepInput = input.int(40, 'Historical: drawings kept', group=gI, minval=5, maxval=80, tooltip="In Historical mode every structure break and equal high/low used to draw a new line and label that was never deleted. They filled the script's object budget, and Pine then evicted the OLDEST objects of that type — live trendlines among them. Only the newest this-many SMC structure/EQ drawings are now kept.")
 
 showStructureInput = input(false, 'Show Swing Structure', group=gW)
 showSwingBullInput = input.string(ALL, 'Bullish', group=gW, inline='bull', options=[ALL,BOS,CHOCH])
@@ -512,6 +568,7 @@ type TLine
     bool   isUp
     bool   broken
     bool   capped     // retired by the active-line cap, not broken by price
+    bool   touching   // v5: was the previous bar inside the touch band
 
 f_priceAt2(float basePrice, float slope, int baseBar, int targetBar) =>
     basePrice + slope * (targetBar - baseBar)
@@ -532,9 +589,14 @@ add_to_array(apointer1, apointer2, val) =>
     array.pop(apointer1)
     array.pop(apointer2)
 
-if not na(ph)
+// v5: pivots, line creation and breaks are decided on CLOSED bars only. On the
+// forming bar the rightmost confirmation bar is still moving, so a pivot — and
+// a line built on it — could appear and vanish within one candle.
+tlConf = barstate.isconfirmed
+
+if not na(ph) and tlConf
     add_to_array(tval, tpos, ph)
-if not na(pl)
+if not na(pl) and tlConf
     add_to_array(bval, bpos, pl)
 
 f_priceAt(TLine t, int bidx) =>
@@ -567,6 +629,9 @@ f_retire_oldest(bool isUp) =>
                 line.set_extend(t.ln, extend.none)
                 line.set_style(t.ln, line.style_dotted)
                 line.set_color(t.ln, color.new(t.isUp ? utcol : dtcol, 60))
+                // v5: a retired line is not live; its "TL ×N" tag said it was
+                if not na(t.lb)
+                    label.set_text(t.lb, "")
                 cnt -= 1
                 retired := true
                 break
@@ -595,8 +660,8 @@ f_prune_broken() =>
     0
 
 starttime = timestamp(startyear, startmonth, startday, 0, 0, 0)
-newPivotUp   = not na(pl)
-newPivotDown = not na(ph)
+newPivotUp   = not na(pl) and tlConf
+newPivotDown = not na(ph) and tlConf
 
 if time >= starttime and showTL and newPivotUp
     uv1 = 0.0
@@ -637,12 +702,17 @@ if time >= starttime and showTL and newPivotUp
                         foundUp := true
                         break
     if up1 != 0 and up2 != 0
-        slopeU = (uv1 - uv2) / (up1 - up2)
-        if not f_already_exists(slopeU, up2, true)
-            endP = f_priceAt2(uv2, slopeU, up2, bar_index)
-            newln = line.new(up2 - prd, uv2, bar_index, endP, color=utcol, width=tlBaseWidth, extend=extend.right, force_overlay=true)
+        // v5 FIX: bpos holds the CONFIRMATION bar; the price uv2 belongs to
+        // the pivot bar, prd bars earlier. Anchoring the model at up2 gave it
+        // a steeper slope than the drawn line, so from the next bar on the
+        // line was bent toward — and breaks tested against — the wrong price.
+        upPv   = up2 - prd
+        slopeU = (uv1 - uv2) / (up1 - upPv)
+        if not f_already_exists(slopeU, upPv, true)
+            endP = f_priceAt2(uv2, slopeU, upPv, bar_index)
+            newln = line.new(upPv, uv2, bar_index, endP, color=utcol, width=tlBaseWidth, extend=extend.right, force_overlay=true)
             newlb = (showTLlabels and not hideText) ? label.new(bar_index, endP, "TL ×2", style=label.style_label_left, color=color.new(color.black, 100), textcolor=utcol, size=size.tiny, force_overlay=true) : na
-            array.push(tlines, TLine.new(newln, newlb, slopeU, uv2, up2, 2, true, false, false))
+            array.push(tlines, TLine.new(newln, newlb, slopeU, uv2, upPv, 2, true, false, false, false))
             f_retire_oldest(true)
 
 if time >= starttime and showTL and newPivotDown
@@ -680,12 +750,14 @@ if time >= starttime and showTL and newPivotDown
                         foundDn := true
                         break
     if dp1 != 0 and dp2 != 0
-        slopeD = (dv1 - dv2) / (dp1 - dp2)
-        if not f_already_exists(slopeD, dp2, false)
-            endP = f_priceAt2(dv2, slopeD, dp2, bar_index)
-            newln = line.new(dp2 - prd, dv2, bar_index, endP, color=dtcol, width=tlBaseWidth, extend=extend.right, force_overlay=true)
+        // v5 FIX — mirror of the up-trend anchor fix above.
+        dnPv   = dp2 - prd
+        slopeD = (dv1 - dv2) / (dp1 - dnPv)
+        if not f_already_exists(slopeD, dnPv, false)
+            endP = f_priceAt2(dv2, slopeD, dnPv, bar_index)
+            newln = line.new(dnPv, dv2, bar_index, endP, color=dtcol, width=tlBaseWidth, extend=extend.right, force_overlay=true)
             newlb = (showTLlabels and not hideText) ? label.new(bar_index, endP, "TL ×2", style=label.style_label_left, color=color.new(color.black, 100), textcolor=dtcol, size=size.tiny, force_overlay=true) : na
-            array.push(tlines, TLine.new(newln, newlb, slopeD, dv2, dp2, 2, false, false, false))
+            array.push(tlines, TLine.new(newln, newlb, slopeD, dv2, dnPv, 2, false, false, false, false))
             f_retire_oldest(false)
 
 var bool tlBrokeUp = false
@@ -693,7 +765,9 @@ var bool tlBrokeDown = false
 tlBrokeUp := false
 tlBrokeDown := false
 
-if showTL and array.size(tlines) > 0
+// v5: evaluated on the CLOSED bar — the alert says "closed through", and a
+// break decided on the forming bar's live close could fire and then unfire.
+if showTL and array.size(tlines) > 0 and tlConf
     tol = close * touchTolPct / 100
     for t in tlines
         if not t.broken
@@ -716,9 +790,11 @@ if showTL and array.size(tlines) > 0
                     label.set_text(t.lb, "")
             else
                 touched = t.isUp ? (low <= lvl + tol and low >= lvl - tol) : (high >= lvl - tol and high <= lvl + tol)
-                if touched
+                // v5: one touch per VISIT to the band, not one per bar spent in it
+                if touched and not t.touching
                     t.touches += 1
                     line.set_width(t.ln, math.min(tlBaseWidth + 2, tlBaseWidth + int(math.floor(t.touches / 2))))
+                t.touching := touched
                 line.set_xy2(t.ln, bar_index, lvl)
                 if not na(t.lb)
                     label.set_xy(t.lb, bar_index, lvl)
@@ -794,7 +870,7 @@ type SRZone
     box    bx
     label  lb
     float  anchor
-    float  prevAnchor   // v2: the anchor as it stood LAST bar — see note 5
+    int    side         // v5: +1 / -1 = the side price last CLOSED OUTSIDE the zone
     float  halfH
     float  volSum
     int    pivots
@@ -802,6 +878,7 @@ type SRZone
     int    breaks
     int    lastActive
     int    bornBar
+    int    movedBar     // v5: last bar the anchor moved; no classification on it
 
 var array<SRZone> srZones = array.new<SRZone>()
 srAtr = ta.atr(50)
@@ -855,10 +932,17 @@ f_srAbsorb(float price, float vol) =>
             best  := i
     if best >= 0
         SRZone hit = srZones.get(best)
-        hit.anchor := (hit.anchor * hit.volSum + price * vol) / (hit.volSum + vol)
+        // v5: a zero-volume pivot absorbing into a zero-volume zone was 0/0,
+        // which made the anchor na for the rest of the run. Equal weights then.
+        float den = hit.volSum + vol
+        hit.anchor := den > 0 ? (hit.anchor * hit.volSum + price * vol) / den : (hit.anchor * hit.pivots + price) / (hit.pivots + 1)
         hit.volSum += vol
         hit.pivots += 1
         hit.lastActive := bar_index
+        // v5: the zone moved. Re-seat the side from where price actually is,
+        // rather than letting the move itself register as a break next bar.
+        hit.side := close > hit.anchor ? 1 : -1
+        hit.movedBar := bar_index
     best >= 0
 
 f_srSpawn(float price, float vol) =>
@@ -866,7 +950,7 @@ f_srSpawn(float price, float vol) =>
         float halfH = srHeightMult * srAtrSafe / 2
         box bx = box.new(bar_index - srLen, price + halfH, bar_index + 15, price - halfH, border_width=1, bgcolor=color.new(color.gray, 85), border_color=color.new(color.gray, 60), force_overlay=true)
         label lb = srShowLabels and not hideText ? label.new(bar_index + 15, price, "", style=label.style_label_left, color=color.new(color.black, 100), textcolor=color.gray, size=size.tiny, force_overlay=true) : label(na)
-        srZones.push(SRZone.new(bx, lb, price, price, halfH, vol, 1, 0, 0, bar_index, bar_index))
+        srZones.push(SRZone.new(bx, lb, price, close > price ? 1 : -1, halfH, vol, 1, 0, 0, bar_index, bar_index, bar_index))
 
 srPh = ta.pivothigh(srLen, srLen)
 srPl = ta.pivotlow(srLen, srLen)
@@ -875,11 +959,14 @@ srTouch   = false
 srBreakUp = false
 srBreakDn = false
 
+srConf = barstate.isconfirmed
+
 if showSR
-    if not na(srPh)
+    // v5: pivots are only real once the bar that confirms them has closed
+    if not na(srPh) and srConf
         if not f_srAbsorb(srPh, nz(volume[srLen], 1))
             f_srSpawn(srPh, nz(volume[srLen], 1))
-    if not na(srPl)
+    if not na(srPl) and srConf
         if not f_srAbsorb(srPl, nz(volume[srLen], 1))
             f_srSpawn(srPl, nz(volume[srLen], 1))
 
@@ -899,26 +986,27 @@ if showSR
         SRZone z = srZones.get(zi)
         float zTop = z.anchor + z.halfH
         float zBot = z.anchor - z.halfH
-        // v2 FIX (note 5): prevSide must be measured against the anchor as it
-        // stood LAST bar. The anchor moves when a swing is absorbed, so
-        // comparing close[1] to the freshly-moved anchor could flip the
-        // recorded side and log a break that never happened — and two of those
-        // retire the zone. Detection is also skipped on the zone's birth bar,
-        // where the "previous side" predates the zone's existence.
-        bool live = bar_index > z.bornBar
-        int prevSide = close[1] > z.prevAnchor ? 1 : -1
-        int currSide = close    > z.anchor     ? 1 : -1
-        bool closedOutside = close > zTop or close < zBot
-        if live and currSide != prevSide and closedOutside
-            // clean break: close flipped sides and ended fully beyond the zone
+        // v5 FIX: classify against the ZONE, not its midpoint. The old test
+        // compared close[1] and close to the anchor, so a break made through a
+        // close INSIDE the zone (above → inside → below) was logged as a touch
+        // — "the zone held" — and an anchor move could still log a break that
+        // never happened. `side` is where price last closed OUTSIDE the zone:
+        // leaving on the other side is a break, returning to it is a touch.
+        // Closed bars only, and never on the bar the zone was born or moved.
+        bool live = srConf and bar_index > z.movedBar
+        int outSide = close > zTop ? 1 : close < zBot ? -1 : 0
+        bool closedOutside = outSide != 0
+        if live and closedOutside and outSide != z.side
+            // clean break: price left the zone on the opposite side it came from
             z.breaks += 1
             z.lastActive := bar_index
-            if currSide == 1
+            z.side := outSide
+            if outSide == 1
                 srBreakUp := true
             else
                 srBreakDn := true
-        else if live and high >= zBot and low <= zTop and currSide == prevSide and closedOutside
-            // touch: the bar entered the zone but closed back out on the same side — the zone held
+        else if live and closedOutside and high >= zBot and low <= zTop
+            // touch: the bar reached into the zone and closed back out on the side it came from — the zone held
             z.touches += 1
             z.lastActive := bar_index
             srTouch := true
@@ -933,7 +1021,7 @@ if showSR
             label.delete(z.lb)
             srZones.remove(zi)
         else
-            bool isSup = currSide == 1
+            bool isSup = z.side == 1
             bool isKey = z.anchor == nearAbove or z.anchor == nearBelow
             color baseCol = isSup ? srSupCol : srResCol
             int s = f_srStrength(z)
@@ -951,7 +1039,6 @@ if showSR
                 label.set_text(z.lb, hideText ? "" : (isSup ? "S ×" : "R ×") + str.tostring(s) + (isKey ? "  " + str.tostring(z.anchor, format.mintick) : ""))
                 label.set_textcolor(z.lb, color.new(baseCol, isKey ? 0 : 45))
                 label.set_size(z.lb, isKey ? size.small : size.tiny)
-            z.prevAnchor := z.anchor      // v2 note 5: remember it for next bar
             zi += 1
 
 // Consolidated 3 → 2 (RE10140 plot-slot budget). Touch and break stay separate
@@ -1030,7 +1117,10 @@ f_sweepBoxes(box_arr, bool bullish, string zoneMsg) =>
                     box.delete(b)
                 array.remove(box_arr, i)
             else if bullish ? close < bTop : close > bBot
-                alert(zoneMsg)
+                // v5: on the closed bar only — it fired on every tick the
+                // forming close spent inside, including bars that closed out
+                if barstate.isconfirmed
+                    alert(zoneMsg)
             else
                 box.set_right(b, bar_index + 10)
     0
@@ -1242,11 +1332,27 @@ startOfNewLeg(int leg) => ta.change(leg) != 0
 startOfBearishLeg(int leg) => ta.change(leg) == -1
 startOfBullishLeg(int leg) => ta.change(leg) == +1
 
+// v5: Historical mode drew a new line + label for every structure break and
+// every EQH/EQL and never deleted one. Keep only the newest smcKeepInput.
+var array<line>  smcLineLog  = array.new<line>()
+var array<label> smcLabelLog = array.new<label>()
+f_smcKeepLine(line l) =>
+    if modeInput == HISTORICAL
+        smcLineLog.push(l)
+        if smcLineLog.size() > smcKeepInput
+            line.delete(smcLineLog.shift())
+f_smcKeepLabel(label l) =>
+    if modeInput == HISTORICAL
+        smcLabelLog.push(l)
+        if smcLabelLog.size() > smcKeepInput
+            label.delete(smcLabelLog.shift())
+
 drawLabel(int labelTime, float labelPrice, string tag, color labelColor, string labelStyle) =>
     var label l_abel = na
     if modeInput == PRESENT
         l_abel.delete()
     l_abel := label.new(chart.point.new(labelTime,na,labelPrice),tag,xloc.bar_time,color=color(na),textcolor=labelColor,style=labelStyle,size=size.small, force_overlay=true)
+    f_smcKeepLabel(l_abel)
 
 drawEqualHighLow(pivot p_ivot, float level, int size, bool equalHigh) =>
     equalDisplay e_qualDisplay = equalHigh ? equalHighDisplay : equalLowDisplay
@@ -1264,6 +1370,8 @@ drawEqualHighLow(pivot p_ivot, float level, int size, bool equalHigh) =>
     labelPosition = math.round(0.5*(p_ivot.barIndex + bar_index - size))
     tag := hideText ? '' : tag
     e_qualDisplay.l_abel := label.new(chart.point.new(na,labelPosition,level), tag, xloc.bar_index, color=color(na), textcolor=equalColor, style=labelStyle, size=equalHighsLowsSizeInput, force_overlay=true)
+    f_smcKeepLine(e_qualDisplay.l_ine)
+    f_smcKeepLabel(e_qualDisplay.l_abel)
 
 getCurrentStructure(int size, bool equalHighLow = false, bool internal = false) =>
     currentLeg = leg(size)
@@ -1314,10 +1422,18 @@ drawStructure(pivot p_ivot, string tag, color structureColor, string lineStyle, 
         l_abel.delete()
     l_ine := line.new(chart.point.new(p_ivot.barTime,na,p_ivot.currentLevel), chart.point.new(time,na,p_ivot.currentLevel), xloc.bar_time, color=structureColor, style=lineStyle, force_overlay=true)
     l_abel := label.new(chart.point.new(na,math.round(0.5*(p_ivot.barIndex+bar_index)),p_ivot.currentLevel), tag, xloc.bar_index, color=color(na), textcolor=structureColor, style=labelStyle, size=labelSize, force_overlay=true)
+    f_smcKeepLine(l_ine)
+    f_smcKeepLabel(l_abel)
 
 deleteOrderBlocks(bool internal = false) =>
     array<orderBlock> orderBlocks = internal ? internalOrderBlocks : swingOrderBlocks
-    for [index,eachOrderBlock] in orderBlocks
+    // v5: walk BACKWARDS by index. Removing during a for-in walk shifted the
+    // next block into the freed slot and skipped it — the defect v3 fixed for
+    // the MSB boxes, still present here.
+    for index = orderBlocks.size() - 1 to 0
+        if orderBlocks.size() == 0
+            break
+        orderBlock eachOrderBlock = orderBlocks.get(index)
         bool crossedOderBlock = false
         if bearishOrderBlockMitigationSource > eachOrderBlock.barHigh and eachOrderBlock.bias == BEARISH
             crossedOderBlock := true
@@ -1353,6 +1469,13 @@ storeOrdeBlock(pivot p_ivot, bool internal = false, int bias) =>
 drawOrderBlocks(bool internal = false) =>
     array<orderBlock> orderBlocks = internal ? internalOrderBlocks : swingOrderBlocks
     orderBlocksSize = orderBlocks.size()
+    // v5: boxes past the live count kept their last coordinates and
+    // extend.right, so a MITIGATED order block stayed on the chart as a live
+    // zone. Hide every pre-allocated box first; live ones are redrawn below.
+    array<box> allBoxes = internal ? internalOrderBlocksBoxes : swingOrderBlocksBoxes
+    for bx in allBoxes
+        bx.set_bgcolor(color.new(color.black, 100))
+        bx.set_border_color(color.new(color.black, 100))
     if orderBlocksSize > 0
         maxOrderBlocks = internal ? internalOrderBlocksSizeInput : swingOrderBlocksSizeInput
         array<orderBlock> parsedOrdeBlocks = orderBlocks.slice(0, math.min(maxOrderBlocks,orderBlocksSize))
@@ -1369,8 +1492,10 @@ displayStructure(bool internal = false) =>
     var bullishBar = true
     var bearishBar = true
     if internalFilterConfluenceInput
-        bullishBar := high - math.max(close, open) > math.min(close, open - low)
-        bearishBar := high - math.max(close, open) < math.min(close, open - low)
+        // v5: was math.min(close, open - low) — a misplaced parenthesis (from
+        // upstream) that compared the upper wick to a PRICE, not the lower wick
+        bullishBar := high - math.max(close, open) > math.min(close, open) - low
+        bearishBar := high - math.max(close, open) < math.min(close, open) - low
     pivot p_ivot = internal ? internalHigh : swingHigh
     trendUDT t_rend = internal ? internalTrend : swingTrend
     lineStyle = internal ? line.style_dashed : line.style_solid
@@ -1388,7 +1513,9 @@ displayStructure(bool internal = false) =>
             currentAlerts.swingBullishBOS := not isCHoCH
         p_ivot.crossed := true
         t_rend.bias := BULLISH
-        displayCondition = internal ? showInternalsInput and (showInternalBullInput == ALL or (showInternalBullInput == BOS and not isCHoCH) or (showInternalBullInput == CHOCH and isCHoCH)) : showStructureInput and (showSwingBullInput == ALL or (showSwingBullInput == BOS and not isCHoCH) or (showSwingBullInput == CHOCH and isCHoCH))
+        // v5: showInternals_g carries `not cleanMode`; the raw input did not,
+        // so Clean Mode never hid internal structure despite saying it did
+        displayCondition = internal ? showInternals_g and (showInternalBullInput == ALL or (showInternalBullInput == BOS and not isCHoCH) or (showInternalBullInput == CHOCH and isCHoCH)) : showStructureInput and (showSwingBullInput == ALL or (showSwingBullInput == BOS and not isCHoCH) or (showSwingBullInput == CHOCH and isCHoCH))
         if displayCondition
             drawStructure(p_ivot,tag,bullishColor,lineStyle,label.style_label_down,labelSize)
         if (internal and showInternalOrderBlocksInput) or (not internal and showSwingOrderBlocksInput)
@@ -1407,7 +1534,7 @@ displayStructure(bool internal = false) =>
             currentAlerts.swingBearishBOS := not isCHoCH
         p_ivot.crossed := true
         t_rend.bias := BEARISH
-        displayCondition = internal ? showInternalsInput and (showInternalBearInput == ALL or (showInternalBearInput == BOS and not isCHoCH) or (showInternalBearInput == CHOCH and isCHoCH)) : showStructureInput and (showSwingBearInput == ALL or (showSwingBearInput == BOS and not isCHoCH) or (showSwingBearInput == CHOCH and isCHoCH))
+        displayCondition = internal ? showInternals_g and (showInternalBearInput == ALL or (showInternalBearInput == BOS and not isCHoCH) or (showInternalBearInput == CHOCH and isCHoCH)) : showStructureInput and (showSwingBearInput == ALL or (showSwingBearInput == BOS and not isCHoCH) or (showSwingBearInput == CHOCH and isCHoCH))
         if displayCondition
             drawStructure(p_ivot,tag,bearishColor,lineStyle,label.style_label_up,labelSize)
         if (internal and showInternalOrderBlocksInput) or (not internal and showSwingOrderBlocksInput)
@@ -1416,17 +1543,34 @@ displayStructure(bool internal = false) =>
 fairValueGapBox(leftTime,rightTime,topPrice,bottomPrice,boxColor) => box.new(chart.point.new(leftTime,na,topPrice),chart.point.new(rightTime + fairValueGapsExtendInput * (time-time[1]),na,bottomPrice), xloc=xloc.bar_time, border_color=boxColor, bgcolor=boxColor, force_overlay=true)
 
 deleteFairValueGaps() =>
-    for [index,eachFairValueGap] in fairValueGaps
+    // v5: backwards by index — same remove-during-walk defect as above
+    for index = fairValueGaps.size() - 1 to 0
+        if fairValueGaps.size() == 0
+            break
+        fairValueGap eachFairValueGap = fairValueGaps.get(index)
         if (low < eachFairValueGap.bottom and eachFairValueGap.bias == BULLISH) or (high > eachFairValueGap.top and eachFairValueGap.bias == BEARISH)
             eachFairValueGap.topBox.delete()
             eachFairValueGap.bottomBox.delete()
             fairValueGaps.remove(index)
 
+// v5 FIX: FUTURE LEAK. This read high[0]/low[0]/time[0] with lookahead_on.
+// With 'FVG Timeframe' ABOVE the chart, every historical chart bar saw the
+// finished higher-timeframe candle it was still inside — a gap "detected" on
+// history before its third candle had printed. On a higher timeframe every
+// offset is now shifted one bar: the three candles read are the last three
+// CLOSED ones, identical on history and in realtime. On the chart's own
+// timeframe the shift is unnecessary (bar [0] is final at close) and is 0.
+fvgHtf = fairValueGapsTimeframeInput != '' and timeframe.in_seconds(fairValueGapsTimeframeInput) > timeframe.in_seconds()
+fvgK = fvgHtf ? 1 : 0
+
 drawFairValueGaps() =>
-    [lastClose, lastOpen, lastTime, currentHigh, currentLow, currentTime, last2High, last2Low] = request.security(syminfo.tickerid, fairValueGapsTimeframeInput, [close[1], open[1], time[1], high[0], low[0], time[0], high[2], low[2]],lookahead=barmerge.lookahead_on)
+    [lastClose, lastOpen, lastTime, currentHigh, currentLow, currentTime, last2High, last2Low] = request.security(syminfo.tickerid, fairValueGapsTimeframeInput, [close[1 + fvgK], open[1 + fvgK], time[1 + fvgK], high[fvgK], low[fvgK], time[fvgK], high[2 + fvgK], low[2 + fvgK]],lookahead=barmerge.lookahead_on)
     barDeltaPercent = (lastClose - lastOpen) / (lastOpen * 100)
     newTimeframe = timeframe.change(fairValueGapsTimeframeInput)
-    threshold = fairValueGapsThresholdInput ? ta.cum(math.abs(newTimeframe ? barDeltaPercent : 0)) / bar_index * 2 : 0
+    // v5: the mean body was a sum over higher-timeframe bars divided by CHART
+    // bars, diluting the threshold by the chart-bars-per-HTF-bar ratio
+    htfBars = ta.cum(newTimeframe ? 1 : 0)
+    threshold = fairValueGapsThresholdInput ? ta.cum(math.abs(newTimeframe ? barDeltaPercent : 0)) / math.max(htfBars, 1) * 2 : 0
     bullishFairValueGap = currentLow > last2High and lastClose > last2High and barDeltaPercent > threshold and newTimeframe
     bearishFairValueGap = currentHigh < last2Low and lastClose < last2Low and -barDeltaPercent > threshold and newTimeframe
     if bullishFairValueGap
@@ -1448,9 +1592,10 @@ getStyle(string style) =>
 
 drawLevels(string tf, bool sameTimeframe, string style, color levelColor) =>
     [topLevel, bottomLevel, leftTime, rightTime] = request.security(syminfo.tickerid, tf, [high[1], low[1], time[1], time],lookahead=barmerge.lookahead_on)
-    float parsedTop = sameTimeframe ? high : topLevel
-    float parsedBottom = sameTimeframe ? low : bottomLevel
-    int parsedLeftTime = sameTimeframe ? time : leftTime
+    // v5: "previous period" on its own timeframe is bar [1], not the current bar
+    float parsedTop = sameTimeframe ? high[1] : topLevel
+    float parsedBottom = sameTimeframe ? low[1] : bottomLevel
+    int parsedLeftTime = sameTimeframe ? time[1] : leftTime
     int parsedRightTime = sameTimeframe ? time : rightTime
     int parsedTopTime = time
     int parsedBottomTime = time
@@ -1511,7 +1656,8 @@ drawPremiumDiscountZones() =>
 
 // SMC execution
 parsedOpen = showTrend_g ? open : na
-candleColor = internalTrend.bias == BULLISH ? swingBullishColor : swingBearishColor
+// v5: bias 0 = no structure break yet — silence, not a bearish read
+candleColor = internalTrend.bias == BULLISH ? swingBullishColor : internalTrend.bias == BEARISH ? swingBearishColor : GRAY
 plotcandle(parsedOpen,high,low,close,color=candleColor, wickcolor=candleColor, bordercolor=candleColor, force_overlay=true)
 
 if showHighLowSwings_g or showPremiumDiscountZones_g
@@ -1586,9 +1732,11 @@ smcBullish = currentAlerts.internalBullishBOS or currentAlerts.internalBullishCH
 smcBearish = currentAlerts.internalBearishBOS or currentAlerts.internalBearishCHoCH or currentAlerts.swingBearishBOS or currentAlerts.swingBearishCHoCH
 smcZones   = currentAlerts.internalBullishOrderBlock or currentAlerts.internalBearishOrderBlock or currentAlerts.swingBullishOrderBlock or currentAlerts.swingBearishOrderBlock or currentAlerts.equalHighs or currentAlerts.equalLows or currentAlerts.bullishFairValueGap or currentAlerts.bearishFairValueGap
 
-alertcondition(smcBullish, 'SMC Bullish Structure', 'SMC: bullish BOS or CHoCH (internal or swing)')
-alertcondition(smcBearish, 'SMC Bearish Structure', 'SMC: bearish BOS or CHoCH (internal or swing)')
-alertcondition(smcZones,   'SMC Zone Event',        'SMC: order-block breakout, FVG, or equal high/low')
+// v5: at bar close — BOS/CHoCH are crosses of the LIVE close, and could fire
+// on a tick the bar never closed at
+alertcondition(smcBullish and barstate.isconfirmed, 'SMC Bullish Structure', 'SMC: bullish BOS or CHoCH (internal or swing)')
+alertcondition(smcBearish and barstate.isconfirmed, 'SMC Bearish Structure', 'SMC: bearish BOS or CHoCH (internal or swing)')
+alertcondition(smcZones and barstate.isconfirmed, 'SMC Zone Event',        'SMC: order-block breakout, FVG, or equal high/low')
 
 // ════════════════════════════════════════════════════════════════════════════
 //  SIGNAL SETUP (shared)
@@ -1608,7 +1756,8 @@ shortCol = color.rgb(255, 23, 68)
 //  sizing, or backtest is implied. Treat it as context, not a command.
 // ════════════════════════════════════════════════════════════════════════════
 gSC = "⑩ Confidence Meter"
-showScore   = input.bool(true, "Show Confidence Meter", group=gSC, tooltip="0–100 directional agreement across EMA, SMC, Vegas, Tunnel, Trendlines and Volume. A meter, not a prediction.")
+showScore   = input.bool(true, "High-Confidence alerts", group=gSC, tooltip="Enables the 'High Long/Short Confidence' alert conditions. (It was labelled 'Show Confidence Meter' but never hid anything — the panel is governed by 'Confidence Panel' in ①.)\n\nThe score itself is 0–100 directional agreement across EMA, SMC, Vegas, Tunnel, Trendlines and Volume. A meter, not a prediction.")
+minBasis    = input.int(60, "Min Basis (weight in play)", minval=0, maxval=100, group=gSC, tooltip="Signals and High-Confidence alerts require at least this much of the meter's 100 weight points to be actually voting.\n\nv5: when other factors abstain the score is normalised over what is left — SMC alone (25 points) can drive it to exactly 0 or 100. Without a floor, that sliver fired signals. 60 = the panel's own amber line; the five price factors alone are 70.")
 showFactors = input.bool(false, "Show Factor Breakdown", group=gSC, tooltip="Adds the 7 individual factor rows under the score. OFF = clean minimal panel.")
 scoreLongTh = input.int(70, "Long Threshold", minval=50, maxval=100, group=gSC, tooltip="Score AT OR ABOVE this flags a LONG bias.")
 scoreShortTh= input.int(70, "Short Threshold", minval=50, maxval=100, group=gSC, tooltip="SHORT bias triggers at or below (100 − this). E.g. 70 → short at score ≤ 30.")
@@ -1707,6 +1856,7 @@ activeW = (stackSpeaks ? wEMAstack : 0) + (ema200Speaks ? wEMA200 : 0) + (smcSpe
 netRaw  = (stackSpeaks ? fEMAstack * wEMAstack : 0) + (ema200Speaks ? fEMA200 * wEMA200 : 0) + (smcSpeaks ? fSMC * wSMC : 0) + (vegasSpeaks ? fVegas * wVegas : 0) + (tunnelSpeaks ? fTunnel * wTunnel : 0) + (tlFresh ? fTrendln * wTrendln : 0) + (volSpeaks ? fVolume * wVolume : 0)
 confScore = activeW > 0 ? 50 + 50.0 * netRaw / activeW : 50.0
 confScore := math.max(0, math.min(100, confScore))
+basisOK = activeW >= minBasis
 
 // the two gates, named once instead of being re-derived at six call sites
 confScoreLongGate  = scoreLongTh
@@ -1720,8 +1870,8 @@ sigWindow = not confirmClose or barstate.isconfirmed
 
 // threshold CROSSINGS (events) — the "High Confidence" alerts fire once when the
 // score enters the zone, not on every bar it stays there
-scoreLong  = showScore and sigWindow and confScore >= confScoreLongGate and nz(confScore[1], 50) <  confScoreLongGate
-scoreShort = showScore and sigWindow and confScore <= confScoreShortGate and nz(confScore[1], 50) >  confScoreShortGate
+scoreLong  = showScore and sigWindow and basisOK and confScore >= confScoreLongGate and nz(confScore[1], 50) <  confScoreLongGate
+scoreShort = showScore and sigWindow and basisOK and confScore <= confScoreShortGate and nz(confScore[1], 50) >  confScoreShortGate
 
 // ── retain the original arm-and-fire entry markers, now confirmed by score ──
 var bool longArmed2 = false
@@ -1746,7 +1896,7 @@ regimeOK  = not useAdxFilter or adxVal >= adxTh
 
 longSig = false
 shortSig = false
-if showSIG and sigWindow
+if showSIG and sigWindow and basisOK
     cooledDown = bar_index - lastSigBar >= sigCooldown
     if longArmed2 and trendUp and regimeOK and confScore >= confScoreLongGate and cooledDown
         longSig := true
@@ -1815,8 +1965,15 @@ if barstate.islast and showPanel
     scoreCol = confScore >= confScoreLongGate ? #26a69a : confScore <= confScoreShortGate ? #ef5350 : #ffb300
     biasArrow = confScore >= confScoreLongGate ? "▲ " : confScore <= confScoreShortGate ? "▼ " : "– "
     biasTxt  = biasArrow + (confScore >= confScoreLongGate ? "LONG" : confScore <= confScoreShortGate ? "SHORT" : "Neutral")
-    trendTxt = close > emaTrend ? "Above 200" : "Below 200"
-    trendCol = close > emaTrend ? #26a69a : #ef5350
+    // v5: a score on less than Min Basis is not a bias — say why instead
+    if not basisOK
+        scoreCol := color.gray
+        biasTxt  := "thin basis"
+    // v5: na EMA printed a red "Below 200" (close > na is false), and the
+    // label said 200 whatever EMA Trend was set to
+    emaName  = "EMA" + str.tostring(ema200len)
+    trendTxt = na(emaTrend) ? "no data" : close > emaTrend ? "Above " + emaName : close < emaTrend ? "Below " + emaName : "At " + emaName
+    trendCol = na(emaTrend) ? color.gray : close > emaTrend ? #26a69a : close < emaTrend ? #ef5350 : #ffb300
     // v2 FIX (note 8): with the ADX filter switched off, "Ranging" in orange
     // read as "signals are blocked right now" when nothing was being blocked.
     regState = adxVal >= adxTh ? "Trending" : "Ranging"
@@ -1856,7 +2013,8 @@ if barstate.islast and showPanel
 
     // Active trendlines — a count, not a direction: plain background
     table.cell(infoPanel, 0, 5, " Active TL", text_color=color.silver, text_size=panelSize, text_halign=text.align_left)
-    table.cell(infoPanel, 1, 5, str.tostring(activeTL) + " ", text_color=color.white, text_size=panelSize, text_halign=text.align_right)
+    // v5: with the module off the count is not 0, it is unknown
+    table.cell(infoPanel, 1, 5, (showTL ? str.tostring(activeTL) : "off") + " ", text_color=showTL ? color.white : color.gray, text_size=panelSize, text_halign=text.align_right)
 
     // Optional factor breakdown, behind its own labeled divider so it reads as
     // a distinct zone instead of running straight on from the core rows. Every
@@ -1870,7 +2028,7 @@ if barstate.islast and showPanel
         // error. (The deleted Volume Profile could merge safely only because it
         // built a brand-new table each bar.) Both cells simply share the divider
         // background instead, which looks identical.
-        table.cell(infoPanel, 0, 6, " FACTOR BREAKDOWN", text_color=color.new(color.silver, 25), text_size=size.tiny, text_halign=text.align_left, bgcolor=color.new(#16161f, 0))
+        table.cell(infoPanel, 0, 6, " FACTOR · weight · lab edge (static)", text_color=color.new(color.silver, 25), text_size=size.tiny, text_halign=text.align_left, bgcolor=color.new(#16161f, 0))
         table.cell(infoPanel, 1, 6, "", bgcolor=color.new(#16161f, 0))
 
         table.cell(infoPanel, 0, 7, " EMA Stack   w20 ·+0.146",   text_color=color.silver, text_size=panelSize, text_halign=text.align_left, bgcolor=f_dirBg(f_rowCol(stackSpeaks, fEMAstack)))
@@ -1910,9 +2068,9 @@ if barstate.islast and showPanel
     //
     // Rows follow whichever block is above them, so nothing renders a gap.
     mRow = showFactors ? 14 : 6
-    table.cell(infoPanel, 0, mRow, " MEASURED · 582k reads", text_color=color.new(color.silver, 25), text_size=size.tiny, text_halign=text.align_left, bgcolor=color.new(#16161f, 0))
+    table.cell(infoPanel, 0, mRow, " LAB · static · 25 perps 15m 12h", text_color=color.new(color.silver, 25), text_size=size.tiny, text_halign=text.align_left, bgcolor=color.new(#16161f, 0))
     table.cell(infoPanel, 1, mRow, "", bgcolor=color.new(#16161f, 0))
-    table.cell(infoPanel, 0, mRow + 1, " Gross @ ≥70", text_color=color.silver, text_size=panelSize, text_halign=text.align_left)
+    table.cell(infoPanel, 0, mRow + 1, " Gross @ ≥70 (mkt-neutral)", text_color=color.silver, text_size=panelSize, text_halign=text.align_left)
     table.cell(infoPanel, 1, mRow + 1, "+0.164 ATR ", text_color=#26a69a, text_size=panelSize, text_halign=text.align_right)
     table.cell(infoPanel, 0, mRow + 2, " 15m round trip", text_color=color.silver, text_size=panelSize, text_halign=text.align_left)
     table.cell(infoPanel, 1, mRow + 2, "−0.772 ATR ⚠ ", text_color=#ef5350, text_size=panelSize, text_halign=text.align_right)
@@ -1956,17 +2114,17 @@ f_tfScore() =>
     m4  = f_ma(close, dt_ma4Period, dt_ma4Type)
     veg = ta.sma(ta.ema(close, 200), 5)          // Vegas is EMA200 by definition
     vMean = math.sum(close * volume, volBiasLen) / math.sum(volume, volBiasLen)
-    s1 = eF > eM and eM > eS and eS > eT ? 1 : eF < eM and eM < eS and eS < eT ? -1 : 0   // EMA stack (30)
-    s2 = close > eT ? 1 : close < eT ? -1 : 0                                              // price vs 200 (25)
+    s1 = eF > eM and eM > eS and eS > eT ? 1 : eF < eM and eM < eS and eS < eT ? -1 : 0   // EMA stack
+    s2 = close > eT ? 1 : close < eT ? -1 : 0                                              // price vs trend EMA
     // v6: same fix as fVegas above — ta.change() computed once rather than
     // called a second time inside the nested ternary's else branch.
     vegChange = ta.change(veg)
-    s3 = vegChange > 0 ? 1 : vegChange < 0 ? -1 : 0                                        // Vegas slope (20)
+    s3 = vegChange > 0 ? 1 : vegChange < 0 ? -1 : 0                                        // Vegas slope
     // same max/min symmetry fix as the chart-TF tunnel factor (v2 note 3)
-    s4 = close > math.max(m1, m2) and close > math.max(m3, m4) ? 1 : close < math.min(m1, m2) and close < math.min(m3, m4) ? -1 : 0   // tunnel (15)
-    s5 = na(vMean) ? 0 : close > vMean ? 1 : close < vMean ? -1 : 0                        // volume bias (10)
+    s4 = close > math.max(m1, m2) and close > math.max(m3, m4) ? 1 : close < math.min(m1, m2) and close < math.min(m3, m4) ? -1 : 0   // tunnel
+    s5 = na(vMean) ? 0 : close > vMean ? 1 : close < vMean ? -1 : 0                        // volume bias
     // v3: the same abstain rule as the chart-timeframe meter. This matters MORE
-    // here, not less: a 1H row needs 204 hourly bars before Vegas exists and 338
+    // here, not less: a 1H row needs 204 hourly bars before Vegas exists and 676
     // before the outer tunnel does, and TradingView serves a limited number of
     // higher-timeframe bars on a low chart timeframe. The old version filled
     // every one of those gaps with a neutral vote, so a row could read a
@@ -1976,11 +2134,15 @@ f_tfScore() =>
     sp3 = not na(veg) and not na(veg[1])
     sp4 = not na(m1) and not na(m2) and not na(m3) and not na(m4)
     sp5 = not na(vMean)
-    aw  = (sp1 ? 30 : 0) + (sp2 ? 25 : 0) + (sp3 ? 20 : 0) + (sp4 ? 15 : 0) + (sp5 ? 10 : 0)
-    net = (sp1 ? s1 * 30 : 0) + (sp2 ? s2 * 25 : 0) + (sp3 ? s3 * 20 : 0) + (sp4 ? s4 * 15 : 0) + (sp5 ? s5 * 10 : 0)
+    // v5: the METER'S OWN weights for these five factors (20/15/15/10/10 of
+    // its 100). This used 30/25/20/15/10 while every comment and tooltip said
+    // each timeframe was "scored the SAME way" as the meter.
+    aw  = (sp1 ? wEMAstack : 0) + (sp2 ? wEMA200 : 0) + (sp3 ? wVegas : 0) + (sp4 ? wTunnel : 0) + (sp5 ? wVolume : 0)
+    net = (sp1 ? s1 * wEMAstack : 0) + (sp2 ? s2 * wEMA200 : 0) + (sp3 ? s3 * wVegas : 0) + (sp4 ? s4 * wTunnel : 0) + (sp5 ? s5 * wVolume : 0)
     // nothing readable → na, which the panel already renders as "…". A fabricated
     // 50 would be indistinguishable from a genuinely balanced higher timeframe.
-    aw > 0 ? math.max(0, math.min(100, 50 + 50.0 * net / aw)) : float(na)
+    sc  = aw > 0 ? math.max(0, math.min(100, 50 + 50.0 * net / aw)) : float(na)
+    [sc, aw]
 
 // ── nearest untouched swing levels ON that timeframe ────────────────────────
 // The score says which way; this says where. Both are computed from the SAME
@@ -2010,6 +2172,18 @@ f_tfLevels() =>
         ls.push(mtf_pl)
         if ls.size() > 16
             ls.shift()
+    // v5: "untouched" is now true. A level was only filtered by which side of
+    // the CURRENT close it sat on, so a resistance price had closed through and
+    // then fallen back under was reported as untouched again. A close through
+    // a level now removes it for good (backwards, so removal cannot skip one).
+    if hs.size() > 0
+        for i = hs.size() - 1 to 0
+            if close > hs.get(i)
+                hs.remove(i)
+    if ls.size() > 0
+        for i = ls.size() - 1 to 0
+            if close < ls.get(i)
+                ls.remove(i)
     float res = na
     for h in hs
         if h > close and (na(res) or h < res)
@@ -2026,9 +2200,9 @@ f_tfLevels() =>
 // the SAME [1] as the score — a level read off the still-forming HTF bar would
 // move under you exactly as the old score did (v2 note 1).
 f_tfScorePrev() =>
-    s = f_tfScore()
+    [s, w] = f_tfScore()
     [sup, res] = f_tfLevels()
-    [s[1], sup[1], res[1]]
+    [s[1], w[1], sup[1], res[1]]
 
 
 // ── v2 FIX (note 1): THIS PANEL USED TO REPAINT ─────────────────────────────
@@ -2045,9 +2219,9 @@ f_tfScorePrev() =>
 // the standard non-repainting idiom: identical on history and in realtime.
 // The cost is honest lag — a 1H row updates once an hour. That lag was always
 // there; the old version just hid it behind a number that kept moving.
-[mtfScore1, mtfSup1, mtfRes1] = request.security(syminfo.tickerid, mtfTf1, f_tfScorePrev(), lookahead=barmerge.lookahead_on)
-[mtfScore2, mtfSup2, mtfRes2] = request.security(syminfo.tickerid, mtfTf2, f_tfScorePrev(), lookahead=barmerge.lookahead_on)
-[mtfScore3, mtfSup3, mtfRes3] = request.security(syminfo.tickerid, mtfTf3, f_tfScorePrev(), lookahead=barmerge.lookahead_on)
+[mtfScore1, mtfBasis1, mtfSup1, mtfRes1] = request.security(syminfo.tickerid, mtfTf1, f_tfScorePrev(), lookahead=barmerge.lookahead_on)
+[mtfScore2, mtfBasis2, mtfSup2, mtfRes2] = request.security(syminfo.tickerid, mtfTf2, f_tfScorePrev(), lookahead=barmerge.lookahead_on)
+[mtfScore3, mtfBasis3, mtfSup3, mtfRes3] = request.security(syminfo.tickerid, mtfTf3, f_tfScorePrev(), lookahead=barmerge.lookahead_on)
 
 // This panel answers "does the bigger picture agree?" — a timeframe BELOW your
 // chart cannot answer that, and the confirmed-bar idiom is not meaningful there
@@ -2055,10 +2229,17 @@ f_tfScorePrev() =>
 f_tfBelowChart(string tf) => timeframe.in_seconds(tf) < timeframe.in_seconds()
 
 // alignment: +1 all-long, -1 all-short, 0 mixed
-f_mtfDir(float sc) => sc >= mtfLongTh ? 1 : sc <= (100 - mtfLongTh) ? -1 : 0
-mtfAligned = f_mtfDir(mtfScore1) != 0 and f_mtfDir(mtfScore1) == f_mtfDir(mtfScore2) and f_mtfDir(mtfScore2) == f_mtfDir(mtfScore3)
-mtfAllLong  = mtfAligned and f_mtfDir(mtfScore1) == 1
-mtfAllShort = mtfAligned and f_mtfDir(mtfScore1) == -1
+f_mtfDir(float sc) => na(sc) ? 0 : sc >= mtfLongTh ? 1 : sc <= (100 - mtfLongTh) ? -1 : 0
+// v5: a row below the chart timeframe is marked ↓ and "answers nothing this
+// panel is for" — but it still voted here, so ALL LONG and its alert could be
+// built from a lower timeframe. It now cannot agree, so Align reads mixed.
+f_mtfVote(string tf, float sc) => f_tfBelowChart(tf) ? 0 : f_mtfDir(sc)
+mtfV1 = f_mtfVote(mtfTf1, mtfScore1)
+mtfV2 = f_mtfVote(mtfTf2, mtfScore2)
+mtfV3 = f_mtfVote(mtfTf3, mtfScore3)
+mtfAligned = mtfV1 != 0 and mtfV1 == mtfV2 and mtfV2 == mtfV3
+mtfAllLong  = mtfAligned and mtfV1 == 1
+mtfAllShort = mtfAligned and mtfV1 == -1
 
 f_mtfpos(p) =>
     p == "Top Right" ? position.top_right : p == "Top Left" ? position.top_left : p == "Bottom Right" ? position.bottom_right : p == "Bottom Left" ? position.bottom_left : p == "Middle Left" ? position.middle_left : position.middle_right
@@ -2079,7 +2260,8 @@ f_tfLabel(string tf) =>
 // header carries the R/S label now, so the cell itself is just the number.
 f_srOne(float lvl) =>
     dist = na(lvl) ? na : (lvl - close) / close * 100
-    na(lvl) ? "—" : str.tostring(lvl, format.mintick) + "  " + str.tostring(dist, "+#.#") + "%"
+    // v5: "+#.#" has no negative subpattern — build the sign explicitly
+    na(lvl) ? "—" : str.tostring(lvl, format.mintick) + "  " + (dist >= 0 ? "+" : "−") + str.tostring(math.abs(dist), "0.0") + "%"
 
 // Resistance leans on the same red as a bearish reading (a ceiling to watch),
 // Support leans on the same teal as a bullish one (a floor that's holding) —
@@ -2088,7 +2270,7 @@ f_srOne(float lvl) =>
 resCol = color.new(#ef5350, 15)
 supCol = color.new(#26a69a, 15)
 
-f_mtfRow(int rowN, string tfName, float sc, float sup, float res) =>
+f_mtfRow(int rowN, string tfName, float sc, float aw, float sup, float res) =>
     dir = f_mtfDir(sc)
     // v3: an unreadable timeframe says "no data". It used to fall through to
     // "Neutral", which is a claim about the market rather than about the feed —
@@ -2106,7 +2288,11 @@ f_mtfRow(int rowN, string tfName, float sc, float sup, float res) =>
     // (it just shows the table's own background through).
     rowBg = na(sc) ? color.new(color.black, 100) : f_dirBg(col)
     table.cell(mtfPanel, 0, rowN, " " + f_tfLabel(tfName) + (below ? " ↓" : ""), text_color=below ? color.new(color.silver, 45) : color.silver, text_size=mtfSize, text_halign=text.align_left, bgcolor=rowBg)
-    table.cell(mtfPanel, 1, rowN, na(sc) ? "…" : str.tostring(math.round(sc)), text_color=color.white, text_size=mtfSize, text_halign=text.align_center, bgcolor=rowBg)
+    // v5: a score normalised over part of its factors says so — "82·60%"
+    // means 82 on 60% of the five price factors' weight
+    fullW = wEMAstack + wEMA200 + wVegas + wTunnel + wVolume
+    scTxt = na(sc) ? "…" : str.tostring(math.round(sc)) + (aw < fullW ? "·" + str.tostring(math.round(aw / fullW * 100)) + "%" : "")
+    table.cell(mtfPanel, 1, rowN, scTxt, text_color=color.white, text_size=mtfSize, text_halign=text.align_center, bgcolor=rowBg)
     table.cell(mtfPanel, 2, rowN, txt + " ", text_color=col, text_size=mtfSize, text_halign=text.align_right, bgcolor=rowBg)
     if mtfShowSR
         table.cell(mtfPanel, 3, rowN, f_srOne(res) + " ", text_color=resCol, text_size=size.tiny, text_halign=text.align_right, bgcolor=rowBg)
@@ -2121,9 +2307,9 @@ if barstate.islast and showMTF
     if mtfShowSR
         table.cell(mtfPanel, 3, 0, "R ", text_color=color.new(resCol, 25), text_size=size.tiny, text_halign=text.align_right, bgcolor=color.new(#1c1c28, 0))
         table.cell(mtfPanel, 4, 0, "S ", text_color=color.new(supCol, 25), text_size=size.tiny, text_halign=text.align_right, bgcolor=color.new(#1c1c28, 0))
-    f_mtfRow(1, mtfTf1, mtfScore1, mtfSup1, mtfRes1)
-    f_mtfRow(2, mtfTf2, mtfScore2, mtfSup2, mtfRes2)
-    f_mtfRow(3, mtfTf3, mtfScore3, mtfSup3, mtfRes3)
+    f_mtfRow(1, mtfTf1, mtfScore1, mtfBasis1, mtfSup1, mtfRes1)
+    f_mtfRow(2, mtfTf2, mtfScore2, mtfBasis2, mtfSup2, mtfRes2)
+    f_mtfRow(3, mtfTf3, mtfScore3, mtfBasis3, mtfSup3, mtfRes3)
     alignTxt = mtfAllLong ? "▲ ALL LONG" : mtfAllShort ? "▼ ALL SHORT" : "– mixed"
     alignCol = mtfAllLong ? #26a69a : mtfAllShort ? #ef5350 : color.gray
     // The align row is the panel's headline verdict — give it the strongest
@@ -2159,7 +2345,9 @@ mv_volSpike  = input.float(2.0, "Volume Spike Highlight (×avg)", minval=1.0, st
 [mv_macdLine, mv_signalLine, mv_histLine] = ta.macd(close, mv_fastLen, mv_slowLen, mv_sigLen)
 
 mv_volAvg = ta.sma(volume, mv_volAvgLen)
-mv_relVol = mv_volAvg > 0 ? volume / mv_volAvg : 1.0
+// v5: na, not 1.0. "Exactly average volume" is a reading; no volume feed
+// (indices, some CFDs) or a zero-volume window is the absence of one.
+mv_relVol = mv_volAvg > 0 ? volume / mv_volAvg : float(na)
 
 mv_histColor = mv_histLine >= 0 ? color.new(#00c3ff, 0) : color.new(#ff0062, 0)
 plot(showMV ? mv_histLine : na, "MACD 動能柱", style=plot.style_columns, color=mv_histColor)
@@ -2229,7 +2417,10 @@ f_sykTrend() =>
     _m4 = f_ma(close, dt_ma4Period, dt_ma4Type)
     _bull = math.min(_m1, _m2) > math.max(_m3, _m4)
     _bear = math.max(_m1, _m2) < math.min(_m3, _m4)
-    _trend = _bull ? 1 : _bear ? -1 : 0
+    // v5: before the outer tunnel exists both tests are false and this read
+    // 0 — printed as 中性, a claim about the market made from missing data
+    _have = not na(_m1) and not na(_m2) and not na(_m3) and not na(_m4)
+    int _trend = _have ? (_bull ? 1 : _bear ? -1 : 0) : na
     _trend[1]
 
 syk_t5  = request.security(syminfo.tickerid, "5",  f_sykTrend(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_on)
@@ -2279,8 +2470,13 @@ syk_volOK    = not syk_useVol or mv_relVol >= syk_volMult
 syk_trigLong  = syk_okLong  and syk_waitLong  and close > syk_ema12 and syk_bull and close > syk_tunTop and syk_macdBull and syk_volOK
 syk_trigShort = syk_okShort and syk_waitShort and close < syk_ema12 and syk_bear and close < syk_tunBot and syk_macdBear and syk_volOK
 
-syk_longSig  = syk_showSignals and syk_trigLong  and (not syk_filterSame or syk_waitLong[1])
-syk_shortSig = syk_showSignals and syk_trigShort and (not syk_filterSame or syk_waitShort[1])
+// v5: (a) every input here moves intrabar, and this ignored 'Confirm
+// Signals on Bar Close' — a BUY could print and alert mid-bar and be gone at
+// close. It now shares sigWindow with the meter's signals. (b) The DISPLAY
+// toggle was ANDed into the event itself, so hiding the markers also killed
+// both alerts and changed the reset below. The event is now independent.
+syk_longSig  = sigWindow and syk_trigLong  and (not syk_filterSame or syk_waitLong[1])
+syk_shortSig = sigWindow and syk_trigShort and (not syk_filterSame or syk_waitShort[1])
 
 // Reset after firing, on trend loss, on losing the outer tunnel, on the body
 // closing back inside, or when a one-bar setup was filtered out.
@@ -2289,8 +2485,8 @@ if syk_longSig or not syk_bull or close < math.min(dt_ma3, dt_ma4) or syk_bodyLo
 if syk_shortSig or not syk_bear or close > math.max(dt_ma3, dt_ma4) or syk_bodyHi > syk_tunTop or (syk_trigShort and not syk_waitShort[1] and syk_filterSame)
     syk_waitShort := false
 
-plotshape(syk_longSig,  "Sykes BUY",  shape.labelup,   location.belowbar, color.new(#26a69a, 0), text="BUY",  textcolor=color.white, size=size.small, force_overlay=true)
-plotshape(syk_shortSig, "Sykes SELL", shape.labeldown, location.abovebar, color.new(#ef5350, 0), text="SELL", textcolor=color.white, size=size.small, force_overlay=true)
+plotshape(syk_showSignals and syk_longSig,  "Sykes BUY",  shape.labelup,   location.belowbar, color.new(#26a69a, 0), text="BUY",  textcolor=color.white, size=size.small, force_overlay=true)
+plotshape(syk_showSignals and syk_shortSig, "Sykes SELL", shape.labeldown, location.abovebar, color.new(#ef5350, 0), text="SELL", textcolor=color.white, size=size.small, force_overlay=true)
 // v6 FIX (2026-08-14): ta.crossunder/ta.crossover were called INSIDE the
 // plotshape arguments, on the right-hand side of an `and`. Pine v6
 // short-circuits `and`, so on any bar where syk_showExits is false the ta.*
@@ -2313,9 +2509,11 @@ alertcondition(syk_shortSig, "Sykes SELL", "Sykes tunnel: strict short retest→
 
 // ── the 時區 / 方向 panel ────────────────────────────────────────────────────
 f_sykRow(_tbl, int _r, string _name, int _trend) =>
-    _txt = _trend == 1 ? "多 ▲" : _trend == -1 ? "空 ▼" : "中性"
-    _bg  = _trend == 1 ? color.new(#26a69a, 25) : _trend == -1 ? color.new(#ef5350, 25) : color.new(color.gray, 55)
-    table.cell(_tbl, 0, _r, _name, bgcolor=color.new(#1c1c28, 0), text_color=color.white, text_size=syk_panelSize)
+    _txt = na(_trend) ? "無資料" : _trend == 1 ? "多 ▲" : _trend == -1 ? "空 ▼" : "中性"
+    _bg  = na(_trend) ? color.new(color.black, 100) : _trend == 1 ? color.new(#26a69a, 25) : _trend == -1 ? color.new(#ef5350, 25) : color.new(color.gray, 55)
+    // v5: same ↓ marker as the MTF panel when the row is below the chart
+    _nm  = _name + (f_tfBelowChart(_name == "5m" ? "5" : _name == "15m" ? "15" : "30") ? " ↓" : "")
+    table.cell(_tbl, 0, _r, _nm, bgcolor=color.new(#1c1c28, 0), text_color=color.white, text_size=syk_panelSize)
     table.cell(_tbl, 1, _r, _txt,  bgcolor=_bg, text_color=color.white, text_size=syk_panelSize)
 
 var table sykPanel = table.new(f_mtfpos(syk_panelPos), 2, 4, border_width=1, border_color=color.new(color.gray, 50), force_overlay=true)

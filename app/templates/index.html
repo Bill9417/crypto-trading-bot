@@ -2439,12 +2439,15 @@
                 /* momentum scrolling is already on; this keeps the strip from
                    being clipped mid-tab at the right edge */
                 scroll-padding-inline: 8px;
+                scroll-snap-type: x proximity;
+                overscroll-behavior-x: contain;
             }
             .zn-group {
                 flex-direction: row;
                 align-items: center;
                 gap: 4px;
                 padding: 0 8px;
+                scroll-snap-align: start;
             }
             .zn-label {
                 font-size: 0.68rem;
@@ -3733,6 +3736,13 @@
         <style>
         .ult-panel { border:1px solid color-mix(in srgb, var(--wolf-gold) 42%, transparent);
                      background:radial-gradient(130% 120% at 0% 0%, color-mix(in srgb, var(--wolf-gold) 12%, transparent), transparent 62%), var(--wolf-card); }
+        /* The live freshness stamp is appended after first paint by live.js.
+           Give the title block permission to shrink, so the stamp never gets
+           pushed into the card edge on a narrow phone. */
+        .ult-panel .analytics-head > div:first-child { min-width:0; }
+        .ult-panel .wolf-age { margin-left:auto; align-self:flex-start;
+                               padding:3px 7px; border:1px solid var(--wolf-border);
+                               border-radius:var(--r-pill); background:rgba(255,255,255,.035); }
         .ult-kicker { display:inline-block; white-space:nowrap; margin-top:3px;
                       font-size:.72rem; font-weight:800; padding:2px 8px; border-radius:99px; margin-left:6px; vertical-align:middle;
                       color:var(--wolf-gold); background:color-mix(in srgb, var(--wolf-gold) 14%, transparent); }
@@ -3771,6 +3781,13 @@
            sell line; they sit side by side only when each gets 260px. */
         .ult-leg .s9-grid { grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); }
         @media (max-width: 700px) { .ult-legs { grid-template-columns:minmax(0,1fr); } .ult-hero { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+        @media (max-width: 460px) {
+            .ult-panel .analytics-head { display:block; position:relative; padding-bottom:22px; }
+            .ult-panel .analytics-title { display:flex; align-items:center; flex-wrap:wrap; gap:4px 6px; }
+            .ult-panel .ult-kicker { margin-left:0; }
+            .ult-panel .wolf-age { position:absolute; right:0; bottom:0; margin:0;
+                                   padding:2px 6px; font-size:.68rem !important; }
+        }
         </style>
         <section class="analytics-panel ult-panel" data-card="ultimate" id="ultimate-card">
             <div class="analytics-head">
@@ -10629,6 +10646,27 @@
         BODY = document.getElementById('fs-body'),
         WHEN = document.getElementById('fs-when');
     if (!B || !S) return;
+
+    /* The feed-health warning is important enough to stay visible, but on a
+       phone its old bottom-right lane crossed the bottom-left Today’s-read
+       control by a few pixels. Keep both actions reachable by lifting the
+       warning above the thumb control only on the compact layout. The banner
+       is injected after page load, so observe body additions as well as the
+       initial state. */
+    function placeFeedHealth() {
+        var alert = document.getElementById('wolf-feed-health');
+        if (!alert) return;
+        var phone = window.matchMedia && window.matchMedia('(max-width: 560px)').matches;
+        alert.style.bottom = phone
+            ? 'calc(76px + env(safe-area-inset-bottom, 0px))'
+            : 'calc(12px + env(safe-area-inset-bottom, 0px))';
+    }
+    if (window.MutationObserver) {
+        new MutationObserver(placeFeedHealth).observe(document.body, {childList:true});
+    }
+    window.addEventListener('resize', placeFeedHealth, {passive:true});
+    placeFeedHealth();
+
     function T(zh, en) { return window.wolfT ? window.wolfT(zh, en) : zh; }
     function ZH() { return !(window.wolfLang && window.wolfLang() === 'en'); }
     function esc(t) { return window.wolfEsc(t); }

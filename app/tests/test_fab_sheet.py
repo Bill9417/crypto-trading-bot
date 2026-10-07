@@ -171,7 +171,8 @@ def test_the_button_does_not_share_a_corner_with_the_failure_banner(page):
     nothing.
 
     Raising the FAB above the banner would have hidden the warning instead, so
-    they live in different corners and this is the test that keeps them there.
+    the warning gets its own lane above the phone control. This test keeps
+    both actions visible and tappable.
     """
     page.evaluate("""() => {
         const e = document.getElementById('wolf-feed-health');
@@ -190,6 +191,13 @@ def test_the_button_does_not_share_a_corner_with_the_failure_banner(page):
                      f.bottom < r.top || f.top > r.bottom);
         }""")
         assert not overlap, "the warning banner is sitting on top of the FAB again"
+        lane = page.evaluate("""() => {
+            const f = document.getElementById('fab').getBoundingClientRect();
+            const b = document.getElementById('wolf-feed-health').getBoundingClientRect();
+            return {warningBottom: Math.round(b.bottom), fabTop: Math.round(f.top)};
+        }""")
+        assert lane["warningBottom"] <= lane["fabTop"] - 8, \
+            f"the warning has no visual lane above the FAB: {lane}"
         # The real question is not geometry but whether the tap lands.
         hit = page.evaluate("""() => {
             const f = document.getElementById('fab').getBoundingClientRect();
