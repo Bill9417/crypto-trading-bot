@@ -13,8 +13,13 @@ wheel tick past the sentinel back to the top. Re-measured after both fixes:
 """
 import os
 
-SRC = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                        "templates", "index.html"), encoding="utf-8").read()
+# Read inside `with`: this runs at COLLECTION, before conftest's per-test
+# ResourceWarning filter applies, so a bare open().read() left a file object
+# for the garbage collector to report under -W error during whichever test
+# happened to be running when it was reclaimed.
+with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                       "templates", "index.html"), encoding="utf-8") as _f:
+    SRC = _f.read()
 
 
 def _dock_script():
