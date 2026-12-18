@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="format-detection" content="telephone=no">
+    <meta name="robots" content="noindex">
+    <title>Wolf Scanner - {{ 'Lost' if code == 404 else 'Something broke' }}</title>
+    <meta name="theme-color" content="#0a0b0f">
+    <link rel="stylesheet" href="/static/app.css?v={{ asset_ver }}">
+    <script src="/static/theme.js?v={{ asset_ver }}"></script>
+    {# 🐺 The page a browser lands on for a dead link (404) or a crash (500).
+       It says what happened in both languages, never WHY in any detail — a
+       500 page that prints the exception is a gift to whoever caused it —
+       and it always offers a way home. Self-contained on purpose: no nav, no
+       fetches, nothing that could fail a second time while the first failure
+       is being shown. #}
+    <style>
+        body {
+            margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+            padding: 24px; box-sizing: border-box; text-align: center;
+            background-color: var(--wolf-bg); background-image: var(--page-bg-glow);
+            color: var(--wolf-text); font-family: 'Inter', -apple-system, system-ui, sans-serif;
+        }
+        .lost { max-width: 440px; }
+        .lost-pup { display: inline-block; width: 150px; height: 150px; cursor: pointer; }
+        .lost-pup.lobo { width: 150px; height: 150px; }
+        .lost-code {
+            margin: 12px 0 0; font-size: .74rem; font-weight: 800; letter-spacing: .3em;
+            color: var(--wolf-gold);
+        }
+        h1 { margin: 6px 0 10px; font-size: 1.5rem; font-weight: 800; }
+        .lost p { margin: 0 0 6px; color: var(--wolf-muted); font-size: .9rem; line-height: 1.55; }
+        .lost-go { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 22px; }
+        .lost-go a, .lost-go button {
+            display: inline-flex; align-items: center; min-height: 40px; padding: 0 18px;
+            border-radius: var(--r-md); font: inherit; font-size: .86rem; font-weight: 700;
+            text-decoration: none; cursor: pointer; border: 1px solid var(--wolf-border);
+            background: rgba(255, 255, 255, .03); color: var(--wolf-text);
+        }
+        .lost-go .main { background: var(--wolf-gold); border-color: var(--wolf-gold); color: var(--wolf-slate); }
+        .lost-go a:hover, .lost-go button:hover { border-color: var(--wolf-border-hi); }
+    </style>
+</head>
+<body>
+    <main class="lost">
+        <span class="lost-pup" data-lobo="{{ 'think' if code == 404 else 'worried' }}" data-lobo-poke aria-hidden="true"></span>
+        <div class="lost-code">{{ code }}</div>
+        {% if code == 404 %}
+        <h1>Lobo lost the scent</h1>
+        <p>This page isn't here. The link may be mistyped, or the page has moved.</p>
+        <p lang="zh-Hant">找不到這一頁 —— 可能是網址打錯，或頁面已經搬家。</p>
+        {% else %}
+        <h1>Something broke on our side</h1>
+        <p>It has been logged. Try again in a moment.</p>
+        <p lang="zh-Hant">伺服器出了點問題，已經記錄下來了 —— 稍後再試一次。</p>
+        {% endif %}
+        <div class="lost-go">
+            <a class="main" href="/">Back to dashboard · 回首頁</a>
+            {% if code == 404 %}
+            <a href="/welcome">What is Wolf Scanner?</a>
+            {% else %}
+            <button type="button" onclick="location.reload()">Try again · 再試一次</button>
+            {% endif %}
+        </div>
+    </main>
+    <script src="/static/mascot.js?v={{ asset_ver }}"></script>
+</body>
+</html>

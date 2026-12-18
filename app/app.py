@@ -867,7 +867,7 @@ def sync_record_states_in_scan_data() -> None:
 # this ONE value whenever app.css / i18n.js change and every template busts its
 # cache — no more hunting down 10 hardcoded copies (which once shipped an
 # unstyled page to users). Templates reference it as ?v={{ asset_ver }}.
-ASSET_VER = "20261007"   # 👑 ultimate card + push-title phrases (i18n table) · ⭐ = 最佳篩選 + evidence badges (i18n table) · 🕐 ↻ dashboard clock+refresh (poll.js wolfPollNow, feedhealth mark/since) · UX pass · two-way i18n · strategy2 explainer i18n · [hidden] wins site-wide, dashboard header gap, performance labels
+ASSET_VER = "20261218"   # 🐺 Lobo the mascot (mascot.js + .lobo styles) · 👑 ultimate card + push-title phrases (i18n table) · ⭐ = 最佳篩選 + evidence badges (i18n table) · 🕐 ↻ dashboard clock+refresh (poll.js wolfPollNow, feedhealth mark/since) · UX pass · two-way i18n · strategy2 explainer i18n · [hidden] wins site-wide, dashboard header gap, performance labels
 
 
 @app.context_processor
@@ -6706,9 +6706,35 @@ def bad_request(error):
         return redirect(request.referrer or url_for("login"))
     return desc or "400 Bad Request", 400
 
+def _wants_page() -> bool:
+    """A browser navigating to a page — not an API caller, not an asset."""
+    return (not request.path.startswith(("/api/", "/static/"))
+            and "text/html" in request.headers.get("Accept", ""))
+
+
+@app.errorhandler(404)
+def not_found(error):
+    # 🐺 A browser that followed a dead link gets Lobo and a way home. API
+    # callers and assets keep the plain 404 they always had, so nothing that
+    # parses a status code sees a page instead.
+    if _wants_page():
+        try:
+            return render_template("lost.html", code=404), 404
+        except Exception:  # noqa: BLE001 — the error page must never error
+            pass
+    return error.get_response()
+
+
 @app.errorhandler(500)
 def internal_error(error):
     db.session.rollback()
+    # Same page, worried pup. It never names the exception: a 500 page that
+    # prints the cause is a gift to whoever caused it. The log has it.
+    if _wants_page():
+        try:
+            return render_template("lost.html", code=500), 500
+        except Exception:  # noqa: BLE001 — fall back to the plain line below
+            pass
     return "500 Internal Server Error - Check console logs", 500
 
 if __name__ == "__main__":

@@ -6204,7 +6204,7 @@
                 });
                 row.innerHTML = rows.length
                     ? wolfCapped(rows.map(card), 12, 'czsc-row')
-                    : '<div style="'+MSG+'">' +
+                    : '<div style="'+MSG+'">' + (window.Lobo ? Lobo.nap('inline') : '') +
                       T('目前沒有新的三買／三賣 —— 需要價格離開中樞後回抽又沒跌回去。空的是常態。',
                         'No fresh third buy/sell — price has to leave the hub and hold on the pullback. Empty is normal.') +
                       '</div>';
@@ -7221,7 +7221,7 @@
                             ? wolfCapped(uniq.map(chip), 12, 'flip-row')
                             : fstars.length
                               ? '<div class="card-foot">' + wolfT('其餘沒有 —— 目前的翻轉都在上面的 ⭐。', 'Nothing else — every open flip is in the ⭐ row above.') + '</div>'
-                              : '<div class="analytics-subtitle">目前沒有翻轉形態 —— ' +
+                              : '<div class="analytics-subtitle">' + (window.Lobo ? Lobo.nap('inline') : '') + '目前沒有翻轉形態 —— ' +
                                 '四個條件（壓力區／站上／回踩不破／上方無壓）要全部成立。空的是常態。</div>';
                         // The headline is the LIVE record, not a backtest:
                         // three backtests here straddle zero, and only the
@@ -7589,7 +7589,7 @@
                 var shown = interleave(goods).concat(interleave(others));
                 featured(d, tops, gate);
                 if (!rows.length) {
-                    row.innerHTML = '<div class="card-foot">' +
+                    row.innerHTML = '<div class="card-foot">' + (window.Lobo ? Lobo.nap('inline') : '') +
                         T('目前沒有異常堆積 —— 只有排進自己近 10 天前 ', 'No unusual build right now — only moves in the top ') +
                         (100 - gate).toFixed(0) + T('%、且幅度 ≥', '% of their own last 10 days and ≥') + (d.min_oi_pct || 5) +
                         T('% 才會列出。空的是常態。', '% are listed. Empty is normal.') + '</div>';
@@ -8254,7 +8254,7 @@
                     <!-- Cards are built client-side at boot from the #initial-signals
                          JSON (renderAllSignals) — server-rendering all ~200 expanded
                          cards shipped ~2.6 MB of HTML per page load. -->
-                    <div class="empty-state"><div class="icon">🌙</div><p>The pack is quiet. No signals yet.</p></div>
+                    <div class="empty-state"><span class="lobo-nap"><span data-lobo="sleepy" aria-hidden="true"></span></span><p>The pack is quiet. No signals yet.</p></div>
                 </div>
                 <!-- The scanner sweeps ~200+ perps; rendering them all makes the page
                      endless and buries everything below. Top rows only, by default. -->
@@ -9192,7 +9192,10 @@
         }
 
         function renderAllSignals(signals) {
-            const empty = '<div class="empty-state"><div class="icon">🌙</div><p>The pack is quiet. No signals yet.</p></div>';
+            // 🐺 Lobo naps where the moon used to be — "empty is normal", drawn.
+            const empty = '<div class="empty-state">' +
+                (window.Lobo ? Lobo.nap() : '<div class="icon">🌙</div>') +
+                '<p>The pack is quiet. No signals yet.</p></div>';
             const cards = document.getElementById('signal-cards-body');
 
             cards.innerHTML = signals.length

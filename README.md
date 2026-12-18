@@ -106,6 +106,12 @@ The Flask app (default `http://127.0.0.1:4000`) serves a mobile-friendly PWA wit
 | **Health** | Process/freshness/log monitor, restart-pending state, pipeline pane |
 | **Account** | Admin: live balance, strategy selection, settings |
 
+### 🐺 Meet Lobo
+
+<img src="assets/lobo.png" alt="Lobo, the Wolf Scanner pup, in his eight moods" width="100%">
+
+Lobo is the site's mascot (`app/static/mascot.js`, styled from the palette in `app.css`). He sits in the sidebar footer, peeks over the login card, says hello on `/welcome`, naps in empty lists and finds you on the 404 page. His face only **mirrors** chips the page already shows — happy in a BULL regime, worried in BEAR, asleep between sessions — and his tips are the site's own principles. He is never a signal. Tap him for a tip; tap five times fast and he howls. `prefers-reduced-motion` stops all of his animation.
+
 ---
 
 ## 🚀 Quick start

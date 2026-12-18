@@ -849,3 +849,130 @@ a[href*="tradingview.com"] { color: var(--wolf-dim); }
 .sig-more { border: 1px solid var(--wolf-border); border-radius: var(--r-lg);
             background: transparent; }
 .sig-more:hover { border-color: var(--wolf-border-hi); }
+
+/* ── 🐺 Lobo, the pup (static/mascot.js) ──────────────────────────────────
+   The mascot mirrors state the page already shows — the BTC regime chip, the
+   session clock, an empty list — and is never a signal of its own. Every
+   colour is DERIVED from the palette here, so a restyle of the tokens above
+   re-colours the pup too and the theme test has nothing new to police. */
+.lobo {
+    --pup-fur: var(--wolf-gold);
+    --pup-deep: color-mix(in srgb, var(--wolf-gold) 58%, var(--wolf-orange));
+    --pup-line: color-mix(in srgb, var(--wolf-orange) 50%, black);
+    --pup-cream: color-mix(in srgb, var(--wolf-champagne) 36%, white);
+    --pup-inner: color-mix(in srgb, var(--wolf-magenta) 48%, var(--wolf-champagne));
+    --pup-ink: color-mix(in srgb, var(--wolf-slate) 86%, var(--wolf-violet));
+    --pup-scarf: var(--wolf-blue);
+    --pup-scarf-deep: color-mix(in srgb, var(--wolf-blue) 56%, var(--wolf-slate));
+    display: inline-block; position: relative; flex: 0 0 auto;
+    width: 48px; height: 48px; line-height: 0; vertical-align: middle;
+}
+.lobo-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.lobo .f-fur { fill: var(--pup-fur); }
+.lobo .f-deep { fill: var(--pup-deep); }
+.lobo .f-cream { fill: var(--pup-cream); }
+.lobo .f-inner { fill: var(--pup-inner); }
+.lobo .f-ink { fill: var(--pup-ink); }
+.lobo .f-shine { fill: white; }
+.lobo .f-blush { fill: var(--wolf-magenta); opacity: .3; transition: opacity .3s; }
+.lobo .f-tongue { fill: color-mix(in srgb, var(--wolf-magenta) 62%, var(--short)); }
+.lobo .f-scarf { fill: var(--pup-scarf); }
+.lobo .f-scarf-deep { fill: var(--pup-scarf-deep); }
+.lobo .f-gold { fill: var(--wolf-gold); }
+.lobo .f-gem { fill: var(--wolf-blue); }
+.lobo .f-moon { fill: var(--wolf-champagne); }
+.lobo .s-line { stroke: var(--pup-line); stroke-width: 2.2; stroke-linejoin: round; }
+.lobo .s-ink, .lobo .s-brow, .lobo .s-mouth, .lobo .s-toe {
+    fill: none; stroke-linecap: round; stroke-linejoin: round;
+}
+.lobo .s-ink { stroke: var(--pup-ink); stroke-width: 3.2; }
+.lobo .s-brow { stroke: var(--pup-line); stroke-width: 2.6; }
+.lobo .s-mouth { stroke: var(--pup-ink); stroke-width: 2; }
+.lobo .s-toe { stroke: var(--pup-line); stroke-width: 1.4; opacity: .7; }
+.lobo .t-z, .lobo .t-q { font: 800 12px/1 Inter, system-ui, sans-serif; fill: var(--wolf-blue); }
+.lobo .t-q { font-size: 17px; fill: var(--wolf-gold); }
+
+/* Mood parts: hidden unless the host's m-<mood> class is in data-show. */
+.lobo [data-show] { display: none; }
+.lobo.m-calm [data-show~="calm"], .lobo.m-happy [data-show~="happy"],
+.lobo.m-worried [data-show~="worried"], .lobo.m-sleepy [data-show~="sleepy"],
+.lobo.m-shy [data-show~="shy"], .lobo.m-think [data-show~="think"],
+.lobo.m-wink [data-show~="wink"], .lobo.m-howl [data-show~="howl"] { display: inline; }
+
+/* Pivots, in viewBox units (an SVG element's transform box is the view box). */
+.lobo .lb-head { transform-origin: 60px 84px; }
+.lobo .lb-ear-l { transform-origin: 40px 38px; }
+.lobo .lb-ear-r { transform-origin: 80px 38px; }
+.lobo .lb-tail { transform-origin: 82px 104px; }
+.lobo .lb-eo-l { transform-origin: 46px 58px; }
+.lobo .lb-eo-r { transform-origin: 74px 58px; }
+.lobo .lb-head, .lobo .lb-ear { transition: transform .38s cubic-bezier(.34, 1.56, .64, 1); }
+.lobo .lb-look { transition: transform .16s ease-out; }
+.lobo .lb-eo { transition: transform .07s ease-in; }
+
+.lobo.m-happy .lb-ear-l { transform: rotate(5deg); }
+.lobo.m-happy .lb-ear-r { transform: rotate(-5deg); }
+.lobo.m-happy .f-blush, .lobo.m-shy .f-blush { opacity: .58; }
+.lobo.m-worried .lb-ear-l { transform: rotate(-17deg); }
+.lobo.m-worried .lb-ear-r { transform: rotate(17deg); }
+.lobo.m-sleepy .lb-ear-l { transform: rotate(-9deg); }
+.lobo.m-sleepy .lb-ear-r { transform: rotate(9deg); }
+.lobo.m-sleepy .lb-head { transform: rotate(-5deg) translateY(1.5px); }
+.lobo.m-shy .lb-ear-l { transform: rotate(-11deg); }
+.lobo.m-shy .lb-ear-r { transform: rotate(11deg); }
+.lobo.m-think .lb-head { transform: rotate(7deg); }
+.lobo.m-howl .lb-head { transform: rotate(-14deg) translateY(-2px); }
+.lobo.m-howl .lb-ear-l { transform: rotate(-10deg); }
+.lobo.m-howl .lb-ear-r { transform: rotate(4deg); }
+
+/* Answers, not idling: each of these runs once, when something happened. */
+.lobo.blink .lb-eo { transform: scaleY(.12); }
+.lobo.wag .lb-tail { animation: lobo-wag .4s ease-in-out 4; }
+.lobo.hop .lobo-svg { animation: lobo-hop .55s cubic-bezier(.3, 1.6, .5, 1); }
+.lobo.howling .lobo-svg { animation: lobo-howl .9s ease-in-out 3; }
+.lobo.m-think .lb-look { animation: lobo-scan 2.6s ease-in-out infinite; }
+.lobo .t-z { opacity: 0; animation: lobo-z 3.3s ease-in-out infinite; }
+.lobo .t-z2 { animation-delay: 1.1s; }
+.lobo .t-z3 { animation-delay: 2.2s; }
+@keyframes lobo-wag { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-13deg); } 75% { transform: rotate(9deg); } }
+@keyframes lobo-hop { 0%, 100% { transform: none; } 40% { transform: translateY(-8%); } }
+@keyframes lobo-howl { 0%, 100% { transform: none; } 50% { transform: translateY(-3%) scale(1.03); } }
+@keyframes lobo-scan { 0%, 100% { transform: translateX(-2.3px); } 50% { transform: translateX(2.3px); } }
+@keyframes lobo-z {
+    0% { opacity: 0; transform: translateY(4px); }
+    30%, 62% { opacity: .95; }
+    100% { opacity: 0; transform: translateY(-7px); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .lobo *, .lobo .lobo-svg { animation: none !important; transition: none !important; }
+    .lobo .t-z { opacity: .85; }
+}
+
+/* Sidebar buddy: sits above the regime chips it is reading. */
+.lobo-buddy { display: flex; align-items: center; gap: 9px; padding: 0 2px 4px; }
+.lobo-btn {
+    appearance: none; -webkit-appearance: none; border: 0; margin: 0; padding: 0;
+    width: 46px; height: 46px; flex: 0 0 auto; cursor: pointer; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 62%, color-mix(in srgb, var(--wolf-gold) 15%, transparent), transparent 70%);
+}
+.lobo-btn .lobo { width: 46px; height: 46px; }
+.lobo-btn:hover .lb-ear-l, .lobo-btn:focus-visible .lb-ear-l { transform: rotate(8deg); }
+.lobo-btn:hover .lb-ear-r, .lobo-btn:focus-visible .lb-ear-r { transform: rotate(-8deg); }
+.lobo-say { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.lobo-say b {
+    font-size: .68rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase;
+    color: var(--wolf-gold);
+}
+.lobo-say span {
+    font-size: .72rem; line-height: 1.35; color: var(--wolf-muted);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.lobo-say span.tip { color: var(--wolf-text); }
+
+/* A sleeping pup for empty lists — "empty is normal", drawn. */
+.lobo-nap { display: block; width: 66px; margin: 0 auto 10px; line-height: 0; }
+.lobo-nap .lobo { width: 66px; height: 66px; }
+.lobo-nap-inline { display: inline-block; width: 28px; margin: 0 6px 0 0; vertical-align: -8px; }
+.lobo-nap-inline .lobo { width: 28px; height: 28px; }
+.lobo-nap-inline .lobo .lb-zzz { display: none; }

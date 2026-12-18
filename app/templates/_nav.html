@@ -109,6 +109,15 @@
 
   {# Live regime chips — the trend that gates every trade, on every page. #}
   <div class="wsb-foot">
+    {# 🐺 Lobo. His face mirrors the chips under him (regime, session) and
+       nothing else — a mascot on this site is never a signal. Tap for one of
+       the site's own principles; static/mascot.js draws him. #}
+    <div class="lobo-buddy">
+      <button type="button" class="lobo-btn" id="lobo-btn" aria-describedby="lobo-line"
+              aria-label="Lobo, the Wolf Scanner pup: tap for a tip"
+              title="Lobo mirrors the BTC regime and session chips below. He is not a signal."><span id="lobo-nav"></span></button>
+      <span class="lobo-say"><b>Lobo</b><span id="lobo-line" aria-live="polite"></span></span>
+    </div>
     <span class="nav-regime neutral" id="nav-regime" title="BTC trend regime — gates every trade (LONGs blocked in BEAR, SHORTs in BULL)"><span class="nr-dot" aria-hidden="true"></span><span class="nr-tag">BTC</span><span class="nr-state" id="nav-regime-state">—</span></span>
     <span class="nav-regime off" id="nav-vol" title="BTC daily volatility vs its 30-day norm. DEAD = confluence signals fire into chop and are less reliable; HIGH = bigger moves both ways — mind position size."><span class="nr-dot" aria-hidden="true"></span><span class="nr-tag">VOL</span><span class="nr-state" id="nav-vol-state">—</span></span>
     <span class="nav-regime off" id="nav-session" title="Trading session clock"><span class="nr-dot" aria-hidden="true"></span><span class="nr-tag">SES</span><span class="nr-state" id="nav-session-state">—</span></span>
@@ -187,6 +196,9 @@
 {# Motion. Deferred: it decorates content, so it must never be in front of
    painting it. #}
 <script defer src="{{ url_for('static', filename='motion.js') }}?v={{ asset_ver }}"></script>
+{# 🐺 The mascot. Not deferred: the footer buddy below mounts as this partial
+   runs, and pages call Lobo.nap() from their own render code. #}
+<script src="{{ url_for('static', filename='mascot.js') }}?v={{ asset_ver }}"></script>
 <script>
 /* The body offset lives in ONE css rule keyed off this class, so public pages
    (login / welcome / tw / us) that never include this partial stay full-width. */
@@ -223,6 +235,62 @@ if ('serviceWorker' in navigator) {
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') set(false); });
 })();
 
+/* 🐺 Lobo, the footer buddy. Listens for the two chips below him and wears
+   what they say: bull → happy, bear → worried, neutral → calm, and asleep
+   between sessions. A tap shows one of the site's own principles; five quick
+   taps is a howl. Registered BEFORE the chip painters so it hears their first
+   paint. */
+(function () {
+    var host = document.getElementById('lobo-nav'),
+        btn = document.getElementById('lobo-btn'),
+        line = document.getElementById('lobo-line');
+    if (!window.Lobo || !host || !btn || !line) return;
+    var T = Lobo.T, L = Lobo.mount(host, {decorative: true});
+    var LINES = {
+        hello:   ['嗨，我是 Lobo —— 陪你看下面這幾顆燈。', "Hi, I'm Lobo. I read the chips below with you."],
+        bull:    ['多頭格局：空單被擋下，我尾巴翹起來了。', 'Bull regime: shorts are gated. Tail up!'],
+        bear:    ['空頭格局：多單被擋下，走路小心。', 'Bear regime: longs are gated. Careful paws.'],
+        neutral: ['盤整：兩邊都沒擋，慢慢嗅。', 'Neutral: nothing gated. Sniffing around.'],
+        off:     ['趨勢過濾關閉中。', 'The regime filter is off.'],
+        quiet:   ['休市空檔，盤口很薄 —— 我先打個盹。', 'Between sessions, thin books. Napping. zZ']
+    };
+    var MOOD = {bull: 'happy', bear: 'worried', neutral: 'calm', off: 'calm'};
+    var st = {reg: null, quiet: false}, tipping = null, tipN = Math.floor(Math.random() * 8);
+    function say(text, isTip) {
+        line.classList.toggle('tip', !!isTip);
+        if (line.textContent !== text) line.textContent = text;
+    }
+    function face() { L.set(st.quiet ? 'sleepy' : (MOOD[st.reg] || 'calm')); }
+    function idle() {
+        tipping = null;
+        face();
+        var k = st.quiet ? 'quiet' : (st.reg || 'hello');
+        say(T(LINES[k][0], LINES[k][1]), false);
+    }
+    function tip(text, ms) {
+        clearTimeout(tipping);
+        say(text, true);
+        tipping = setTimeout(idle, ms);
+    }
+    document.addEventListener('wolf:regime', function (e) {
+        st.reg = e.detail;
+        if (!tipping) idle();
+    });
+    document.addEventListener('wolf:session', function (e) {
+        st.quiet = !!(e.detail && e.detail.quiet);
+        if (!tipping) idle();
+    });
+    btn.addEventListener('click', function () {
+        if (L.poke()) { tip(T('嗷嗚～～ 🌙', 'AWOOOO! 🌙'), 2800); return; }
+        var all = Lobo.tips();
+        tipN = (tipN + 1) % all.length;
+        L.set('wink');
+        setTimeout(function () { if (L.mood() === 'wink') face(); }, 1300);
+        tip(all[tipN], 7000);
+    });
+    idle();
+})();
+
 /* Keep the BTC-regime chip in sync on every page. Read-only, login-gated. */
 (function () {
     function paint(reg) {
@@ -239,6 +307,7 @@ if ('serviceWorker' in navigator) {
         var W = {bull: ['多頭', 'BULL'], bear: ['空頭', 'BEAR'],
                  neutral: ['盤整', 'NEUTRAL'], off: ['關閉', 'OFF']}[reg];
         st.textContent = arrow + ' ' + T(W[0], W[1]);
+        document.dispatchEvent(new CustomEvent('wolf:regime', {detail: reg}));
     }
     function paintVol(d) {
         var el = document.getElementById('nav-vol');
@@ -301,6 +370,7 @@ if ('serviceWorker' in navigator) {
             : TS('休市', 'QUIET');
         el.className = 'nav-regime ' + (overlap ? 'vol-high' : (active.length ? 'vol-normal' : 'vol-dead'));
         st.textContent = (active.length ? '◉ ' : '◌ ') + label;
+        document.dispatchEvent(new CustomEvent('wolf:session', {detail: {quiet: !active.length}}));
         var wknd = (now.getUTCDay() === 0 || now.getUTCDay() === 6) ? ' Weekend — thinner books, moves get erratic.' : '';
         el.title = (overlap ? 'London/New York overlap — the day\'s deepest liquidity. '
                   : active.length ? active.join(' + ') + ' session in progress. '

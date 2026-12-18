@@ -119,6 +119,40 @@
         .label-text { font-size: 0.7rem; font-weight: 800; color: var(--wolf-muted); margin-bottom: 8px; letter-spacing: 1px; }
         .text-muted { color: var(--wolf-muted) !important; }
 
+        /* 🐺 Lobo peeks over the card. The card clips its own children
+           (overflow:hidden, for the gradient strip), so the pup is a SIBLING
+           in a window whose bottom edge is the card's top edge: everything
+           below his chin is simply "behind" the card. */
+        .login-stage { position: relative; width: 100%; max-width: 420px; margin-top: 84px; }
+        .login-lobo {
+            position: absolute; left: 30px; right: 0; bottom: calc(100% - 1px); z-index: 2;
+            display: flex; align-items: flex-end; gap: 2px; pointer-events: none;
+        }
+        .lobo-window {
+            position: relative; width: 116px; height: 93px; overflow: hidden; flex: 0 0 auto;
+            pointer-events: auto; cursor: pointer;
+        }
+        /* 116px wide = .967px per unit; 93 − 15 = 78px of window below the
+           pup's top is 80.5 units, which ends the view just under his chin
+           and halfway through the paws on the ledge. */
+        .lobo-window .lobo { position: absolute; left: 0; top: 15px; width: 116px; height: 116px; }
+        .lobo-bubble {
+            position: relative; margin: 0 0 46px 2px; min-width: 0; max-width: 230px;
+            padding: 7px 12px; border-radius: var(--r-md);
+            background: var(--wolf-card-hi); border: 1px solid var(--wolf-border-hi);
+            box-shadow: 0 8px 22px rgba(0, 0, 0, .35);
+            font-size: .78rem; font-weight: 600; line-height: 1.35; color: var(--wolf-text);
+        }
+        .lobo-bubble:empty { display: none; }
+        .lobo-bubble::before {
+            content: ""; position: absolute; left: -6px; bottom: 9px; width: 10px; height: 10px;
+            background: var(--wolf-card-hi); transform: rotate(45deg);
+            border-left: 1px solid var(--wolf-border-hi); border-bottom: 1px solid var(--wolf-border-hi);
+        }
+        .lobo-bubble.pop { animation: lobo-pop .32s cubic-bezier(.34, 1.56, .64, 1); }
+        @keyframes lobo-pop { from { opacity: 0; transform: translateY(4px) scale(.94); } to { opacity: 1; transform: none; } }
+        @media (prefers-reduced-motion: reduce) { .lobo-bubble.pop { animation: none; } }
+
         @media (max-width: 480px) {
             .login-card { padding: 35px 25px; }
         }
@@ -133,6 +167,11 @@
     </style>
 </head>
 <body>
+    <div class="login-stage">
+    <div class="login-lobo">
+        <div class="lobo-window" id="lobo-window"><span id="lobo-login"></span></div>
+        <div class="lobo-bubble" id="lobo-bubble" role="status" aria-live="polite"></div>
+    </div>
     <div class="login-card">
         <div class="wolf-brand">
             <img class="wolf-icon" src="/static/logo.svg?v={{ asset_ver }}" alt="">
@@ -172,6 +211,8 @@
             </div>
         </form>
     </div>
+    </div>
+    <script src="/static/mascot.js?v={{ asset_ver }}"></script>
     <script>
     /* One submit per tap. A slow reply used to invite a second and a third
        tap — app.log shows one account signing in 9 times in 15 seconds on
@@ -186,6 +227,38 @@
         });
         // Coming back via the browser's back button must re-enable it.
         window.addEventListener('pageshow', function () { b.disabled = false; b.textContent = 'LOG IN TO DASHBOARD'; });
+    })();
+
+    /* 🐺 Lobo at the door. His eyes follow the caret in TRADER ID, he covers
+       them for ACCESS KEY, and a failed sign-in worries him. Purely a face:
+       nothing here reads, stores or sends what is typed beyond its length. */
+    (function () {
+        var host = document.getElementById('lobo-login'), bub = document.getElementById('lobo-bubble'),
+            win = document.getElementById('lobo-window'), u = document.getElementById('username'),
+            p = document.getElementById('password'), f = document.getElementById('login-form');
+        if (!window.Lobo || !host || !bub || !u || !p || !f) return;
+        var L = Lobo.mount(host, {peek: true, label: 'Lobo, the Wolf Scanner pup'});
+        function say(t) {
+            bub.textContent = t;
+            bub.classList.remove('pop'); void bub.offsetWidth; bub.classList.add('pop');
+        }
+        function track() { L.look(Math.min(1, (u.value || '').length / 16) * 2 - 1, 1); }
+        if (document.querySelector('.login-msg.bad')) {
+            L.set('worried'); say("Hmm, that didn't work. Try again?");
+        } else {
+            L.set('happy').wag(); say("Hi! I'm Lobo. Welcome back 🐾");
+            setTimeout(function () { if (L.mood() === 'happy') L.set('calm'); }, 2200);
+        }
+        u.addEventListener('focus', function () { L.set('calm'); track(); say('Who goes there? 👀'); });
+        u.addEventListener('input', track);
+        u.addEventListener('blur', function () { L.look(0, 0); });
+        p.addEventListener('focus', function () { L.look(0, 0); L.set('shy'); say("I'm not looking! 🙈"); });
+        p.addEventListener('blur', function () { L.set('calm'); });
+        f.addEventListener('submit', function () { L.set('happy').hop(); say("Let's hunt! 🐺"); });
+        win.addEventListener('click', function () {
+            if (L.poke()) say('AWOOOO! 🌙'); else say('Hehe, that tickles 🐾');
+        });
+        window.addEventListener('pageshow', function (e) { if (e.persisted) { L.set('calm'); say('Welcome back 🐾'); } });
     })();
     </script>
 </body>
